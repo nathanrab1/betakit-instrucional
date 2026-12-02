@@ -1,5 +1,5 @@
-/** Walking speed in world pixels per second. Three tiles per second on a 32 px map. */
-export const WALK_SPEED = 96;
+/** Walking speed in world pixels per second. Four tiles per second on a 32 px map. */
+export const WALK_SPEED = 128;
 
 /** Foot-level collision box, centered on the avatar anchor. */
 export const FOOTPRINT_WIDTH = 14;

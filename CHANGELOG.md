@@ -1,9 +1,25 @@
 # Changelog
 
+## Unreleased — Compact makerspace map, thin walls and the laser at work
+
+- Replaced the 64×48 makerspace map with a 36×25 one (world 1152×800). The eight rooms keep their arrangement and doors at about half size. Only floors, walls, doors, windows and room labels remain, inside a plain grass border.
+- Furniture is reduced to the laser computer on its desk, the coffee machine on its Copa counter and the laser cutter (see below). The garden, every other piece of furniture and the laser room's exhaust niche were removed; the laser room's exterior exit door remains.
+- Doors, spawns, room zones, labels and `copa_cafe` keep their object ids and properties at new positions. The other interaction zones went with their furniture. The entrance plaque now sits beside the entrance so that it does not cover the avatar at the spawn point.
+- Walls are now thin 6 px ink lines on the edges between cells instead of one-tile-thick walls. Architecture tiles 24–46 and 50 (the 16 wall variants, both windows, the doors, the entrance and the exits) were redrawn; doors, the entrance and the exits are now plain openings. Each room absorbs the wall cells on its top and left, collision rectangles became 6 px strips along the lines, and the coffee counter and the laser desk moved up one row to stay against the wall and centred.
+- The avatar walks at 128 world pixels per second (four tiles) instead of 96, for keys and taps alike. Movement still advances in steps of at most 4 px, so it cannot pass through the 6 px walls.
+- Added the laser cutter (3×2 tiles) to the laser room, one tile from its west and north walls. Its exhaust duct rises through the north wall to an exhaust fan on the grass outside. Both have collision rectangles; the duct passes above the avatar. The laser computer desk moved down one row to leave a passage between the two.
+- Walking into or out of a room now moves the camera over 1 s instead of 0.4 s, with smootherstep easing and the zoom interpolated on a log scale. The move starts and stops gently, and the zoom no longer rushes at the start.
+- Removed the two doormats inside the entrance; the Copa floor continues there.
+- Room and place labels use a 12 px font instead of 18 px (14 px for “Saída”), with boxes scaled to match.
+- Label text is redrawn at the camera zoom, so it stays sharp when a room frame or manual zoom brings the camera closer. Before, it was drawn once at 1× and shown with enlarged, jagged pixels.
+- The coffee cup tag above the avatar is now brand yellow instead of brand gray.
+- Saving a DXF or SVG on the laser computer now plays the cut: the computer screen closes, a red laser point traces the saved cut lines at scale on the laser cutter's bed for 6 s and leaves them burnt in, the exhaust fan outside turns and grey smoke drifts out of it; then the lines fade. Reopening the computer shows the same arrangement of pieces. Reduced motion shows the finished lines for 2.5 s without the beam, fan or smoke. The laser bed app sends the cut to the map with a `betakit:laser-cut` message (`src/laser/cutMessage.ts`), which the map accepts only from the computer's own iframe.
+- The laser computer can be used from any side of its desk, not only from the front: up to one tile beside it or behind it. The whole desk, monitor and paper halves, is the station, and a tap from afar walks the avatar to the nearest side. The coffee machine, against the Copa wall, keeps front-only use.
+
 ## Unreleased — Coffee machine, laser computer and laser bed app
 
 - Added a coffee machine to the Copa counter, beside the sink, in place of the jars. New furniture tiles: 189 is the machine and 190 is the mug segment without the first jar's edge. Every other tile is unchanged.
-- At the machine, a “tomar um café” button or the E key shows a steaming white cup on a brand-gray tag above the avatar for 3 seconds. Inside the room, a tap on the machine walks the avatar there and drinks on arrival.
+- At the machine, a “tomar um café” button or the E key shows a steaming white cup on a brand-yellow tag above the avatar for 3 seconds. Inside the room, a tap on the machine walks the avatar there and drinks on arrival.
 - Added a desk computer to the laser room, left of the workbench, with its own collision rectangle. Furniture tile 191 (`laser_computer`) is its monitor half, which identifies this computer.
 - At the laser computer, a “usar o computador” button, the E key or a tap on the monitor opens “computador do laser”: a modal over the map that runs the laser bed app. The avatar waits while it is open.
 - Added `/laser-bed/`. Each card shows a piece shape, drawn at a common scale, and a + button that adds another copy to the bed. Pieces can be dragged, moved with the arrow keys and turned 90°. Dragging a piece off the bed or pressing Delete removes it. Overlapping pieces and pieces off the bed are flagged. Export is DXF R12 or SVG, in millimetres, under the name typed in the “nome do arquivo” field.

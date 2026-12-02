@@ -7,6 +7,7 @@
 	import type { MakerspaceSession } from '../map/createMakerspaceGame';
 	import type { MapManifest } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
+	import { readLaserCut } from '../laser/cutMessage';
 
 	let host: HTMLDivElement | undefined = $state();
 	let status = $state('Carregando o mapa…');
@@ -23,6 +24,7 @@
 	/** The app loads on the first visit and stays loaded, so the bed keeps its pieces until the page closes. */
 	let computerLoaded = $state(false);
 	let computerDialog: HTMLDialogElement | undefined = $state();
+	let computerFrame: HTMLIFrameElement | undefined = $state();
 	let portrait = $state(
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
@@ -99,6 +101,24 @@
 		};
 
 		window.addEventListener('keydown', onEscape);
+
+		/** A cut file saved on the laser computer: close its screen so the participant watches the laser cut. */
+		const onMessage = (event: MessageEvent): void => {
+			if (event.origin !== window.location.origin || !computerFrame || event.source !== computerFrame.contentWindow) {
+				return;
+			}
+
+			const cut = readLaserCut(event.data);
+
+			if (!cut) {
+				return;
+			}
+
+			computerDialog?.close();
+			session?.cutLaser(cut);
+		};
+
+		window.addEventListener('message', onMessage);
 
 		async function start(): Promise<void> {
 			const manifestUrl = publicUrl('maps/manifest.json');
@@ -203,6 +223,7 @@
 			orientation.removeEventListener('change', syncOrientation);
 			host?.removeEventListener('pointerdown', handoffFromMap);
 			window.removeEventListener('keydown', onEscape);
+			window.removeEventListener('message', onMessage);
 			window.clearTimeout(coverTimer);
 			cancelled = true;
 			ready = false;
@@ -306,7 +327,7 @@
 			</button>
 		</header>
 		{#if computerLoaded}
-			<iframe class="computer-screen" src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
+			<iframe class="computer-screen" bind:this={computerFrame} src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
 		{/if}
 	</dialog>
 	<div class="controls">

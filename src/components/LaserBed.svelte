@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { publicUrl } from '../lib/publicUrl';
-	import { bedToDxf, bedToSvg } from '../laser/exportBed';
+	import { bedToCutPaths, bedToDxf, bedToSvg } from '../laser/exportBed';
+	import { LASER_CUT_MESSAGE, type LaserCutMessage } from '../laser/cutMessage';
 	import {
 		clamp,
 		findFreeSpot,
@@ -348,12 +349,29 @@
 		return cleaned || EXPORT_NAME;
 	}
 
+	/** Inside the makerspace's laser computer, the map then plays the cut on the laser cutter. */
+	function announceCut(): void {
+		if (window.parent === window) {
+			return;
+		}
+
+		const message: LaserCutMessage = {
+			type: LASER_CUT_MESSAGE,
+			width: bed.width,
+			height: bed.height,
+			paths: bedToCutPaths(placed),
+		};
+		window.parent.postMessage(message, window.location.origin);
+	}
+
 	function downloadDxf(): void {
 		download(`${fileBase()}.dxf`, bedToDxf(bed, placed), 'application/dxf');
+		announceCut();
 	}
 
 	function downloadSvg(): void {
 		download(`${fileBase()}.svg`, bedToSvg(bed, placed), 'image/svg+xml');
+		announceCut();
 	}
 
 	function size(value: number): string {

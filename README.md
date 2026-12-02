@@ -6,7 +6,7 @@ beta kit is a modular creative electronics kit for light, sound, movement, and a
 
 ## Status
 
-Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content is not implemented. Unreleased additions made at the owner's request bring the first object interactions: the coffee machine in the Copa, and the laser room computer, which opens the laser bed app (`/laser-bed/`). See the [changelog](CHANGELOG.md). See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
+Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content is not implemented. Unreleased additions made at the owner's request bring the first object interactions: the coffee machine in the Copa, and the laser room computer, which opens the laser bed app (`/laser-bed/`); saving a cut file there plays the cut on the laser cutter. See the [changelog](CHANGELOG.md). See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
 
 [Open the published application](https://linalopes.github.io/betakit-instrucional/)
 

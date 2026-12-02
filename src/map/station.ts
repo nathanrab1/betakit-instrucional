@@ -4,8 +4,12 @@ const GID_MASK = 0x1fffffff;
 /** Feet within this many world pixels beside a station's tile, and in front of it, count as "at the station". */
 const REACH_SIDE = 24;
 const REACH_FRONT = 48;
-/** A tap on a station walks the avatar to this distance in front of its tile. */
+/** A station used from every side counts feet up to one tile away beside it and above it. */
+const REACH_AROUND = 32;
+/** A tap on a station walks the avatar to this distance in front of its tile, or beside it. */
 const STAND_DISTANCE = 16;
+/** Behind the tile, the feet stop closer, because the footprint extends upward from them. */
+const STAND_BACK = 8;
 
 export type StationRect = {
 	x: number;
@@ -14,8 +18,11 @@ export type StationRect = {
 	height: number;
 };
 
+/** `front`: used only from below its tile, like a counter against a wall. `around`: used from any side. */
+export type StationReach = 'front' | 'around';
+
 export type StationState = {
-	/** The avatar stands in front of the station and did not just walk there from a tap. */
+	/** The avatar stands at the station and did not just walk there from a tap. */
 	near: boolean;
 	/** The station's action is running; a new one cannot start. */
 	busy: boolean;
@@ -49,6 +56,70 @@ function itemGid(tilesets: unknown[], item: string): number {
 	}
 
 	return 0;
+}
+
+function itemGids(tilesets: unknown[], items: readonly string[]): Set<number> {
+	const gids = new Set<number>();
+
+	for (const tileset of tilesets) {
+		if (!isRecord(tileset) || typeof tileset.firstgid !== 'number' || !Array.isArray(tileset.tiles)) {
+			continue;
+		}
+
+		for (const tile of tileset.tiles) {
+			if (!isRecord(tile) || typeof tile.id !== 'number' || !Array.isArray(tile.properties)) {
+				continue;
+			}
+
+			const marked = tile.properties.some(
+				(property) => isRecord(property) && property.name === 'item' && items.includes(String(property.value)),
+			);
+
+			if (marked) {
+				gids.add(tileset.firstgid + tile.id);
+			}
+		}
+	}
+
+	return gids;
+}
+
+/**
+ * Widens a tile rectangle to the right over the neighbouring tiles whose `item` is one of `items`, so that
+ * a station covers a whole piece of furniture drawn across several tiles.
+ */
+export function widenOverItems(data: unknown, rect: StationRect, items: readonly string[]): StationRect {
+	if (!isRecord(data) || !Array.isArray(data.layers) || !Array.isArray(data.tilesets)) {
+		return rect;
+	}
+
+	const { width, tilewidth, tileheight } = data;
+
+	if (typeof width !== 'number' || typeof tilewidth !== 'number' || typeof tileheight !== 'number') {
+		return rect;
+	}
+
+	const gids = itemGids(data.tilesets, items);
+	const layers = data.layers.filter(
+		(layer): layer is Json & { data: unknown[] } =>
+			isRecord(layer) && layer.type === 'tilelayer' && layer.visible !== false && Array.isArray(layer.data),
+	);
+	const row = Math.floor(rect.y / tileheight);
+	let column = Math.floor((rect.x + rect.width) / tilewidth);
+	let widened = rect.width;
+
+	while (
+		column < width &&
+		layers.some((layer) => {
+			const value = layer.data[row * width + column];
+			return typeof value === 'number' && gids.has(value & GID_MASK);
+		})
+	) {
+		widened += tilewidth;
+		column += 1;
+	}
+
+	return { ...rect, width: widened };
 }
 
 /** World rectangle of the first visible tile whose tileset properties give it this `item` value. */
@@ -94,9 +165,9 @@ function portraitViewport(): boolean {
 }
 
 /**
- * Furniture the participant uses from the front, below its tile. Standing there offers an action that the
- * page's button, the E key, or a tap on the tile starts; the action turns the avatar toward the tile first.
- * While `busy`, a new start is ignored.
+ * Furniture the participant uses from the front, below its tile, or with `around` from any side. Standing
+ * there offers an action that the page's button, the E key, or a tap on the tile starts; the action turns
+ * the avatar toward the tile first. While `busy`, a new start is ignored.
  */
 export class Station {
 	private near = false;
@@ -110,6 +181,7 @@ export class Station {
 		readonly rect: StationRect,
 		private readonly act: () => void,
 		private readonly onChange: (state: StationState) => void,
+		private readonly reach: StationReach = 'front',
 	) {
 		window.addEventListener('keydown', this.onKeyDown);
 	}
@@ -134,7 +206,8 @@ export class Station {
 			return;
 		}
 
-		this.avatar.setDestination(this.rect.x + this.rect.width / 2, this.rect.y + this.rect.height + STAND_DISTANCE);
+		const spot = this.standingSpot();
+		this.avatar.setDestination(spot.x, spot.y);
 		this.walking = this.avatar.hasDestination();
 		this.publish();
 	}
@@ -167,10 +240,14 @@ export class Station {
 
 		const pose = this.avatar.pose();
 		const { rect } = this;
+		// Collisions keep the feet out of the tile itself, so the box around it is the ring of places beside it.
+		const around = this.reach === 'around';
+		const side = around ? REACH_AROUND : REACH_SIDE;
+		const top = around ? rect.y - REACH_AROUND : rect.y + rect.height;
 		this.near =
-			pose.x >= rect.x - REACH_SIDE &&
-			pose.x <= rect.x + rect.width + REACH_SIDE &&
-			pose.y >= rect.y + rect.height &&
+			pose.x >= rect.x - side &&
+			pose.x <= rect.x + rect.width + side &&
+			pose.y >= top &&
 			pose.y <= rect.y + rect.height + REACH_FRONT;
 
 		if (this.walking && !this.avatar.hasDestination()) {
@@ -190,8 +267,46 @@ export class Station {
 		window.removeEventListener('keydown', this.onKeyDown);
 	}
 
+	/** Where a tap sends the avatar: in front of the tile, or for an `around` station the nearest of its four sides. */
+	private standingSpot(): { x: number; y: number } {
+		const { rect } = this;
+		const centerX = rect.x + rect.width / 2;
+		const front = { x: centerX, y: rect.y + rect.height + STAND_DISTANCE };
+
+		if (this.reach === 'front') {
+			return front;
+		}
+
+		// Beside the tile, the feet stand level with its lower part, so the footprint stays alongside it.
+		const sideY = rect.y + rect.height * 0.75;
+		const spots = [
+			front,
+			{ x: centerX, y: rect.y - STAND_BACK },
+			{ x: rect.x - STAND_DISTANCE, y: sideY },
+			{ x: rect.x + rect.width + STAND_DISTANCE, y: sideY },
+		];
+		const pose = this.avatar.pose();
+		const distance = (spot: { x: number; y: number }) => (spot.x - pose.x) ** 2 + (spot.y - pose.y) ** 2;
+		return spots.reduce((best, spot) => (distance(spot) < distance(best) ? spot : best));
+	}
+
 	private faceStation(): void {
 		const pose = this.avatar.pose();
+		const { rect } = this;
+
+		if (this.reach === 'around') {
+			// Face the side the avatar stands at; beside a wide piece of furniture its centre can be far off.
+			if (pose.x < rect.x) {
+				this.avatar.face('right');
+			} else if (pose.x > rect.x + rect.width) {
+				this.avatar.face('left');
+			} else {
+				this.avatar.face(pose.y <= rect.y ? 'down' : 'up');
+			}
+
+			return;
+		}
+
 		const dx = this.rect.x + this.rect.width / 2 - pose.x;
 		const dy = this.rect.y + this.rect.height / 2 - pose.y;
 

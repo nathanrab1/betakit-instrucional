@@ -76,6 +76,16 @@ function flatten(contour: number[]): [number, number][] {
 	return points;
 }
 
+/** The cut lines as closed polylines in bed millimetres, in cutting order: piece by piece, outline by outline. */
+export function bedToCutPaths(placed: Placed[]): [number, number][][] {
+	return placed.flatMap((entry) =>
+		placedContours(entry).map((contour) => {
+			const points = flatten(contour);
+			return [...points, points[0]];
+		}),
+	);
+}
+
 /**
  * DXF R12 (AC1009) in millimetres: every outline is a closed POLYLINE on layer 0, curves flattened to
  * short straight steps. The y axis points up, as DXF expects, so the drawing keeps its on-screen orientation.

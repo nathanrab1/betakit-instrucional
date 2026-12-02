@@ -27,23 +27,23 @@ function reducedMotion(): boolean {
 	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Brand-gray tag with a white cup of coffee and an ink outline and hard shadow. Two frames move the steam. */
+/** Brand-yellow tag with a white cup of coffee and an ink outline and hard shadow. Two frames move the steam. */
 const CUP_ART = [
 	'AAAAAAAAAAAAAAAA.',
-	'AGGGGGGGGGGGGGGAA',
-	'AGGGG10G10GGGGGAA',
-	'AGGGG01G01GGGGGAA',
-	'AGGGG10G10GGGGGAA',
-	'AGGGG01G01GGGGGAA',
-	'AGGGGGGGGGGGGGGAA',
-	'AGGGAAAAAAAGGGGAA',
-	'AGGGAEEEEEAGGGGAA',
-	'AGGGAWWWWWAWWGGAA',
-	'AGGGAWWWWWAGWGGAA',
-	'AGGGAWWWWWAWWGGAA',
-	'AGGGGAAAAAGGGGGAA',
-	'AGGGGGGGGGGGGGGAA',
-	'AGGGGGGGGGGGGGGAA',
+	'AYYYYYYYYYYYYYYAA',
+	'AYYYY10Y10YYYYYAA',
+	'AYYYY01Y01YYYYYAA',
+	'AYYYY10Y10YYYYYAA',
+	'AYYYY01Y01YYYYYAA',
+	'AYYYYYYYYYYYYYYAA',
+	'AYYYAAAAAAAYYYYAA',
+	'AYYYAEEEEEAYYYYAA',
+	'AYYYAWWWWWAWWYYAA',
+	'AYYYAWWWWWAYWYYAA',
+	'AYYYAWWWWWAWWYYAA',
+	'AYYYYAAAAAYYYYYAA',
+	'AYYYYYYYYYYYYYYAA',
+	'AYYYYYYYYYYYYYYAA',
 	'AAAAAAAAAAAAAAAAA',
 	'.AAAAAAAAAAAAAAAA',
 ];
@@ -51,7 +51,7 @@ const CUP_ART = [
 function createCupTextures(scene: Phaser.Scene): void {
 	const colors: Record<string, string> = {
 		A: cssColor('--color-ink', '#0D0E12'),
-		G: cssColor('--color-gray', '#3E3C44'),
+		Y: cssColor('--color-yellow', '#FAD01D'),
 		W: cssColor('--color-white', '#FFFFFF'),
 		E: '#965A3C',
 	};
@@ -72,7 +72,7 @@ function createCupTextures(scene: Phaser.Scene): void {
 		CUP_ART.forEach((row, y) => {
 			[...row].forEach((cell, x) => {
 				// Steam: frame 0 draws the '0' cells, frame 1 the '1' cells, so the wisps sway by one pixel.
-				const color = cell === String(frame) ? colors.W : cell === '0' || cell === '1' ? colors.G : colors[cell];
+				const color = cell === String(frame) ? colors.W : cell === '0' || cell === '1' ? colors.Y : colors[cell];
 
 				if (color) {
 					context.fillStyle = color;

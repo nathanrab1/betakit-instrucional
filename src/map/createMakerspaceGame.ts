@@ -3,7 +3,9 @@ import type { ParticipantAvatar } from '../avatar/participant';
 import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
-import { Station, findItemTile, type StationState } from './station';
+import { Station, findItemTile, widenOverItems, type StationState } from './station';
+import { LaserCutter } from './laserCutter';
+import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
 import { SpatialNavigator, WALK_TRANSITION_MS, type SpatialView } from './spatialNavigation';
@@ -73,6 +75,8 @@ export type { SpatialView, StationState };
 
 /** Value of the `item` tile property that marks the laser room computer. */
 const LASER_COMPUTER_ITEM = 'laser_computer';
+/** The desk half drawn to the right of the laser computer's monitor half. */
+const LASER_DESK_ITEM = 'desk_computer';
 
 export type MakerspaceSession = {
 	zoomIn: () => void;
@@ -80,6 +84,8 @@ export type MakerspaceSession = {
 	fitMap: () => void;
 	getAvatarPose: () => AvatarPose | null;
 	drinkCoffee: () => void;
+	/** Plays a cut on the laser cutter: the beam traces the lines, the exhaust fan turns and smoke comes out. */
+	cutLaser: (cut: LaserCut) => void;
 	useComputer: () => void;
 	/** Ends a computer session started by `onComputerChange` reporting `busy`, and lets the avatar walk again. */
 	closeComputer: () => void;
@@ -136,6 +142,8 @@ function portraitViewport(): boolean {
 
 const LABEL_STROKE = 2;
 const LABEL_SHADOW = 3;
+/** Label text is redrawn once the camera zoom drifts this far (as a fraction) from the zoom it was drawn at. */
+const LABEL_REDRAW_DRIFT = 0.02;
 
 function hexColor(value: string): number {
 	return Number.parseInt(value.replace('#', ''), 16);
@@ -311,9 +319,11 @@ class MapCamera {
 		}
 
 		const t = anim.duration <= 0 ? 1 : Math.min(1, (performance.now() - anim.started) / anim.duration);
-		const eased = t * t * (3 - 2 * t);
+		// Smootherstep: speed and acceleration both start and end at zero, so the move never jerks.
+		const eased = t * t * t * (t * (t * 6 - 15) + 10);
+		// Zoom moves on a log scale, so each moment of the move enlarges the view by the same ratio.
 		this.applyFrame({
-			zoom: anim.from.zoom + (anim.to.zoom - anim.from.zoom) * eased,
+			zoom: anim.from.zoom * Math.pow(anim.to.zoom / anim.from.zoom, eased),
 			centerX: anim.from.centerX + (anim.to.centerX - anim.from.centerX) * eased,
 			centerY: anim.from.centerY + (anim.to.centerY - anim.from.centerY) * eased,
 		});
@@ -861,6 +871,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private spatial: SpatialNavigator | undefined;
 	private coffee: CoffeeStation | undefined;
 	private computer: Station | undefined;
+	private laser: LaserCutter | null = null;
+	private labels: Phaser.GameObjects.Text[] = [];
+	private labelResolution = 1;
 
 	constructor(
 		private readonly manifest: MapManifest,
@@ -947,6 +960,8 @@ class MakerspaceScene extends Phaser.Scene {
 			}
 
 			const mapData = (this.cache.tilemap.get('makerspace') as { data?: unknown } | undefined)?.data;
+			// The cut effects sit on the laser cutter's tiles, under the avatar.
+			this.laser = LaserCutter.create(this, map, mapData, avatarDepth - 0.25);
 			this.drawSignage();
 			this.cameraControl = new MapCamera(this, worldWidth, worldHeight, this.hooks.onCameraChange);
 			this.registerCamera(this.cameraControl);
@@ -987,10 +1002,12 @@ class MakerspaceScene extends Phaser.Scene {
 
 			if (laserComputer) {
 				const avatar = this.avatar;
+				// The whole desk, monitor and paper halves, is the station, and it stands free: any side reaches it.
+				const desk = widenOverItems(mapData, laserComputer, [LASER_DESK_ITEM]);
 				// The page shows the computer's screen while the station is busy; the avatar waits until it closes.
 				const computer: Station = new Station(
 					avatar,
-					laserComputer,
+					desk,
 					() => {
 						computer.setBusy(true);
 						avatar.suspend();
@@ -998,6 +1015,7 @@ class MakerspaceScene extends Phaser.Scene {
 					(state) => {
 						this.hooks.onComputerChange?.(state);
 					},
+					'around',
 				);
 				this.computer = computer;
 				this.registerComputer(computer);
@@ -1072,6 +1090,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.update(delta);
 		this.coffee?.update();
 		this.computer?.update();
+		this.laser?.update(time);
 		const pose = this.avatar?.pose();
 
 		if (pose) {
@@ -1079,6 +1098,29 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.cameraControl?.updateFrame();
+		this.syncLabelResolution();
+	}
+
+	/**
+	 * Draws label text at the camera zoom, one texture pixel per screen pixel. The game uses nearest-pixel
+	 * filtering, so text drawn once at 1× would show enlarged, jagged pixels whenever the camera moves closer.
+	 */
+	private syncLabelResolution(): void {
+		const zoom = this.cameras.main.zoomX;
+
+		if (zoom <= 0 || Math.abs(zoom - this.labelResolution) <= this.labelResolution * LABEL_REDRAW_DRIFT) {
+			return;
+		}
+
+		this.labelResolution = zoom;
+
+		for (const label of this.labels) {
+			label.setResolution(zoom);
+		}
+	}
+
+	cutLaser(cut: LaserCut): void {
+		this.laser?.cut(cut);
 	}
 
 	private mountRooms(mapData: unknown, worldWidth: number, worldHeight: number): RoomCatalog {
@@ -1135,6 +1177,8 @@ class MakerspaceScene extends Phaser.Scene {
 		const layers = cached?.data?.layers ?? [];
 		const graphics = this.add.graphics();
 		graphics.setDepth(1000);
+		this.labels = [];
+		this.labelResolution = 1;
 
 		for (const layer of layers) {
 			if (layer.type !== 'objectgroup' || layer.visible === false || !layer.objects) {
@@ -1192,6 +1236,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 		label.setOrigin(originX, originY);
 		label.setDepth(1001);
+		this.labels.push(label);
 
 		if (object.rotation) {
 			label.setAngle(object.rotation);
@@ -1272,6 +1317,7 @@ export function createMakerspaceGame(
 		fitMap: () => spatial?.showOverview(),
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
+		cutLaser: (cut) => scene.cutLaser(cut),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {
 			if (!computer?.isBusy) {
