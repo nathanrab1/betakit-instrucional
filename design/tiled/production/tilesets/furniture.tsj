@@ -5,11 +5,11 @@
  "name": "furniture",
  "image": "furniture.png",
  "imagewidth": 512,
- "imageheight": 384,
+ "imageheight": 416,
  "tilewidth": 32,
  "tileheight": 32,
  "columns": 16,
- "tilecount": 192,
+ "tilecount": 208,
  "margin": 0,
  "spacing": 0,
  "tiles": [
@@ -5002,6 +5002,58 @@
      "name": "layer_hint",
      "type": "string",
      "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 192,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "duct_v_joint_fan"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 193,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "duct_v_joint_machine"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
     }
    ]
   }
