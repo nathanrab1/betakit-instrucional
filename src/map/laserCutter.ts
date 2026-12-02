@@ -6,8 +6,10 @@ import { findItemTile, type StationRect } from './station';
 const LASER_CUTTER_ITEM = 'laser_cutter';
 const EXHAUST_FAN_ITEM = 'exhaust_fan';
 
-/** The cutting bed inside the laser cutter drawing, in pixels from its top-left tile, inside the yellow frame. */
-const BED = { x: 16, y: 16, width: 42, height: 28 };
+/** The glass bed inside the laser cutter drawing, in pixels from its top-left tile, inside its ink border. */
+const BED = { x: 15, y: 15, width: 45, height: 31 };
+/** The cut lines fit inside the wood sheet with this margin. */
+const SHEET_MARGIN = 2;
 const CUT_MS = 6000;
 /** After the cut, the finished lines stay for a moment, then fade. */
 const HOLD_MS = 600;
@@ -30,6 +32,20 @@ const SMOKE_DRIFT_X = 18;
 const SMOKE_DRIFT_Y = -4;
 
 const BURN = 0x5a2d0c;
+/** The plywood sheet laid on the glass bed for a cut: wood, a darker edge and a few grain lines. */
+const WOOD = 0xe2b97f;
+const WOOD_EDGE = 0xb98a4e;
+const WOOD_GRAIN = 0xcfa265;
+/** Grain lines as [x, y, width] in pixels from the bed's top-left corner. */
+const GRAIN: [number, number, number][] = [
+	[3, 4, 14],
+	[21, 6, 18],
+	[5, 11, 22],
+	[29, 14, 12],
+	[2, 19, 16],
+	[19, 22, 20],
+	[7, 27, 18],
+];
 const BEAM = 0xff2b2b;
 const BEAM_GLOW = 0xff5050;
 const SMOKE_FILL = 0xe4e4e8;
@@ -45,9 +61,11 @@ function reducedMotion(): boolean {
 
 /** Pixels of the cut lines in cutting order, mapped from bed millimetres onto the machine's bed. */
 function cutPixels(cut: LaserCut, machine: StationRect): [number, number][] {
-	const scale = Math.min(BED.width / cut.width, BED.height / cut.height);
-	const left = machine.x + BED.x + (BED.width - cut.width * scale) / 2;
-	const top = machine.y + BED.y + (BED.height - cut.height * scale) / 2;
+	const width = BED.width - SHEET_MARGIN * 2;
+	const height = BED.height - SHEET_MARGIN * 2;
+	const scale = Math.min(width / cut.width, height / cut.height);
+	const left = machine.x + BED.x + SHEET_MARGIN + (width - cut.width * scale) / 2;
+	const top = machine.y + BED.y + SHEET_MARGIN + (height - cut.height * scale) / 2;
 	const pixels: [number, number][] = [];
 	const seen = new Set<string>();
 
@@ -149,9 +167,10 @@ function createFanFrames(scene: Phaser.Scene, tile: Phaser.Tilemaps.Tile): boole
 }
 
 /**
- * The laser cutter at work, after the laser computer saves a cut file: a red beam point traces the cut lines
- * on the machine's bed and leaves them burnt in, the exhaust fan outside turns, and smoke drifts out of it.
- * The finished lines fade away. Reduced motion shows the finished lines only, without the beam, fan or smoke.
+ * The laser cutter at work, after the laser computer saves a cut file: a plywood sheet covers the glass bed,
+ * a red beam point traces the cut lines on it and leaves them burnt in, the exhaust fan outside turns, and smoke drifts out of it.
+ * The sheet and the finished lines fade away together. Reduced motion shows the sheet with the finished lines
+ * only, without the beam, fan or smoke.
  */
 export class LaserCutter {
 	private readonly beam: Phaser.GameObjects.Graphics;
@@ -263,10 +282,11 @@ export class LaserCutter {
 		this.fan?.setVisible(false);
 	}
 
-	/** The burnt line up to `count` pixels, and the beam point at its end while the laser runs. */
+	/** The sheet, the burnt line up to `count` pixels, and the beam point at its end while the laser runs. */
 	private drawBeam(count: number, beamOn: boolean): void {
 		const graphics = this.beam;
 		graphics.clear();
+		this.drawSheet(graphics);
 		graphics.fillStyle(BURN, 1);
 
 		for (let index = 0; index < count; index += 1) {
@@ -285,6 +305,20 @@ export class LaserCutter {
 		graphics.fillRect(x - 1, y - 1, 3, 3);
 		graphics.fillStyle(0xffffff, 1);
 		graphics.fillRect(x, y, 1, 1);
+	}
+
+	private drawSheet(graphics: Phaser.GameObjects.Graphics): void {
+		const x = this.machine.x + BED.x;
+		const y = this.machine.y + BED.y;
+		graphics.fillStyle(WOOD_EDGE, 1);
+		graphics.fillRect(x, y, BED.width, BED.height);
+		graphics.fillStyle(WOOD, 1);
+		graphics.fillRect(x + 1, y + 1, BED.width - 2, BED.height - 2);
+		graphics.fillStyle(WOOD_GRAIN, 1);
+
+		for (const [gx, gy, width] of GRAIN) {
+			graphics.fillRect(x + gx, y + gy, width, 1);
+		}
 	}
 
 	private turnFan(time: number, turning: boolean): void {

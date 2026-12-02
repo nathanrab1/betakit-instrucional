@@ -139,3 +139,63 @@ export function bedToDxf(bed: Size, placed: Placed[]): string {
 	pair(0, 'EOF');
 	return `${lines.join('\n')}\n`;
 }
+
+/** PDF points per millimetre. */
+const PT_PER_MM = 72 / 25.4;
+
+/**
+ * PDF 1.4 with one page the size of the bed: cut lines only, at real size, hairline black strokes (0.1 mm),
+ * with the exact Bézier curves. Coordinates are written in millimetres with y pointing down, through a
+ * transform that turns them into PDF points with y pointing up.
+ */
+export function bedToPdf(bed: Size, placed: Placed[]): string {
+	const width = bed.width * PT_PER_MM;
+	const height = bed.height * PT_PER_MM;
+	const n = (value: number) => formatNumber(value, 3);
+	const ops: string[] = [
+		// Six decimals keep the scale exact to well under 0.001 mm across a bed.
+		`${formatNumber(PT_PER_MM, 6)} 0 0 ${formatNumber(-PT_PER_MM, 6)} 0 ${formatNumber(height, 4)} cm`,
+		'0 0 0 RG',
+		'0.1 w',
+		'1 J',
+		'1 j',
+	];
+
+	for (const entry of placed) {
+		for (const contour of placedContours(entry)) {
+			ops.push(`${n(contour[0])} ${n(contour[1])} m`);
+
+			for (let index = 2; index + 5 < contour.length; index += 6) {
+				const [c1x, c1y, c2x, c2y, x, y] = contour.slice(index, index + 6);
+				ops.push(`${n(c1x)} ${n(c1y)} ${n(c2x)} ${n(c2y)} ${n(x)} ${n(y)} c`);
+			}
+
+			ops.push('h S');
+		}
+	}
+
+	const content = `${ops.join('\n')}\n`;
+	const objects = [
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(width)} ${n(height)}] /Contents 4 0 R /Resources << >> >>`,
+		`<< /Length ${content.length} >>\nstream\n${content}endstream`,
+	];
+	let pdf = '%PDF-1.4\n';
+	const offsets: number[] = [];
+
+	objects.forEach((body, index) => {
+		offsets.push(pdf.length);
+		pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+	});
+
+	const xref = pdf.length;
+	pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+
+	for (const offset of offsets) {
+		pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+	}
+
+	pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+	return pdf;
+}

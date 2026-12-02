@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { publicUrl } from '../lib/publicUrl';
-	import { bedToCutPaths, bedToDxf, bedToSvg } from '../laser/exportBed';
+	import { bedToCutPaths, bedToDxf, bedToPdf, bedToSvg } from '../laser/exportBed';
 	import { LASER_CUT_MESSAGE, type LaserCutMessage } from '../laser/cutMessage';
+	import { FIT_CHOICES, fitPiece, type Fit } from '../laser/fit';
 	import {
 		clamp,
 		findFreeSpot,
@@ -21,6 +22,14 @@
 	/** Default bed: 60 × 40 cm. */
 	const DEFAULT_WIDTH = 600;
 	const DEFAULT_HEIGHT = 400;
+	/** A PDF is always one landscape A4 page, so the bed takes that fixed size. */
+	const A4_LANDSCAPE = { width: 297, height: 210 };
+	type ExportFormat = 'dxf' | 'svg' | 'pdf';
+	const FORMATS: { value: ExportFormat; label: string }[] = [
+		{ value: 'dxf', label: 'DXF' },
+		{ value: 'svg', label: 'SVG' },
+		{ value: 'pdf', label: 'PDF' },
+	];
 	const MIN_SIDE = 50;
 	const MAX_SIDE = 3000;
 	/** A new piece keeps this distance, in millimetres, from the bed edge and from the other pieces. */
@@ -37,6 +46,9 @@
 	let widthInput = $state<number | null>(DEFAULT_WIDTH);
 	let heightInput = $state<number | null>(DEFAULT_HEIGHT);
 	let fileName = $state(EXPORT_NAME);
+	let format = $state<ExportFormat>('dxf');
+	/** Slot and hole fit for every piece in the downloaded file; the drawing on screen stays as designed. */
+	let fit = $state<Fit>('normal');
 	let placements = $state<Placement[]>([]);
 	let selectedKey = $state<string | null>(null);
 	/** The piece being dragged while the pointer is off the bed: letting go there takes it off the bed. */
@@ -49,7 +61,10 @@
 		return typeof value === 'number' && Number.isFinite(value) && value > 0 ? clamp(value, MIN_SIDE, MAX_SIDE) : fallback;
 	}
 
-	const bed = $derived({ width: side(widthInput, DEFAULT_WIDTH), height: side(heightInput, DEFAULT_HEIGHT) });
+	// The width and height fields keep their values while PDF is chosen, so DXF or SVG gets the old size back.
+	const bed = $derived(
+		format === 'pdf' ? A4_LANDSCAPE : { width: side(widthInput, DEFAULT_WIDTH), height: side(heightInput, DEFAULT_HEIGHT) },
+	);
 	const pieces = $derived(new Map((catalogue?.pieces ?? []).map((piece) => [piece.id, piece])));
 	const placed = $derived(
 		placements.flatMap((placement) => {
@@ -341,7 +356,7 @@
 	function fileBase(): string {
 		const cleaned = fileName
 			.trim()
-			.replace(/\.(dxf|svg)$/i, '')
+			.replace(/\.(dxf|svg|pdf)$/i, '')
 			.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
 			.replace(/^[.\s]+/, '')
 			.trim()
@@ -364,15 +379,21 @@
 		window.parent.postMessage(message, window.location.origin);
 	}
 
-	function downloadDxf(): void {
-		download(`${fileBase()}.dxf`, bedToDxf(bed, placed), 'application/dxf');
+	function downloadFile(): void {
+		const name = `${fileBase()}${FIT_CHOICES.find((choice) => choice.value === fit)?.suffix ?? ''}`;
+		const fitted = placed.map((entry) => ({ piece: fitPiece(entry.piece, fit), placement: entry.placement }));
+
+		if (format === 'pdf') {
+			download(`${name}.pdf`, bedToPdf(bed, fitted), 'application/pdf');
+		} else if (format === 'svg') {
+			download(`${name}.svg`, bedToSvg(bed, fitted), 'image/svg+xml');
+		} else {
+			download(`${name}.dxf`, bedToDxf(bed, fitted), 'application/dxf');
+		}
+
 		announceCut();
 	}
 
-	function downloadSvg(): void {
-		download(`${fileBase()}.svg`, bedToSvg(bed, placed), 'image/svg+xml');
-		announceCut();
-	}
 
 	function size(value: number): string {
 		return `${Math.round(value)}`;
@@ -438,14 +459,34 @@
 					<p>{placed.length} {placed.length === 1 ? 'peça' : 'peças'} na mesa. Pronto para baixar.</p>
 				{/if}
 			</div>
-			<div class="export" role="group" aria-labelledby="export-title">
-				<h2 id="export-title">baixar para a laser</h2>
-				<label class="file-name">
-					<span>nome do arquivo</span>
+			<div class="export" role="group" aria-label="baixar para a laser">
+				<div class="field" role="radiogroup" aria-label="formato">
+					<span class="field-title" aria-hidden="true">baixar</span>
+					<div class="formats">
+						{#each FORMATS as option (option.value)}
+							<label class="format">
+								<input type="radio" name="format" value={option.value} bind:group={format} />
+								<span>{option.label}</span>
+							</label>
+						{/each}
+					</div>
+				</div>
+				<div class="field" role="radiogroup" aria-labelledby="fit-title">
+					<span class="field-title" id="fit-title">encaixe</span>
+					<div class="formats">
+						{#each FIT_CHOICES as option (option.value)}
+							<label class="format">
+								<input type="radio" name="fit" value={option.value} bind:group={fit} />
+								<span>{option.label}</span>
+							</label>
+						{/each}
+					</div>
+				</div>
+				<label class="field file-name">
+					<span class="field-title">nome do arquivo</span>
 					<input type="text" bind:value={fileName} maxlength={MAX_NAME} placeholder={EXPORT_NAME} spellcheck="false" autocomplete="off" />
 				</label>
-				<button type="button" class="primary" disabled={!canExport} onclick={downloadDxf}>DXF</button>
-				<button type="button" class="primary" disabled={!canExport} onclick={downloadSvg}>SVG</button>
+				<button type="button" class="primary" disabled={!canExport} onclick={downloadFile}>baixar</button>
 			</div>
 		</div>
 
@@ -505,15 +546,19 @@
 		<div class="toolbar bottom">
 			<div class="bed-size" role="group" aria-labelledby="bed-title">
 				<h2 id="bed-title">mesa</h2>
-				<label>
-					<span>largura</span>
-					<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
-				</label>
-				<label>
-					<span>altura</span>
-					<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
-				</label>
-				<span class="unit">mm</span>
+				{#if format === 'pdf'}
+					<p class="fixed-size">A4 deitado, {A4_LANDSCAPE.width} × {A4_LANDSCAPE.height} mm</p>
+				{:else}
+					<label>
+						<span>largura</span>
+						<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
+					</label>
+					<label>
+						<span>altura</span>
+						<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
+					</label>
+					<span class="unit">mm</span>
+				{/if}
 			</div>
 			<div class="selection" role="group" aria-label="peça selecionada">
 				<p class="note">
@@ -644,6 +689,69 @@
 		width: 12rem;
 	}
 
+	.formats {
+		display: inline-flex;
+	}
+
+	/* Three radio buttons drawn as one segmented control: the chosen format is highlighted. */
+	.format input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
+
+	.format span {
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 var(--space-3);
+		background: var(--color-white);
+		color: var(--color-fg-strong);
+		border: var(--stroke-1) solid var(--color-border);
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-md);
+		font-weight: var(--weight-bold);
+		cursor: pointer;
+	}
+
+	/* A control with its title above it, aligned left, in the same label style as the section titles. */
+	.field {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-1);
+	}
+
+	.field-title {
+		color: var(--color-fg-strong);
+		font-family: var(--font-label);
+		font-size: var(--text-body-sm);
+		letter-spacing: var(--tracking-label);
+		line-height: var(--leading-none);
+		text-transform: uppercase;
+	}
+
+	.format + .format span {
+		border-left: 0;
+	}
+
+	.format input:checked + span {
+		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
+	}
+
+	.format input:focus-visible + span {
+		outline: var(--stroke-button) solid var(--color-border);
+		outline-offset: 2px;
+	}
+
+	.fixed-size {
+		margin: 0;
+		font-size: var(--text-body-sm);
+	}
+
 	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
@@ -661,10 +769,15 @@
 		gap: var(--space-2);
 	}
 
-	.bed-size h2,
-	.export h2 {
+	.bed-size h2 {
 		margin: 0 var(--space-1) 0 0;
 	}
+
+	/* The titled fields are taller, so the export row lines its controls up along the bottom. */
+	.export {
+		align-items: flex-end;
+	}
+
 
 	.selection {
 		justify-content: flex-end;
