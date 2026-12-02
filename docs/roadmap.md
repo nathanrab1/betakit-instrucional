@@ -26,3 +26,7 @@ Phase 01 establishes the development environment, Astro, Svelte, TypeScript, the
 ## Milestone status — 2026-12-01
 
 All 14 listed phases (01–05G) are complete at application version 0.5.6. The release baseline is recorded in [handover](handover.md). Documentation consolidation is maintenance, not a new product phase. The next product phase is not approved yet; editorial and pedagogical architecture must be discussed before implementation. Known limitations are not automatically new scope.
+
+## Unreleased additions — 2026-12-02
+
+At the owner's request, outside the numbered phases: a coffee machine in the Copa and a computer in the laser room, both usable from the map; the laser bed app at `/laser-bed/`, which builds a cutting layout from the DXF pieces in `design/laser/`; and a colour rule that keeps purple for interactive objects. They are recorded in the [changelog](../CHANGELOG.md) and described in [architecture](architecture.md). They do not approve the editorial or interaction phases above.

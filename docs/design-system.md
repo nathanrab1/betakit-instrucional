@@ -62,6 +62,8 @@ Approved text pairings, measured against WCAG contrast:
 
 Do not use white on yellow, white on gold, white on paper, or ink as body text on purple or blue. Yellow on purple is an accent relationship, not a body-text pairing.
 
+Inside the makerspace map, purple has one more job: it marks the objects the participant can use (today the coffee machine and the laser room computer's screen). Other furniture uses blue. The rule and its tiles are in [asset maintenance](asset-maintenance.md#tiled-workflow).
+
 ## Typography
 
 | Role | Family | Weight |

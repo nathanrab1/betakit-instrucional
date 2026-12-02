@@ -6,9 +6,10 @@
 |---|---|---|
 | design/tiled/production/ | public/maps/ | npm run prepare-map |
 | design/avatars/production/ | public/avatars/ | npm run prepare-avatars |
+| design/laser/ | public/laser/ | npm run prepare-laser |
 | design/motion/orientation/ | inline SVG and imported CSS in OrientationNotice.svelte | manual reviewed integration |
 
-Both preparation scripts run before dev and build. Never hand-edit generated files. Preserve relative references and original source packages. Review local Tiled changes separately from code commits.
+The three preparation scripts run before dev and build. Never hand-edit generated files. Preserve relative references and original source packages. Review local Tiled changes separately from code commits.
 
 ## Tiled workflow
 
@@ -22,10 +23,12 @@ Current committed map: 64×48 tiles, 32 px each, world 2048×1536. Five tile lay
 | Spawn Points | Point positions, room and facing properties; one default=true spawn. |
 | Room Zones | Rectangles or world-space polygons from relative offsets; room, title and matching spawn; jardim stays in overview. |
 | Labels | Visible text objects become yellow signage; room-title matching supports direct selection. |
-| Interaction Zones | Metadata retained; object/content activation not implemented. |
+| Interaction Zones | Metadata retained; object/content activation not implemented. The coffee machine and the laser computer find their tiles by the tileset `item` property instead. |
 | Foreground | Only tile layer that can occlude avatar; preserve depth arrangement. |
 
 Baseline: 168 collision rectangles, 9 spawns, 11 room zones (8 indoor, 3 outdoor), 44 interaction zones. Counts are observations, not hardcoded requirements. Keep stable object IDs and room identifiers. After edits verify spawn clearance, doorway circulation, room polygon containment, label matching, and paths with the actual 14×8 foot footprint. Do not use tile-level collision flags as a substitute for the existing object geometry.
+
+Colour rule: purple, meaning brand purple #6D18FF and its lilac shades, marks interactive furniture only. Today that is the coffee machine (furniture tile 189) and the laser computer's screen (tile 191). All other furniture, the garden flowers and the Criatividade and Pedagogia floors use brand blue #0254FF and light blues of the same lightness. Keep this rule when adding or redrawing tiles, and make a new interactive object purple.
 
 Known terminology corrections in the committed source: entrance plaque “Entrada beta kit” should become “entrada do makerspace”; review the orientation interaction title for legacy “ateliê”. Owner's local edits are not available in GitHub and must not be overwritten.
 
@@ -36,6 +39,14 @@ Original delivery: [Tiled README](../design/tiled/production/README.md), [valida
 The package [README](../design/avatars/production/README.md), manifest and palette describe the sprite contract. The current package has 20 PNG sheets, each 160×192, with 32×48 frames, 5 columns and 4 directional rows. Feet anchor (16,44); idle plus four walk frames at 8 fps. Use supplied left-facing frames. Exact RGB replacement and layer ordering are defined in the manifest/palette. Keep hidden hair/bottom choices in the configuration.
 
 Replacement requires owner-approved artwork, compatible manifest and palette, and preparation validation. Test /avatar-preview/, /avatar/, and /map/. The Python/Pillow generator and OpenRaster source are design tools, not application runtime requirements. Preserve the [23-check delivery report](../design/avatars/production/VALIDATION.md); it predates integration testing. See [asset license status](../design/avatars/production/LICENSE.md): no open-source asset license assigned.
+
+## Laser pieces
+
+`design/laser/` holds the DXF files the laser bed app offers. Their unit is millimetres. The current files are `bolacha_v1.dxf` (the réguas) and `bolachas extras.dxf` (quadrado, círculo and triângulo), both exported from Illustrator. `npm run prepare-laser` reads every `.dxf` there, in name order. It accepts closed, non-rational cubic SPLINE outlines whose knots form Bézier segments, which is how Illustrator exports paths. Illustrator marks some circles as periodic while still writing those Bézier knots, so the flag is ignored and the knots are checked instead. HATCH fills are skipped. Any other entity type stops the script with a message, so a cut line is never dropped silently.
+
+Outlines inside another outline's box and shape become its holes. Outlines under 1 mm² are slivers: Illustrator leaves them at slot mouths in `bolachas extras.dxf`, 14 in all. Each sliver stays with the piece whose box it touches, so exports reproduce the source exactly. A sliver outside every piece is skipped with a warning. Pieces that match within 0.05 mm, also when turned 180°, become one shape.
+
+Shapes are named by their outer outline. A long strip that fills its box is a “régua”, a square that fills its box is a “quadrado”, a square box filled about π/4 is a “círculo”, and a nearly square box filled 30–65% is a “triângulo”. These names follow the kit's own file names. Anything else is a “peça” with its width and height. Each label adds the longest side in millimetres. The current files give 6 shapes: régua 80, 120 and 160 mm, and triângulo, círculo and quadrado 80 mm. To add pieces, put another DXF in `design/laser/`, run the script, and check the cards and an export at `/laser-bed/`.
 
 ## Orientation
 

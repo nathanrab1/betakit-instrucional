@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Coffee machine, laser computer and laser bed app
+
+- Added a coffee machine to the Copa counter, beside the sink, in place of the jars. New furniture tiles: 189 is the machine and 190 is the mug segment without the first jar's edge. Every other tile is unchanged.
+- At the machine, a “tomar um café” button or the E key shows a steaming white cup on a brand-gray tag above the avatar for 3 seconds. Inside the room, a tap on the machine walks the avatar there and drinks on arrival.
+- Added a desk computer to the laser room, left of the workbench, with its own collision rectangle. Furniture tile 191 (`laser_computer`) is its monitor half, which identifies this computer.
+- At the laser computer, a “usar o computador” button, the E key or a tap on the monitor opens “computador do laser”: a modal over the map that runs the laser bed app. The avatar waits while it is open.
+- Added `/laser-bed/`. Each card shows a piece shape, drawn at a common scale, and a + button that adds another copy to the bed. Pieces can be dragged, moved with the arrow keys and turned 90°. Dragging a piece off the bed or pressing Delete removes it. Overlapping pieces and pieces off the bed are flagged. Export is DXF R12 or SVG, in millimetres, under the name typed in the “nome do arquivo” field.
+- Added `npm run prepare-laser`, which builds `public/laser/pieces.json` from the DXF files before dev and build.
+- Added the extra bolachas from `design/laser/bolachas extras.dxf`: quadrado, círculo and triângulo, 80 mm each. The script now reads every DXF in `design/laser/` and accepts Illustrator's periodic-flagged circles. It keeps slot-mouth slivers with their piece and names shapes by their outline (régua, quadrado, círculo, triângulo). The default export name is `mesa-de-corte`.
+- Purple now marks interactive objects only: the coffee machine and the laser computer, whose screen is purple. In 51 furniture tiles and 3 architecture tiles (garden flowers and the Criatividade and Pedagogia floors), purple became brand blue and lilac became light blue of the same lightness. The Copa and Pedagogia computers keep a blue screen, with a yellow title bar.
+- Moved the shared logic for furniture used from the front (stand there, press, act) to `src/map/station.ts`. The coffee machine now uses it.
+- Redrew the desk computer so that it reads as a computer: a front-facing monitor that rises above a shallower desk, a keyboard with three rows of keys and a space bar, and a mouse. The desk's top edge moved from row 3 to row 7 of its tiles. This changes tile 76 (Copa and Pedagogia), tile 191 (laser) and the desk's right half, tile 77, whose sheet of paper moves down with the edge. All three desk computers use the new drawing.
+
 ## Unreleased — Documentation maintenance
 
 - Consolidated onboarding, asset maintenance, operations, validation and release handover documentation for the 0.5.6 spatial milestone.

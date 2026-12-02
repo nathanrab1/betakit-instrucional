@@ -10,6 +10,9 @@ public/maps/
 # generated avatar runtime assets
 public/avatars/
 
+# generated laser piece catalogue
+public/laser/
+
 # astro generated caches
 .astro/
 

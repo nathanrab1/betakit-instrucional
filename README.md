@@ -6,7 +6,7 @@ beta kit is a modular creative electronics kit for light, sound, movement, and a
 
 ## Status
 
-Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content and object interactions are not implemented. See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
+Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content is not implemented. Unreleased additions made at the owner's request bring the first object interactions: the coffee machine in the Copa, and the laser room computer, which opens the laser bed app (`/laser-bed/`). See the [changelog](CHANGELOG.md). See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
 
 [Open the published application](https://linalopes.github.io/betakit-instrucional/)
 
@@ -25,12 +25,13 @@ Open http://localhost:4321/betakit-instrucional/. If using another port, follow 
 | Command | Purpose |
 |---|---|
 | npm ci | Install locked dependencies |
-| npm run dev | Prepare map and avatar assets and start Astro |
+| npm run dev | Prepare map, avatar and laser piece assets and start Astro |
 | npm run check | Astro and TypeScript checks |
-| npm run build | Prepare both asset packages and build dist/ |
+| npm run build | Prepare the asset packages and build dist/ |
 | npm run preview | Serve the production build |
 | npm run prepare-map | Regenerate runtime map assets |
 | npm run prepare-avatars | Regenerate runtime avatar assets |
+| npm run prepare-laser | Regenerate the laser piece catalogue |
 | npm run astro | Astro CLI |
 
 Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the installed foundation. No React, SvelteKit, Tailwind or backend is required.
@@ -43,6 +44,7 @@ Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the ins
 | /avatar/ | Participant avatar customization |
 | /map/ | Landscape makerspace |
 | /avatar-preview/ | Unlinked technical avatar workbench |
+| /laser-bed/ | Laser cutting bed app; also opens from the laser room computer |
 
 The cover and editor work in both orientations. The map supports WASD, arrow keys, click/tap walking, direct room entry from overview, drag, wheel and pinch zoom. The selected avatar is carried in sessionStorage; no permanent profile or learning state exists.
 
@@ -53,17 +55,21 @@ design/
   tiled/production/         editable spatial source
   avatars/production/       sprite package and source
   motion/orientation/       orientation artwork and source
+  laser/                    laser-cut piece source (DXF)
 docs/                       maintained project documentation
 public/
   assets/                   fonts, reserved brand asset directory
   maps/                     generated, not committed
   avatars/                  generated, not committed
+  laser/                    generated, not committed
 scripts/
   prepare-map.mjs
   prepare-avatars.mjs
+  prepare-laser.mjs
 src/
   avatar/                   composition, validation, session, loading
-  map/                      Phaser, movement, rooms, pathfinding
+  laser/                    laser bed geometry, DXF and SVG export
+  map/                      Phaser, movement, rooms, pathfinding, stations
   components/               Svelte UI
   lib/publicUrl.ts          base-aware runtime URLs
   pages/                    Astro routes

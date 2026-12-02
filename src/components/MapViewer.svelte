@@ -16,6 +16,13 @@
 	let roomTitle = $state('');
 	let covered = $state(false);
 	let walkHint = $state(true);
+	let coffeeNear = $state(false);
+	let coffeeDrinking = $state(false);
+	let computerNear = $state(false);
+	let computerOpen = $state(false);
+	/** The app loads on the first visit and stays loaded, so the bed keeps its pieces until the page closes. */
+	let computerLoaded = $state(false);
+	let computerDialog: HTMLDialogElement | undefined = $state();
 	let portrait = $state(
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
@@ -80,7 +87,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen) {
 				return;
 			}
 
@@ -137,6 +144,18 @@
 				},
 				onDestination: () => {
 					walkHint = false;
+				},
+				onCoffeeChange: (state) => {
+					coffeeNear = state.near;
+					coffeeDrinking = state.busy;
+				},
+				onComputerChange: (state) => {
+					computerNear = state.near;
+					computerOpen = state.busy;
+
+					if (state.busy) {
+						computerLoaded = true;
+					}
 				},
 				onCover: (apply) => {
 					if (cancelled || coverLocked) {
@@ -206,6 +225,35 @@
 	function fitMap(event: MouseEvent): void {
 		showOverview(event);
 	}
+
+	function drinkCoffee(event: MouseEvent): void {
+		session?.drinkCoffee();
+		handoff(event);
+	}
+
+	function useComputer(): void {
+		session?.useComputer();
+	}
+
+	/** The dialog's close event: the X button, or Escape while focus is in the dialog outside the app. */
+	function closeComputer(): void {
+		session?.closeComputer();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = computerDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (computerOpen && !dialog.open) {
+			dialog.showModal();
+		} else if (!computerOpen && dialog.open) {
+			dialog.close();
+		}
+	});
 </script>
 
 <div class="stage" inert={portrait}>
@@ -225,9 +273,42 @@
 	{#if status}
 		<p class="status">{status}</p>
 	{/if}
-	{#if ready && walkHint && !portrait}
+	{#if ready && coffeeNear && !coffeeDrinking && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={drinkCoffee}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 12h2a2 2 0 0 1 0 4h-2M8 3v4M12 3v4" />
+				</svg>
+				tomar um café
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && computerNear && !computerOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useComputer}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 4h18v12H3zM8 20h8M12 16v4" />
+				</svg>
+				usar o computador
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && walkHint && !portrait}
 		<p class="hint">Toque no chão para caminhar.</p>
 	{/if}
+	<dialog class="computer" bind:this={computerDialog} aria-labelledby="computer-title" onclose={closeComputer}>
+		<header class="computer-bar">
+			<h2 id="computer-title">computador do laser</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => computerDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if computerLoaded}
+			<iframe class="computer-screen" src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
+		{/if}
+	</dialog>
 	<div class="controls">
 		<button type="button" aria-label="Aproximar" disabled={!ready || !canZoomIn} onclick={zoomIn}>+</button>
 		<button type="button" aria-label="Afastar" disabled={!ready || !canZoomOut} onclick={zoomOut}>−</button>
@@ -341,6 +422,136 @@
 		pointer-events: none;
 	}
 
+	.action {
+		position: fixed;
+		z-index: 2;
+		left: max(var(--space-4), env(safe-area-inset-left));
+		bottom: max(var(--space-4), env(safe-area-inset-bottom));
+		touch-action: manipulation;
+	}
+
+	.action kbd {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: var(--space-5);
+		height: var(--space-5);
+		padding: 0 var(--space-1);
+		background: var(--color-white);
+		border: var(--stroke-1) solid var(--color-border);
+		font-family: var(--font-label);
+		font-size: var(--text-body-sm);
+		font-weight: var(--weight-bold);
+	}
+
+	@media (hover: none), (pointer: coarse) {
+		.action kbd {
+			display: none;
+		}
+	}
+
+	.computer {
+		box-sizing: border-box;
+		width: min(1100px, calc(100vw - 2 * var(--space-6)));
+		height: min(720px, calc(100dvh - 2 * var(--space-6)));
+		max-width: none;
+		max-height: none;
+		margin: auto;
+		padding: 0;
+		overflow: hidden;
+		background: var(--color-bg-editorial);
+		color: var(--color-fg);
+		border: var(--stroke-button) solid var(--color-border);
+		border-radius: var(--radius-none);
+		box-shadow: var(--shadow-hard);
+	}
+
+	.computer[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.computer::backdrop {
+		background: color-mix(in srgb, var(--color-ink) 55%, transparent);
+	}
+
+	.computer-bar {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
+		border-bottom: var(--stroke-button) solid var(--color-border);
+	}
+
+	.computer-bar h2 {
+		margin: 0;
+		padding: 0 var(--space-4);
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-md);
+		font-weight: var(--weight-bold);
+		line-height: var(--leading-none);
+	}
+
+	.computer-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--space-8);
+		height: var(--space-8);
+		padding: 0;
+		background: transparent;
+		color: var(--color-fg-on-highlight);
+		border: 0;
+		border-left: var(--stroke-button) solid var(--color-border);
+		border-radius: var(--radius-none);
+		cursor: pointer;
+	}
+
+	.computer-close svg {
+		width: var(--space-5);
+		height: var(--space-5);
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: square;
+	}
+
+	.computer-close:hover {
+		background: var(--color-gold);
+	}
+
+	.computer-close:focus-visible {
+		outline: var(--stroke-2) solid var(--color-border);
+		outline-offset: calc(-1 * var(--stroke-2));
+	}
+
+	.computer-screen {
+		display: block;
+		flex: 1;
+		width: 100%;
+		min-height: 0;
+		border: 0;
+		background: var(--color-bg-editorial);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.computer[open] {
+			animation: computer-in var(--motion-duration-base) var(--motion-ease);
+		}
+	}
+
+	@keyframes computer-in {
+		from {
+			opacity: 0;
+		}
+
+		to {
+			opacity: 1;
+		}
+	}
+
 	.controls {
 		position: fixed;
 		z-index: 2;
@@ -352,6 +563,7 @@
 	}
 
 	.room-bar button,
+	.action button,
 	.controls button {
 		display: inline-flex;
 		align-items: center;
@@ -375,7 +587,8 @@
 			box-shadow var(--motion-duration-fast) var(--motion-ease);
 	}
 
-	.room-bar button {
+	.room-bar button,
+	.action button {
 		width: auto;
 		height: var(--space-8);
 		padding: 0 var(--space-4);
@@ -385,6 +598,7 @@
 	}
 
 	.room-bar button svg,
+	.action button svg,
 	.controls button svg {
 		width: var(--space-5);
 		height: var(--space-5);
@@ -396,18 +610,21 @@
 	}
 
 	.room-bar button:hover:not(:disabled),
+	.action button:hover:not(:disabled),
 	.controls button:hover:not(:disabled) {
 		transform: translateY(var(--motion-hover-offset));
 		box-shadow: var(--shadow-hard);
 	}
 
 	.room-bar button:active:not(:disabled),
+	.action button:active:not(:disabled),
 	.controls button:active:not(:disabled) {
 		transform: translate(var(--motion-press-offset), var(--motion-press-offset));
 		box-shadow: none;
 	}
 
 	.room-bar button:focus-visible,
+	.action button:focus-visible,
 	.controls button:focus-visible {
 		outline: var(--stroke-2) solid var(--color-border);
 		outline-offset: var(--space-2);
@@ -429,12 +646,15 @@
 	@media (prefers-reduced-motion: reduce) {
 		.cover,
 		.room-bar button,
+		.action button,
 		.controls button {
 			transition: none;
 		}
 
 		.room-bar button:hover:not(:disabled),
 		.room-bar button:active:not(:disabled),
+		.action button:hover:not(:disabled),
+		.action button:active:not(:disabled),
 		.controls button:hover:not(:disabled),
 		.controls button:active:not(:disabled) {
 			transform: none;

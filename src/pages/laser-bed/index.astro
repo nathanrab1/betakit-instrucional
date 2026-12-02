@@ -1,0 +1,23 @@
+---
+import "../../styles/global.css";
+import LaserBed from "../../components/LaserBed.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — mesa de corte</title>
+	</head>
+	<body>
+		<LaserBed client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+		background: var(--color-bg-editorial);
+	}
+</style>

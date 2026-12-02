@@ -34,7 +34,7 @@ function portraitViewport(): boolean {
 	return window.matchMedia('(orientation: portrait)').matches;
 }
 
-function interactiveFocus(): boolean {
+export function interactiveFocus(): boolean {
 	const element = document.activeElement;
 
 	if (!(element instanceof HTMLElement) || element === document.body) {
@@ -218,6 +218,16 @@ export class AvatarPresence {
 		this.facing = facing;
 		this.moving = false;
 		this.sprite.setPosition(x, y);
+		this.play(false);
+	}
+
+	/** Turns a standing avatar toward one of its manifest directions without moving it. */
+	face(direction: string): void {
+		if (this.removed || this.moving) {
+			return;
+		}
+
+		this.facing = direction;
 		this.play(false);
 	}
 

@@ -86,6 +86,30 @@ Room framing fits the room bounds plus a 24 px margin inside the viewport, leavi
 
 “mapa geral”, Escape, and Enquadrar mapa restore the fitted overview and keep the avatar’s position and facing. If the avatar is still inside that room, the camera stays in overview until the participant selects a room or crosses into a different indoor zone. Leaving and entering the same room frames it again. `prefers-reduced-motion` makes the camera move and the fade immediate. Portrait blocks room changes. A resize reframes the current room when the participant has not panned or zoomed it by hand.
 
+### Furniture stations
+
+`src/map/station.ts` finds the first visible tile whose tileset properties give it a chosen `item` value. It does not read the Interaction Zones layer. The participant is at a station when the foot anchor is in front of that tile: up to 48 px below it and up to 24 px to either side. There, `MapViewer` replaces the walk hint with the station's button. The button, or the E key when no form control has focus, turns the standing avatar toward the tile and starts the station's action. Inside a framed room, a tap on the tile walks the avatar to 16 px in front of it and starts the action on arrival. The button stays hidden during that walk and while the action runs. In overview, the tap still enters the room. Nothing is stored.
+
+### Coffee machine
+
+The coffee machine is `item: coffee_machine`, furniture tile 189, on the Copa counter beside the sink. Its button says “tomar um café”. The action, in `src/map/coffeeStation.ts`, shows a cup tag 3 px above the avatar's head for 3 s. The tag is brand gray (`--color-gray`) with an ink outline and hard shadow, and the cup, handle and steam are white. The tag fades in over 150 ms and out over 400 ms, and its steam alternates two frames. `prefers-reduced-motion` removes the fades and the steam.
+
+### Laser computer
+
+A desk computer stands to the left of the workbench in the laser room, at tiles 37–38 on row 12. Its monitor half is furniture tile 191 (`item: laser_computer`). It has the same drawing as `desk_computer` tile 76, which the Copa and Pedagogia computers use: a front-facing monitor rising above the desk, whose top edge is at row 7 of the tile; a keyboard with three rows of keys and a space bar; and a mouse. Its screen is purple, because purple marks interactive objects (see [asset maintenance](asset-maintenance.md#tiled-workflow)); tile 76 has a blue screen. The other half is the shared `desk_computer` tile 77, with the same lowered edge and a sheet of paper. Collision object `obstacle_131` (id 245) covers both tiles.
+
+Its button says “usar o computador”. The action suspends the avatar, and `MapViewer` shows a modal `<dialog>` titled “computador do laser” over the dimmed map. The dialog loads `/laser-bed/` in an iframe the first time and keeps it, so the bed keeps its pieces until the map page closes. While the dialog is open, Escape does not return the camera to the overview. The X button, or Escape while focus is in the dialog but outside the app, closes it, resumes the avatar and returns focus to the map. Keys pressed inside the app stay in the app.
+
+### Laser bed app
+
+`/laser-bed/` (`LaserBed.svelte` with `src/laser/`) lays out laser-cut pieces on a bed. `scripts/prepare-laser.mjs` turns the DXF files in `design/laser/` into `public/laser/pieces.json`; see [asset maintenance](asset-maintenance.md#laser-pieces). Each shape has a label, such as “régua 80 mm” or “círculo 80 mm”, and its source file. Its contours are cubic Bézier paths in millimetres, with the origin at the shape's top-left corner and y pointing down.
+
+The left column lists one card per shape. A card shows only the shape, with every shape drawn at the same scale, and a yellow + button. The button's accessible name and tooltip carry the shape's label. Each press of + adds another copy to the bed, at the first free spot: 5 mm from the bed edge and 3 mm from the other pieces, turned 90° if only that fits. Status, the file name field and the export buttons sit above the bed. The bed size, a hint and “girar 90°” sit below it. The bed starts at 600 × 400 mm; width and height can be set from 50 to 3000 mm.
+
+With the pointer on the bed, dragging moves a piece in 1 mm steps and keeps it inside the bed. With the pointer off the bed, the piece follows the pointer and fades, and the status says to let go. Letting go there removes the piece, and an interrupted drag puts it back inside the bed. Delete or Backspace removes the selected piece. The arrow keys move it 1 mm, or 10 mm with Shift, and R or “girar 90°” turns it about its centre. A grab area covers the whole piece box, so holes and slots can be grabbed too. Overlapping piece boxes, or a box outside the bed after a resize, get hazard stripes and a count in the status, and the export buttons stay disabled until the problem is fixed.
+
+Export writes cut lines only, at real size. The SVG has width and height in mm and one hairline black path per piece, with the exact Bézier curves; path ids are the shape id and the copy number, such as `regua-80-mm-2`. The DXF is R12 (AC1009) in millimetres, with y pointing up. Every outline is a closed POLYLINE on layer 0, and each curved segment becomes 16 straight steps. Both files take their name from the “nome do arquivo” field, which starts as `mesa-de-corte`. A typed .dxf or .svg ending is dropped. Characters that file systems reject (`\ / : * ? " < > |` and control characters) become hyphens. An empty field falls back to `mesa-de-corte`. The layout lives only in the page.
+
 ## Editorial content
 
 Educational content will be authored primarily in Markdown. Content production stays independent of application programming and spatial design. Astro Content Collections are a candidate built-in Astro capability for a later approved editorial phase; no content collection is configured now.
@@ -112,12 +136,13 @@ User-facing content is Brazilian Portuguese (`pt-BR`). Source code and technical
 
 | Concern | Status |
 |---|---|
-| Astro application shell | Installed. Static output. `/` is the entry cover. `/avatar/` is the customization editor. `/map/` is the spatial view. |
+| Astro application shell | Installed. Static output. `/` is the entry cover. `/avatar/` is the customization editor. `/map/` is the spatial view. `/laser-bed/` is the laser bed app. |
 | Svelte interface | `MapViewer.svelte` mounts the map and the three camera buttons in the browser. |
 | Phaser spatial engine | Phaser 4.2.1 renders the prepared map and the participant avatar in `src/map/createMakerspaceGame.ts`. The canvas uses `Scale.RESIZE`. The camera fits, zooms, pans, follows while zoomed in, and frames indoor rooms. Touch input is enabled explicitly. It is created only in the browser. |
 | TypeScript | Strict mode, through `astro/tsconfigs/strict`. |
 | Tiled spatial assets | Source in `design/tiled/production/`. Runtime copy in generated `public/maps/`. |
 | Avatar assets | Source in `design/avatars/production/`. Runtime copy in generated `public/avatars/`. Composition in `src/avatar/`. |
+| Laser pieces | Source DXF in `design/laser/`. Runtime catalogue in generated `public/laser/`. Geometry and DXF/SVG export in `src/laser/`. |
 | Brand tokens | `src/styles/tokens.css`, `typography.css`, and `global.css`. The space outside the map uses the brand purple token. |
 
 Astro configuration lives in `astro.config.mjs`. Svelte preprocessing lives in `svelte.config.js`.
@@ -139,7 +164,7 @@ These are boundaries for later work. These candidates are not approved implement
 
 ## Current boundaries
 
-The map viewer draws visible tile layers in source order and text objects from object layers. Collision rectangles, interaction zones, room zones, and spawn points remain in the runtime JSON and are not drawn. The camera can fit, zoom, and pan. Its minimum zoom is the fitted view. Manual zoom reaches four times that view, and a room frame may go closer. A zoomed overview follows the avatar until the participant moves the view manually. Indoor rooms are framed from Room Zones. The garden stays in the overview. Avatar composition is available at `/avatar-preview/` and in the participant editor at `/avatar/`. The makerspace registers that avatar and walks it with keyboard or destination input against the Collisions layer. Click and single-finger tap movement use the same collision integrator as keyboard movement. There is no configured content collection, permanent profile store, or authentication. Deployment is the GitHub Pages workflow in `.github/workflows/deploy.yml`.
+The map viewer draws visible tile layers in source order and text objects from object layers. Collision rectangles, interaction zones, room zones, and spawn points remain in the runtime JSON and are not drawn. The camera can fit, zoom, and pan. Its minimum zoom is the fitted view. Manual zoom reaches four times that view, and a room frame may go closer. A zoomed overview follows the avatar until the participant moves the view manually. Indoor rooms are framed from Room Zones. The garden stays in the overview. Avatar composition is available at `/avatar-preview/` and in the participant editor at `/avatar/`. The makerspace registers that avatar and walks it with keyboard or destination input against the Collisions layer. Click and single-finger tap movement use the same collision integrator as keyboard movement. The coffee machine and the laser computer are the only object interactions. There is no configured content collection, permanent profile store, or authentication. Deployment is the GitHub Pages workflow in `.github/workflows/deploy.yml`.
 
 ## Maintenance references
 

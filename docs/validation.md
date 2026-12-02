@@ -11,6 +11,19 @@ This document records evidence and a repeatable manual checklist; it is not a cl
 - Owner desktop testing: avatar creation, keyboard, destination movement, rooms and transitions tested; focus problem reported and subsequently corrected in simulated browser checks.
 - Owner physical iPhone testing before 05G correction: no significant mobile issues reported. Individual scenarios were not separately recorded. Physical testing and dedicated pinch tests were not repeated after 05G.
 
+## Evidence for the unreleased additions — 2026-12-02
+
+Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
+
+- `npm run check` reported 0 errors, warnings and hints, and `npm run build` completed. `prepare-laser` reported 6 shapes from 2 DXF files.
+- Headless Chrome (Playwright's chrome-headless-shell 1223, driven over CDP) at viewports of 1280×800 for the map and 1100×660 for `/laser-bed/`. Mouse and keyboard input was simulated.
+  - Coffee machine: a tap walked the avatar to the machine, and the cup showed on arrival. The button appeared after the cup faded. E showed the cup again, and walking away hid the button.
+  - Laser computer: a tap on the monitor walked the avatar to the front, and the window opened with the app. Arrow keys did not move the avatar while it was open. X closed it and the button appeared. E reopened it with the pieces still on the bed. Escape closed it and kept the room frame.
+  - Laser bed app: + added copies. Overlap was flagged and export disabled. Delete and dragging off the bed removed pieces, and dragging within the bed kept them. R turned a piece, and the file name field cleaned four test names.
+  - Exports: the SVG and DXF files were parsed and drawn side by side. Both matched the layout, with unique path ids and closed polylines.
+  - Map colours: a pixel scan of both tilesets found purple only in tiles 189 (coffee machine) and 191 (laser computer screen). Screenshots of the overview and of the Copa, laser and Pedagogia rooms were checked.
+- Not tested: physical devices (touch, pinch, iPhone); screen readers; exported files in laser software or on a laser cutter; deployment of these additions to GitHub Pages.
+
 ## Checklist for future spatial releases
 
 - [ ] npm run check and npm run build; verify both GitHub Actions jobs after release.
@@ -27,5 +40,10 @@ This document records evidence and a repeatable manual checklist; it is not a cl
 - [ ] Blur/hidden document cancels movement; reduced motion; no stale route after resume.
 - [ ] Verify desktop browser and physical iPhone landscape, including pinch and orientation.
 - [ ] Verify production base-path asset requests and review known limitations.
+- [ ] Copa coffee machine: “tomar um café” appears in front of it; the button and E show the cup for about 3 s; a tap walks the avatar there and drinks; reduced motion removes the fades and steam.
+- [ ] Laser computer: “usar o computador”, E and a tap open “computador do laser”; the avatar stays still while it is open; X and Escape close it; the bed keeps its pieces while the map page stays open.
+- [ ] `/laser-bed/`: one card per shape in design/laser/; + adds copies; drag, arrow keys and R work; Delete and dragging off the bed remove a piece; overlap and off-bed warnings disable export; the file name field names both downloads.
+- [ ] Open an exported DXF and SVG in the laser software at real size (mm) before cutting.
+- [ ] Map colours: purple appears only on interactive objects.
 
 Record commit, date, device/browser, viewport, input method, expected/observed outcome and failure reproduction. Mark untested scenarios explicitly. Do not treat viewport simulation as physical-device testing.

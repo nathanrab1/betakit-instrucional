@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { ParticipantAvatar } from '../avatar/participant';
 import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
+import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
+import { Station, findItemTile, type StationState } from './station';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
 import { SpatialNavigator, WALK_TRANSITION_MS, type SpatialView } from './spatialNavigation';
@@ -63,15 +65,24 @@ type MapHooks = {
 	onSpatialChange: (view: SpatialView) => void;
 	onCover: (apply: () => void) => void;
 	onDestination?: () => void;
+	onCoffeeChange?: (state: StationState) => void;
+	onComputerChange?: (state: StationState) => void;
 };
 
-export type { SpatialView };
+export type { SpatialView, StationState };
+
+/** Value of the `item` tile property that marks the laser room computer. */
+const LASER_COMPUTER_ITEM = 'laser_computer';
 
 export type MakerspaceSession = {
 	zoomIn: () => void;
 	zoomOut: () => void;
 	fitMap: () => void;
 	getAvatarPose: () => AvatarPose | null;
+	drinkCoffee: () => void;
+	useComputer: () => void;
+	/** Ends a computer session started by `onComputerChange` reporting `busy`, and lets the avatar walk again. */
+	closeComputer: () => void;
 	destroy: () => void;
 };
 
@@ -848,6 +859,8 @@ class MakerspaceScene extends Phaser.Scene {
 	private cameraControl: MapCamera | undefined;
 	private avatar: AvatarPresence | undefined;
 	private spatial: SpatialNavigator | undefined;
+	private coffee: CoffeeStation | undefined;
+	private computer: Station | undefined;
 
 	constructor(
 		private readonly manifest: MapManifest,
@@ -856,6 +869,8 @@ class MakerspaceScene extends Phaser.Scene {
 		private readonly registerCamera: (camera: MapCamera) => void,
 		private readonly registerAvatar: (avatar: AvatarPresence) => void,
 		private readonly registerSpatial: (spatial: SpatialNavigator) => void,
+		private readonly registerCoffee: (coffee: CoffeeStation) => void,
+		private readonly registerComputer: (computer: Station) => void,
 	) {
 		super('makerspace');
 	}
@@ -953,6 +968,43 @@ class MakerspaceScene extends Phaser.Scene {
 			});
 			this.registerAvatar(this.avatar);
 			const catalog = this.mountRooms(mapData, worldWidth, worldHeight);
+			const coffeeMachine = findCoffeeMachine(mapData);
+
+			if (coffeeMachine) {
+				this.coffee = new CoffeeStation(
+					this,
+					coffeeMachine,
+					this.avatar,
+					this.participant.manifest.anchor.y,
+					(state) => {
+						this.hooks.onCoffeeChange?.(state);
+					},
+				);
+				this.registerCoffee(this.coffee);
+			}
+
+			const laserComputer = findItemTile(mapData, LASER_COMPUTER_ITEM);
+
+			if (laserComputer) {
+				const avatar = this.avatar;
+				// The page shows the computer's screen while the station is busy; the avatar waits until it closes.
+				const computer: Station = new Station(
+					avatar,
+					laserComputer,
+					() => {
+						computer.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						this.hooks.onComputerChange?.(state);
+					},
+				);
+				this.computer = computer;
+				this.registerComputer(computer);
+			}
+
+			const stations = (): Station[] => [this.coffee?.station, this.computer].filter((station) => station !== undefined);
+
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
 					const avatar = this.avatar;
@@ -977,12 +1029,24 @@ class MakerspaceScene extends Phaser.Scene {
 						}
 					}
 
+					const station = stations().find((candidate) => candidate.hits(x, y));
+
+					if (station) {
+						station.request();
+						return;
+					}
+
 					avatar.setDestination(x, y);
 				},
 				onHover: (x, y) => {
 					const canvas = this.game.canvas;
+					const overview = this.spatial?.presentation() === 'overview';
 
-					if (this.avatar?.hits(x, y) || (this.spatial?.presentation() === 'overview' && roomAtPointer(catalog, x, y))) {
+					if (
+						this.avatar?.hits(x, y) ||
+						(overview && roomAtPointer(catalog, x, y)) ||
+						(!overview && stations().some((station) => station.hits(x, y)))
+					) {
 						canvas.style.cursor = 'pointer';
 						return;
 					}
@@ -993,6 +1057,8 @@ class MakerspaceScene extends Phaser.Scene {
 			this.events.once('shutdown', () => {
 				this.cameraControl?.stop();
 				this.spatial?.destroy();
+				this.coffee?.destroy();
+				this.computer?.destroy();
 				this.avatar?.destroy();
 			});
 			this.hooks.onReady();
@@ -1004,6 +1070,8 @@ class MakerspaceScene extends Phaser.Scene {
 
 	update(time: number, delta: number): void {
 		this.avatar?.update(delta);
+		this.coffee?.update();
+		this.computer?.update();
 		const pose = this.avatar?.pose();
 
 		if (pose) {
@@ -1151,6 +1219,8 @@ export function createMakerspaceGame(
 	let camera: MapCamera | undefined;
 	let avatar: AvatarPresence | undefined;
 	let spatial: SpatialNavigator | undefined;
+	let coffee: CoffeeStation | undefined;
+	let computer: Station | undefined;
 	const scene = new MakerspaceScene(
 		manifest,
 		participant,
@@ -1163,6 +1233,12 @@ export function createMakerspaceGame(
 		},
 		(created) => {
 			spatial = created;
+		},
+		(created) => {
+			coffee = created;
+		},
+		(created) => {
+			computer = created;
 		},
 	);
 	const background = readTokenColor(parent, '--color-purple');
@@ -1195,9 +1271,21 @@ export function createMakerspaceGame(
 		zoomOut: () => camera?.zoomOut(),
 		fitMap: () => spatial?.showOverview(),
 		getAvatarPose: () => avatar?.pose() ?? null,
+		drinkCoffee: () => coffee?.station.start(),
+		useComputer: () => computer?.start(),
+		closeComputer: () => {
+			if (!computer?.isBusy) {
+				return;
+			}
+
+			computer.setBusy(false);
+			avatar?.resume();
+		},
 		destroy: () => {
 			camera?.stop();
 			spatial?.destroy();
+			coffee?.destroy();
+			computer?.destroy();
 			avatar?.destroy();
 			game.destroy(true);
 		},
