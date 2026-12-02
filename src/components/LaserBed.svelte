@@ -209,6 +209,14 @@
 		selectedKey = key;
 	}
 
+	/** Takes every piece off the bed. */
+	function clearBed(): void {
+		placements = [];
+		selectedKey = null;
+		leavingKey = null;
+		drag = null;
+	}
+
 	function remove(key: string): void {
 		placements = placements.filter((placement) => placement.key !== key);
 
@@ -585,31 +593,28 @@
 			</svg>
 		</div>
 
-		<div class="toolbar bottom">
-			<div class="bed-size" role="group" aria-labelledby="bed-title">
-				<h2 id="bed-title">mesa</h2>
+		<div class="toolbar bottom" style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
+			<div class="bed-size" role="group" aria-label="tamanho da mesa">
 				{#if format === 'pdf'}
 					<p class="fixed-size">A4 deitado, {A4_LANDSCAPE.width} × {A4_LANDSCAPE.height} mm</p>
 				{:else}
 					<label>
-						<span>largura</span>
-						<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
+						<span class="axis" aria-hidden="true">L</span>
+						<input type="number" aria-label="largura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
 					</label>
 					<label>
-						<span>altura</span>
-						<input type="number" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
+						<span class="axis" aria-hidden="true">A</span>
+						<input type="number" aria-label="altura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
 					</label>
 					<span class="unit">mm</span>
 				{/if}
 			</div>
 			<div class="selection" role="group" aria-label="peça selecionada">
-				<p class="note">
-					{selected
-						? 'Arraste para mover. Para tirar, arraste para fora da mesa ou aperte Delete.'
-						: 'Clique numa peça da mesa para mover, girar ou tirar.'}
-				</p>
 				<button type="button" class="secondary" disabled={!selected} onclick={() => selectedKey && rotate(selectedKey)}>
 					girar 90°
+				</button>
+				<button type="button" class="primary" aria-label="limpar a mesa" disabled={placed.length === 0} onclick={clearBed}>
+					limpar
 				</button>
 			</div>
 		</div>
@@ -841,23 +846,29 @@
 		gap: var(--space-2);
 	}
 
-	.bed-size h2 {
-		margin: 0 var(--space-1) 0 0;
-	}
-
 	/* The titled fields are taller, so the export row lines its controls up along the bottom. */
 	.export {
 		align-items: flex-end;
 	}
 
-
 	.selection {
 		justify-content: flex-end;
 	}
 
-	.selection .note {
-		max-width: 22rem;
-		margin: 0;
+	.axis {
+		color: var(--color-fg-strong);
+		font-weight: var(--weight-bold);
+	}
+
+	/* Below the bed, one line spanning the bed: the bed size at its left edge, the buttons at its right edge. */
+	.toolbar.bottom {
+		flex-wrap: nowrap;
+	}
+
+	.toolbar.bottom .bed-size,
+	.toolbar.bottom .selection {
+		flex: none;
+		flex-wrap: nowrap;
 	}
 
 	button {
