@@ -42,6 +42,7 @@ Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
 - [ ] Verify production base-path asset requests and review known limitations.
 - [ ] “ir para sala”: the list opens upward, yellow, with “Mapa Geral” and the eight rooms in map order; a room shows it directly with the avatar at its spawn; “Mapa Geral” fits the map; Escape and a press outside close the list.
 - [ ] Copa coffee machine: “tomar um café” appears in front of it; the button and E show the cup for about 3 s; a tap walks the avatar there and drinks; reduced motion removes the fades and steam.
+- [ ] Laser computer focus: opening it with E or the button puts focus in the laser bed app; the X shows no focus ring until reached with Tab.
 - [ ] Laser computer: “usar o computador” appears on every side of the desk (front, back, left, right); the button, E and a tap open “computador do laser”, and a tap from afar walks the avatar to the nearest side first; the avatar stays still while it is open; X and Escape close it; the bed keeps its pieces while the map page stays open.
 - [ ] Laser cut: with pieces on the bed, DXF or SVG in the laser computer downloads the file, closes the computer, and the laser cutter traces the cut for about 6 s while the fan turns and smoke drifts out; the lines then fade; reopening the computer shows the same pieces; reduced motion shows only the finished lines.
 - [ ] `/laser-bed/` bottom bar: one line spanning the bed, bold L and A with the size fields at the left (or the A4 text with PDF), girar 90° and the yellow limpar at the right.

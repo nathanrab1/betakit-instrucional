@@ -12,6 +12,7 @@
 - The map's third control is now “ir para sala” instead of the fit-map button. It opens a list upward, yellow with a white hover, with “Mapa Geral” and the eight rooms in map order; a room is shown directly, with the avatar at its spawn, as a click on it in the overview does, and “Mapa Geral” fits the whole map.
 - The exhaust fan moved one row down, next to the north wall: its box ends about 5 px from the wall line, and it no longer sits on the map's top edge, where the screen cut it off.
 - Beyond the map edge, where the screen is wider or taller than the map, the map's corner ground tile (grass) now repeats instead of the purple camera background.
+- Opening the laser computer moves focus into the laser bed app, so the X button no longer shows its focus ring after an E press.
 - The close button of the laser computer is brand purple with a white X; hover darkens it and keyboard focus draws a white ring inside it.
 - The laser bed app has a yellow “limpar” button below the bed, beside “girar 90°”, that takes every piece off the bed at once. It is disabled while the bed is empty.
 - The bar below the laser bed is one line aligned with the bed's edges, like the top bar: the bed size at the left, with bold “L” and “A” instead of “largura” and “altura”, and the buttons at the right. The “mesa” heading and the hint text are gone.

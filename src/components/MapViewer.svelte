@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { loadParticipantAvatar } from '../avatar/participant';
 	import { publicUrl } from '../lib/publicUrl';
 	import OrientationNotice from './OrientationNotice.svelte';
@@ -321,6 +321,9 @@
 
 		if (computerOpen && !dialog.open) {
 			dialog.showModal();
+			// The dialog would focus its first control, the X, and show its focus ring after an E press. The
+			// laser bed app takes focus instead, so the keyboard works there at once.
+			void tick().then(() => computerFrame?.focus());
 		} else if (!computerOpen && dialog.open) {
 			dialog.close();
 		}
