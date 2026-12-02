@@ -150,6 +150,24 @@ export class SpatialNavigator {
 		this.locked = true;
 	}
 
+	/** Indoor rooms in map order, as the Room Zones layer lists them, for the "ir para sala" menu. */
+	roomList(): { room: string; title: string }[] {
+		return this.catalog.indoor.map((entry) => ({ room: entry.room, title: entry.title }));
+	}
+
+	/** Shows a room directly, as a click on it in the overview does: the avatar appears at the room's spawn. */
+	goToRoom(room: string): void {
+		if (this.locked || this.disposed || portraitViewport()) {
+			return;
+		}
+
+		const target = this.catalog.indoor.find((entry) => entry.room === room);
+
+		if (target) {
+			this.enterDirect(target);
+		}
+	}
+
 	private enterDirect(room: IndoorRoom): void {
 		this.avatar.cancelDestination();
 		const spawn = this.validSpawn(room);

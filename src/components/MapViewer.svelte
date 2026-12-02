@@ -25,6 +25,10 @@
 	let computerLoaded = $state(false);
 	let computerDialog: HTMLDialogElement | undefined = $state();
 	let computerFrame: HTMLIFrameElement | undefined = $state();
+	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
+	let roomMenuOpen = $state(false);
+	let roomMenu: HTMLDivElement | undefined = $state();
+	let rooms = $state<{ room: string; title: string }[]>([]);
 	let portrait = $state(
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
@@ -93,6 +97,11 @@
 				return;
 			}
 
+			if (roomMenuOpen) {
+				closeRoomMenu(true);
+				return;
+			}
+
 			if (interactiveTarget(event.target) || interactiveTarget(document.activeElement)) {
 				return;
 			}
@@ -149,6 +158,7 @@
 				onReady: () => {
 					status = '';
 					ready = true;
+					rooms = session?.listRooms() ?? [];
 				},
 				onError: (detail) => {
 					console.error(detail);
@@ -243,9 +253,49 @@
 		handoff(event);
 	}
 
-	function fitMap(event: MouseEvent): void {
+	function closeRoomMenu(returnFocus = false): void {
+		roomMenuOpen = false;
+
+		if (returnFocus) {
+			roomMenu?.querySelector<HTMLButtonElement>('.room-toggle')?.focus();
+		}
+	}
+
+	function toggleRoomMenu(): void {
+		roomMenuOpen = !roomMenuOpen;
+
+		if (roomMenuOpen) {
+			// Focus the first choice so the list can be used from the keyboard at once.
+			queueMicrotask(() => roomMenu?.querySelector<HTMLButtonElement>('.room-list button')?.focus());
+		}
+	}
+
+	function chooseOverview(event: MouseEvent): void {
+		closeRoomMenu();
 		showOverview(event);
 	}
+
+	function chooseRoom(room: string, event: MouseEvent): void {
+		closeRoomMenu();
+		session?.goToRoom(room);
+		handoff(event);
+	}
+
+	/** A press outside the open menu closes it. */
+	$effect(() => {
+		if (!roomMenuOpen) {
+			return;
+		}
+
+		const onPointerDown = (event: PointerEvent): void => {
+			if (roomMenu && event.target instanceof Node && !roomMenu.contains(event.target)) {
+				closeRoomMenu();
+			}
+		};
+
+		window.addEventListener('pointerdown', onPointerDown, true);
+		return () => window.removeEventListener('pointerdown', onPointerDown, true);
+	});
 
 	function drinkCoffee(event: MouseEvent): void {
 		session?.drinkCoffee();
@@ -333,11 +383,33 @@
 	<div class="controls">
 		<button type="button" aria-label="Aproximar" disabled={!ready || !canZoomIn} onclick={zoomIn}>+</button>
 		<button type="button" aria-label="Afastar" disabled={!ready || !canZoomOut} onclick={zoomOut}>−</button>
-		<button type="button" aria-label="Enquadrar mapa" disabled={!ready} onclick={fitMap}>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-			</svg>
-		</button>
+		<div class="room-menu" bind:this={roomMenu}>
+			{#if roomMenuOpen}
+				<ul class="room-list" id="room-list" aria-label="ir para sala">
+					<li>
+						<button type="button" onclick={chooseOverview}>Mapa Geral</button>
+					</li>
+					{#each rooms as entry (entry.room)}
+						<li>
+							<button type="button" onclick={(event) => chooseRoom(entry.room, event)}>{entry.title}</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<button
+				type="button"
+				class="room-toggle"
+				aria-expanded={roomMenuOpen}
+				aria-controls="room-list"
+				disabled={!ready}
+				onclick={toggleRoomMenu}
+			>
+				ir para sala
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 15l6-6 6 6" />
+				</svg>
+			</button>
+		</div>
 	</div>
 </div>
 <OrientationNotice />
@@ -522,8 +594,8 @@
 		width: var(--space-8);
 		height: var(--space-8);
 		padding: 0;
-		background: transparent;
-		color: var(--color-fg-on-highlight);
+		background: var(--color-bg-brand);
+		color: var(--color-fg-on-brand);
 		border: 0;
 		border-left: var(--stroke-button) solid var(--color-border);
 		border-radius: var(--radius-none);
@@ -540,12 +612,12 @@
 	}
 
 	.computer-close:hover {
-		background: var(--color-gold);
+		background: color-mix(in srgb, var(--color-bg-brand) 82%, var(--color-ink));
 	}
 
 	.computer-close:focus-visible {
-		outline: var(--stroke-2) solid var(--color-border);
-		outline-offset: calc(-1 * var(--stroke-2));
+		outline: var(--stroke-2) solid var(--color-fg-on-brand);
+		outline-offset: calc(-2 * var(--stroke-2));
 	}
 
 	.computer-screen {
@@ -620,6 +692,64 @@
 
 	.room-bar button svg,
 	.action button svg,
+	/* "ir para sala": a wider button with text, and its list opening upward, right-aligned with it. */
+	.room-menu {
+		position: relative;
+	}
+
+	.controls .room-toggle {
+		width: auto;
+		gap: var(--space-1);
+		padding: 0 var(--space-3);
+		font-size: var(--text-body-md);
+	}
+
+	.controls .room-toggle[aria-expanded='true'] svg {
+		transform: rotate(180deg);
+	}
+
+	.room-list {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + var(--space-2));
+		min-width: 13rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		background: var(--color-bg-highlight);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard-sm);
+	}
+
+	.room-list li + li {
+		border-top: var(--stroke-1) solid var(--color-border);
+	}
+
+	.controls .room-list button {
+		justify-content: flex-start;
+		width: 100%;
+		height: auto;
+		min-height: 44px;
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-bg-highlight);
+		border: 0;
+		box-shadow: none;
+		font-size: var(--text-body-md);
+		text-align: left;
+	}
+
+	.controls .room-list button:hover:not(:disabled),
+	.controls .room-list button:focus-visible {
+		transform: none;
+		box-shadow: none;
+		background: var(--color-white);
+	}
+
+	.controls .room-list button:focus-visible {
+		outline: var(--stroke-2) solid var(--color-border);
+		outline-offset: calc(-1 * var(--stroke-2));
+	}
+
 	.controls button svg {
 		width: var(--space-5);
 		height: var(--space-5);

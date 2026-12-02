@@ -10,4 +10,6 @@ export default defineConfig({
   base: '/betakit-instrucional',
   output: 'static',
   integrations: [svelte()],
+  // The dev toolbar floats over the map and the laser bed controls; it never ships, so it is simply turned off.
+  devToolbar: { enabled: false },
 });

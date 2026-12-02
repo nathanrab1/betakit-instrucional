@@ -54,6 +54,11 @@
 	/** The piece being dragged while the pointer is off the bed: letting go there takes it off the bed. */
 	let leavingKey = $state<string | null>(null);
 	let bedSvg: SVGSVGElement | undefined = $state();
+	let bedEdge: SVGRectElement | undefined = $state();
+	let topBar: HTMLDivElement | undefined = $state();
+	let frameBox: HTMLDivElement | undefined = $state();
+	/** Side margins that line the top bar up with the drawn bed's outer edges, in pixels. */
+	let barInset = $state({ left: 0, right: 0 });
 	let drag: { key: string; pointerId: number; dx: number; dy: number } | null = null;
 	let nextKey = 1;
 
@@ -62,6 +67,43 @@
 	}
 
 	// The width and height fields keep their values while PDF is chosen, so DXF or SVG gets the old size back.
+	/**
+	 * The bed is drawn to fit its frame, so its edges move with the window and the bed size. The top bar takes
+	 * matching side margins, measured from the bed's outer border, so its controls span exactly the bed.
+	 */
+	function alignTopBar(): void {
+		if (!bedEdge || !frameBox) {
+			return;
+		}
+
+		const edge = bedEdge.getBoundingClientRect();
+		const frame = frameBox.getBoundingClientRect();
+		const stroke = Number.parseFloat(getComputedStyle(bedEdge).strokeWidth) || 0;
+		barInset = {
+			left: Math.max(0, Math.round(edge.left - stroke / 2 - frame.left)),
+			right: Math.max(0, Math.round(frame.right - edge.right - stroke / 2)),
+		};
+	}
+
+	$effect(() => {
+		const frame = frameBox;
+
+		if (!frame) {
+			return;
+		}
+
+		const observer = new ResizeObserver(() => alignTopBar());
+		observer.observe(frame);
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		// A new bed size or format redraws the bed at a new scale.
+		void bed.width;
+		void bed.height;
+		requestAnimationFrame(() => alignTopBar());
+	});
+
 	const bed = $derived(
 		format === 'pdf' ? A4_LANDSCAPE : { width: side(widthInput, DEFAULT_WIDTH), height: side(heightInput, DEFAULT_HEIGHT) },
 	);
@@ -441,7 +483,7 @@
 	</aside>
 
 	<main class="work">
-		<div class="toolbar">
+		<div class="toolbar top" bind:this={topBar} style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
 			<div class="status" aria-live="polite">
 				{#if leavingKey}
 					<p>Solte fora da mesa para tirar a peça.</p>
@@ -490,7 +532,7 @@
 			</div>
 		</div>
 
-		<div class="frame">
+		<div class="frame" bind:this={frameBox}>
 			<svg
 				bind:this={bedSvg}
 				class="bed"
@@ -514,7 +556,7 @@
 				<rect class="sheet" width={bed.width} height={bed.height} />
 				<rect width={bed.width} height={bed.height} fill="url(#bed-grid)" />
 				<rect width={bed.width} height={bed.height} fill="url(#bed-grid-major)" />
-				<rect class="edge" width={bed.width} height={bed.height} vector-effect="non-scaling-stroke" />
+				<rect class="edge" bind:this={bedEdge} width={bed.width} height={bed.height} vector-effect="non-scaling-stroke" />
 
 				{#each placed as entry (entry.placement.key)}
 					<g
@@ -758,6 +800,36 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
+	}
+
+	/*
+	 * Above the bed, the export controls stay on one line that spans the bed exactly: format, fit, file name and
+	 * the download button. The file name field takes the room that is left, so the line fits a narrow bed too.
+	 */
+	.toolbar.top .export {
+		flex: 1 1 100%;
+		flex-wrap: nowrap;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+
+	.toolbar.top .export > * {
+		flex: none;
+	}
+
+	.toolbar.top .export > .file-name {
+		flex: 1 1 auto;
+		min-width: 0;
+		align-items: stretch;
+	}
+
+	.toolbar.top .file-name input {
+		width: 100%;
+		min-width: 6rem;
+	}
+
+	.toolbar.top .format span {
+		padding: 0 var(--space-2);
 	}
 
 	.bed-size,

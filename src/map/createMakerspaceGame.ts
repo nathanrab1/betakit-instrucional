@@ -82,6 +82,10 @@ export type MakerspaceSession = {
 	zoomIn: () => void;
 	zoomOut: () => void;
 	fitMap: () => void;
+	/** Indoor rooms in map order, with their titles. */
+	listRooms: () => { room: string; title: string }[];
+	/** Shows a room directly, with the avatar at its spawn, as a click on the room in the overview does. */
+	goToRoom: (room: string) => void;
 	getAvatarPose: () => AvatarPose | null;
 	drinkCoffee: () => void;
 	/** Plays a cut on the laser cutter: the beam traces the lines, the exhaust fan turns and smoke comes out. */
@@ -959,6 +963,8 @@ class MakerspaceScene extends Phaser.Scene {
 				avatarDepth = depth;
 			}
 
+			this.drawSurroundings(map, worldWidth, worldHeight);
+
 			const mapData = (this.cache.tilemap.get('makerspace') as { data?: unknown } | undefined)?.data;
 			// The cut effects sit on the laser cutter's tiles, under the avatar.
 			this.laser = LaserCutter.create(this, map, mapData, avatarDepth - 0.25);
@@ -1172,6 +1178,47 @@ class MakerspaceScene extends Phaser.Scene {
 		this.hooks.onError(detail);
 	}
 
+	/**
+	 * Repeats the ground tile at the map's top-left corner far beyond the map on every side, under all layers,
+	 * so wherever the screen is wider or taller than the map it shows grass instead of the camera background.
+	 * The repeat starts on the map's own grid, so the edge has no seam.
+	 */
+	private drawSurroundings(map: Phaser.Tilemaps.Tilemap, worldWidth: number, worldHeight: number): void {
+		const groundLayer = map.getTileLayerNames()[0];
+		const tile = groundLayer ? map.getTileAt(0, 0, false, groundLayer) : null;
+		const tileset = tile?.tileset;
+
+		if (!tile || !tileset) {
+			return;
+		}
+
+		const coordinates = tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null;
+		const source = tileset.image?.getSourceImage() as CanvasImageSource | undefined;
+
+		if (!coordinates || !source) {
+			return;
+		}
+
+		const key = 'map-surroundings';
+
+		if (!this.textures.exists(key)) {
+			const texture = this.textures.createCanvas(key, tileset.tileWidth, tileset.tileHeight);
+
+			if (!texture) {
+				return;
+			}
+
+			texture.getContext().drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, 0, 0, tileset.tileWidth, tileset.tileHeight);
+			texture.refresh();
+		}
+
+		// Several map sizes on every side cover any screen shape at the fitted zoom.
+		const margin = Math.ceil((Math.max(worldWidth, worldHeight) * 4) / tileset.tileWidth) * tileset.tileWidth;
+		const grass = this.add.tileSprite(-margin, -margin, worldWidth + margin * 2, worldHeight + margin * 2, key);
+		grass.setOrigin(0, 0);
+		grass.setDepth(-11);
+	}
+
 	private drawSignage(): void {
 		const cached = this.cache.tilemap.get('makerspace') as { data?: TiledMap } | undefined;
 		const layers = cached?.data?.layers ?? [];
@@ -1315,6 +1362,8 @@ export function createMakerspaceGame(
 		zoomIn: () => camera?.zoomIn(),
 		zoomOut: () => camera?.zoomOut(),
 		fitMap: () => spatial?.showOverview(),
+		listRooms: () => spatial?.roomList() ?? [],
+		goToRoom: (room) => spatial?.goToRoom(room),
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),
