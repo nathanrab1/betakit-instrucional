@@ -143,6 +143,8 @@ const FRAME_CONTROL = 56;
 const COMPACT_SCREEN = 500;
 /** On a phone-sized screen, a room view shows this many world pixels of height, about nine tiles. */
 const COMPACT_VIEW_HEIGHT = 300;
+/** On a phone-sized screen the avatar sits two 32 px tiles below the centre (world pixels), so more of the map above it shows. */
+const COMPACT_AVATAR_DROP = 64;
 
 function compactScreen(): boolean {
 	return Math.min(window.innerWidth, window.innerHeight) <= COMPACT_SCREEN;
@@ -455,6 +457,7 @@ class MapCamera {
 
 		const currentX = camera.scrollX + camera.width / 2;
 		const currentY = camera.scrollY + camera.height / 2;
+		worldY -= this.avatarDrop();
 		const seconds = Math.min(Math.max(delta, 0), 100) / 1000;
 		const blend = 1 - Math.exp(-FOLLOW_RESPONSE * seconds);
 		camera.scrollX = currentX + (worldX - currentX) * blend - camera.width / 2;
@@ -705,7 +708,13 @@ class MapCamera {
 		const camera = this.scene.cameras.main;
 		this.updateLimits(camera.width, camera.height);
 		const target = this.target?.() ?? { x: this.worldWidth / 2, y: this.worldHeight / 2 };
-		return { zoom: Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT), centerX: target.x, centerY: target.y };
+		const zoom = Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT);
+		return { zoom, centerX: target.x, centerY: target.y - this.avatarDrop() };
+	}
+
+	/** In world pixels, how far above the avatar the view is centred: on a phone-sized screen, `COMPACT_AVATAR_DROP`. */
+	private avatarDrop(): number {
+		return compactScreen() ? COMPACT_AVATAR_DROP : 0;
 	}
 
 	private composeRoomFrame(): CameraFrame {
@@ -719,7 +728,8 @@ class MapCamera {
 
 		if (compactScreen()) {
 			const target = this.target?.() ?? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-			return { zoom: Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT), centerX: target.x, centerY: target.y };
+			const zoom = Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT);
+			return { zoom, centerX: target.x, centerY: target.y - this.avatarDrop() };
 		}
 
 		const rect = {
