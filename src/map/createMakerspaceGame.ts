@@ -414,10 +414,16 @@ class MapCamera {
 		// Smootherstep: speed and acceleration both start and end at zero, so the move never jerks.
 		const eased = t * t * t * (t * (t * 6 - 15) + 10);
 		// Zoom moves on a log scale, so each moment of the move enlarges the view by the same ratio.
+		const zoom = anim.from.zoom * Math.pow(anim.to.zoom / anim.from.zoom, eased);
+		// The centre moves with the zoom so that one point of the map stays still on screen, as in a zoom about
+		// that point: the view grows or shrinks around it instead of swinging sideways while it zooms. Without a
+		// real change of zoom, the centre simply eases along.
+		const zoomChanges = Math.abs(anim.to.zoom - anim.from.zoom) > anim.from.zoom * 0.01;
+		const along = zoomChanges ? (1 / anim.from.zoom - 1 / zoom) / (1 / anim.from.zoom - 1 / anim.to.zoom) : eased;
 		this.applyFrame({
-			zoom: anim.from.zoom * Math.pow(anim.to.zoom / anim.from.zoom, eased),
-			centerX: anim.from.centerX + (anim.to.centerX - anim.from.centerX) * eased,
-			centerY: anim.from.centerY + (anim.to.centerY - anim.from.centerY) * eased,
+			zoom,
+			centerX: anim.from.centerX + (anim.to.centerX - anim.from.centerX) * along,
+			centerY: anim.from.centerY + (anim.to.centerY - anim.from.centerY) * along,
 		});
 
 		if (t >= 1) {

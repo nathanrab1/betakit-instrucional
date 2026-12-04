@@ -9,8 +9,8 @@ import {
 	type RoomCatalog,
 } from './rooms';
 
-/** Camera move while walking across a room boundary. Long enough that the zoom does not cause vertigo. */
-export const WALK_TRANSITION_MS = 1000;
+/** Camera move while walking across a room boundary. Long and slow enough that the zoom does not cause vertigo. */
+export const WALK_TRANSITION_MS = 1400;
 
 /** Each half of the purple fade used for direct entry and the return to overview. */
 export const COVER_FADE_MS = 150;
