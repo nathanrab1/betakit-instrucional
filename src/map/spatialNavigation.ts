@@ -34,6 +34,8 @@ export type SpatialCamera = {
 	walkToOverview: () => void;
 	showRoom: (bounds: RoomBounds) => void;
 	showOverview: () => void;
+	/** Shows the garden: the fitted map, or on a phone-sized screen a closer view that follows the avatar. */
+	showGarden: () => void;
 	fitMap: () => void;
 	holdFollow: () => void;
 };
@@ -85,6 +87,8 @@ export class SpatialNavigator {
 
 		if (indoor) {
 			this.suppressedRoom = indoor.room;
+		} else {
+			this.camera.showGarden();
 		}
 
 		this.emit();
@@ -201,7 +205,7 @@ export class SpatialNavigator {
 			this.suppressedRoom = null;
 			this.mode = 'overview';
 			this.focusedRoom = null;
-			this.camera.showOverview();
+			this.camera.showGarden();
 			this.emit();
 			this.avatar.resume();
 			this.locked = false;

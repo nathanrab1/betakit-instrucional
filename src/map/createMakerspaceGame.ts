@@ -338,7 +338,34 @@ class MapCamera {
 		this.roomBounds = null;
 		this.roomCeiling = 0;
 		this.refreshMax();
+
+		// On a phone-sized screen, leaving a room for the garden keeps the room zoom and follows the avatar.
+		if (compactScreen()) {
+			this.followSuspended = false;
+			this.startAnim('garden', this.composeGardenFrame());
+			return;
+		}
+
 		this.startAnim('overview', this.composeOverviewFrame());
+	}
+
+	/** The avatar is in the garden: the fitted map, or on a phone-sized screen the room zoom around the avatar. */
+	showGarden(): void {
+		this.mode = 'overview';
+		this.userAdjusted = false;
+		this.followHeld = false;
+		this.roomBounds = null;
+		this.roomCeiling = 0;
+		this.refreshMax();
+
+		if (!compactScreen()) {
+			this.fitMap();
+			return;
+		}
+
+		this.anim = null;
+		this.followSuspended = false;
+		this.applyFrame(this.composeGardenFrame());
 	}
 
 	showRoom(bounds: RoomBounds): void {
@@ -577,9 +604,10 @@ class MapCamera {
 		this.updateLimits(camera.width, camera.height);
 
 		if (this.anim) {
-			this.anim.to = this.anim.key === 'overview' ? this.composeOverviewFrame() : this.composeRoomFrame();
+			const key = this.anim.key;
+			this.anim.to = key === 'overview' ? this.composeOverviewFrame() : key === 'garden' ? this.composeGardenFrame() : this.composeRoomFrame();
 
-			if (this.anim.key !== 'overview') {
+			if (key !== 'overview' && key !== 'garden') {
 				this.roomCeiling = this.anim.to.zoom;
 				this.refreshMax();
 			}
@@ -661,6 +689,14 @@ class MapCamera {
 			centerX: this.worldWidth / 2,
 			centerY: this.worldHeight / 2,
 		};
+	}
+
+	/** The phone-sized garden view: the same zoom as a phone-sized room, centred on the avatar. */
+	private composeGardenFrame(): CameraFrame {
+		const camera = this.scene.cameras.main;
+		this.updateLimits(camera.width, camera.height);
+		const target = this.target?.() ?? { x: this.worldWidth / 2, y: this.worldHeight / 2 };
+		return { zoom: Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT), centerX: target.x, centerY: target.y };
 	}
 
 	private composeRoomFrame(): CameraFrame {
