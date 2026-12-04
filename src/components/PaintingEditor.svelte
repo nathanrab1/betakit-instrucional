@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { HANG_MESSAGE, PAINTING_MESSAGE, type HangMessage, type PaintingMessage } from '../painting/paintingMessage';
-	import { loadWall } from '../painting/wallStore';
+	import { loadEasel, loadWall } from '../painting/paintingStore';
 
 	/** The painting is pixel art: 18 by 24 squares, portrait, 3 by 4. */
 	const COLS = 18;
@@ -110,7 +110,34 @@
 
 	onMount(() => {
 		draw();
+		const saved = loadEasel();
+
+		if (saved) {
+			restore(saved);
+		}
 	});
+
+	/** Continues the painting left on the easel: its PNG has one pixel per square, read back into the grid. */
+	function restore(image: string): void {
+		const picture = new Image();
+		picture.onload = () => {
+			const reader = document.createElement('canvas');
+			reader.width = COLS;
+			reader.height = ROWS;
+			const ctx = reader.getContext('2d', { willReadFrequently: true });
+
+			// Something painted meanwhile wins over the saved painting.
+			if (!ctx || !blank || picture.width !== COLS || picture.height !== ROWS) {
+				return;
+			}
+
+			ctx.drawImage(picture, 0, 0);
+			const data = ctx.getImageData(0, 0, COLS, ROWS).data;
+			const hex = (value: number) => value.toString(16).padStart(2, '0').toUpperCase();
+			cells = Array.from({ length: COLS * ROWS }, (_, index) => `#${hex(data[index * 4])}${hex(data[index * 4 + 1])}${hex(data[index * 4 + 2])}`);
+		};
+		picture.src = image;
+	}
 
 	$effect(() => {
 		void cells.length;

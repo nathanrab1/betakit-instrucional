@@ -7,7 +7,10 @@ export const EASEL_ITEM = 'easel';
 /** Spots on the wall a painting can hang on. */
 export const WALL_SLOTS = 4;
 
-/** The canvas on the easel drawing, in pixels from the easel's top-left, painted white under a painting. */
+/**
+ * The canvas on the easel drawing, in pixels from the easel's top-left. It is always painted white, over the
+ * tile art's sketch, and shows only a painting in progress that has not been hung.
+ */
 const EASEL_CANVAS = { x: 5, y: 9, width: 22, height: 28 };
 /** The pixel art painting, 18 × 24 squares, shows one pixel per square, centred on that canvas. */
 const PAINTING = { width: 18, height: 24 };
@@ -56,7 +59,6 @@ export class EaselStation {
 		this.blank = scene.add.rectangle(easel.x + EASEL_CANVAS.x, easel.y + EASEL_CANVAS.y, EASEL_CANVAS.width, EASEL_CANVAS.height, WHITE);
 		this.blank.setOrigin(0, 0);
 		this.blank.setDepth(depth);
-		this.blank.setVisible(false);
 		const nails = scene.add.graphics();
 		nails.fillStyle(INK, 1);
 
@@ -102,8 +104,6 @@ export class EaselStation {
 		if (this.removed) {
 			return;
 		}
-
-		this.blank.setVisible(true);
 
 		if (!image) {
 			this.picture?.setVisible(false);
