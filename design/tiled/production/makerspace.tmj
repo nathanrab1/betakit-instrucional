@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 280,
+ "nextobjectid": 281,
  "layers": [
   {
    "id": 1,
@@ -3199,6 +3199,10 @@
     0,
     0,
     0,
+    77,
+    78,
+    79,
+    80,
     0,
     0,
     0,
@@ -3231,14 +3235,10 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    93,
+    94,
+    95,
+    96,
     0,
     0,
     0,
@@ -5378,6 +5378,29 @@
        "value": "obstacle"
       }
      ]
+    },
+    {
+     "id": 280,
+     "name": "obstacle_009",
+     "type": "obstacle",
+     "x": 96,
+     "y": 384,
+     "width": 128,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
     }
    ]
   },
@@ -6235,7 +6258,7 @@
      "name": "spawn_eletronica",
      "type": "spawn",
      "x": 176,
-     "y": 432,
+     "y": 368,
      "width": 0,
      "height": 0,
      "rotation": 0,

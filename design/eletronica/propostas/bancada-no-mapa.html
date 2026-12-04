@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>bancada na sala Eletrônica — opções</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}
+body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1600px;padding:48px}
+h1{font-family:Virgil;font-weight:400;font-size:56px;color:#0D0E12;margin-bottom:8px}
+.lead{font-size:20px;margin-bottom:32px;max-width:1400px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:32px}
+.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:24px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 40px/1 Montserrat;color:#0D0E12;width:72px;height:72px;display:flex;align-items:center;justify-content:center}
+.opt h2{font:700 24px Montserrat;color:#0D0E12;margin:0 0 4px 88px}
+.opt p{font-size:16px;margin:0 0 16px 88px;min-height:66px}
+canvas{display:block;margin:0 auto;image-rendering:pixelated;border:3px solid #0D0E12}
+</style>
+</head>
+<body>
+<h1>Onde fica a bancada?</h1>
+<p class="lead">A sala Eletrônica hoje tem só piso e paredes. As opções usam o tile <b>electronics_bench</b>, que já existe no conjunto de móveis (4 × 2 tiles). A linha tracejada marca a bancada, a seta mostra por onde o avatar chega e o círculo é o ponto em que ele aparece ao entrar na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const OPTIONS=[
+ {n:'0',title:'A sala hoje',text:'Vazia. Portas: Papelão em cima e Sala / Cozinha à direita.',bench:null},
+ {n:'1',title:'Na parede de baixo, centralizada',text:'É a primeira coisa que o avatar vê ao entrar pelas duas portas. O ponto de chegada fica bem na frente da bancada.',bench:[3,14]},
+ {n:'2',title:'No canto de baixo, à esquerda',text:'Encostada no canto. Sobra espaço à direita para, no futuro, pôr gaveteiro de componentes ou banquinho, que também já existem no conjunto.',bench:[2,14]},
+ {n:'3',title:'Na parede da esquerda, no meio da sala',text:'Fica de frente para quem entra pela Sala / Cozinha. O ponto de chegada do avatar teria de mudar um tile para a direita.',bench:[2,12],spawnMove:true},
+];
+const S=2.05, X0=1, Y0=9, COLS=10, ROWS=8;
+(async()=>{
+  const map=await (await fetch('../../../public/maps/makerspace.json')).json();
+  const imgs={};
+  for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+  const furn=map.tilesets.find(t=>t.name==='furniture');
+  const benchIds=[20,21,22,23,36,37,38,39];
+  function drawGid(ctx,gid,tx,ty){
+    if(!gid)return;
+    const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);
+    const id=gid-ts.firstgid, c=ts.columns;
+    ctx.drawImage(imgs[ts.name],(id%c)*32,Math.floor(id/c)*32,32,32,(tx-X0)*32,(ty-Y0)*32,32,32);
+  }
+  const grid=document.getElementById('grid');
+  for(const o of OPTIONS){
+    const d=document.createElement('div');d.className='opt';
+    d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+    const cv=document.createElement('canvas');cv.width=COLS*32*S;cv.height=ROWS*32*S;
+    const ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+    for(const l of map.layers){ if(l.type!=='tilelayer')continue;
+      for(let ty=Y0;ty<Y0+ROWS;ty++)for(let tx=X0;tx<X0+COLS;tx++) drawGid(ctx,l.data[ty*map.width+tx],tx,ty);
+      if(l.name==='Furniture'&&o.bench){const [bx,by]=o.bench;benchIds.forEach((id,i)=>drawGid(ctx,furn.firstgid+id,bx+(i%4),by+Math.floor(i/4)));}
+    }
+    // room name tag
+    ctx.font='700 9px Montserrat';
+    // bench outline
+    if(o.bench){const [bx,by]=o.bench;ctx.setLineDash([4,3]);ctx.lineWidth=2;ctx.strokeStyle='#6D18FF';ctx.strokeRect((bx-X0)*32+1,(by-Y0)*32+1,4*32-2,2*32-2);ctx.setLineDash([]);}
+    // spawn
+    let sx=176,sy=432; if(o.spawnMove) sx+=32;
+    const spx=sx-X0*32, spy=sy-Y0*32;
+    ctx.fillStyle='#FAD01D';ctx.strokeStyle='#0D0E12';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(spx,spy,7,0,7);ctx.fill();ctx.stroke();
+    // door arrows
+    const arrow=(x,y,dx,dy)=>{ctx.strokeStyle='#0D0E12';ctx.fillStyle='#0D0E12';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*18,y+dy*18);ctx.stroke();ctx.beginPath();ctx.moveTo(x+dx*24,y+dy*24);ctx.lineTo(x+dx*16-dy*6,y+dy*16-dx*6);ctx.lineTo(x+dx*16+dy*6,y+dy*16+dx*6);ctx.fill();};
+    arrow(192-X0*32,300-Y0*32,0,1);   // from Papelão (top door, x 160–224)
+    arrow(318-X0*32,448-Y0*32,-1,0);  // from Sala / Cozinha (right door, y 416–480)
+    d.appendChild(cv);grid.appendChild(d);
+  }
+  document.body.dataset.ready='1';
+})();
+</script>
+</body>
+</html>

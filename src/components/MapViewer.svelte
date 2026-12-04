@@ -44,6 +44,12 @@
 	let easelLoaded = $state(false);
 	let easelDialog: HTMLDialogElement | undefined = $state();
 	let easelFrame: HTMLIFrameElement | undefined = $state();
+	/** The electronics bench: near it, and the bench app open; the app stays loaded once opened. */
+	let benchNear = $state(false);
+	let benchOpen = $state(false);
+	let benchLoaded = $state(false);
+	let benchDialog: HTMLDialogElement | undefined = $state();
+	let benchFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -143,7 +149,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen) {
 				return;
 			}
 
@@ -254,6 +260,14 @@
 
 					if (state.busy) {
 						easelLoaded = true;
+					}
+				},
+				onBenchChange: (state) => {
+					benchNear = state.near;
+					benchOpen = state.busy;
+
+					if (state.busy) {
+						benchLoaded = true;
 					}
 				},
 				onTvChange: (state) => {
@@ -422,6 +436,31 @@
 		}
 	});
 
+	function useBench(): void {
+		session?.useBench();
+	}
+
+	/** The bench dialog's close event: the avatar can walk again. */
+	function closeBench(): void {
+		session?.closeBench();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = benchDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (benchOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => benchFrame?.focus());
+		} else if (!benchOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -517,6 +556,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && benchNear && !benchOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useBench}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 14h18M5 14v6M19 14v6M7 14v-4h4v4M14 14V8M12 8h4M9 10V7" />
+				</svg>
+				usar a bancada
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -554,6 +603,19 @@
 		</header>
 		{#if easelLoaded}
 			<iframe class="computer-screen" bind:this={easelFrame} src={publicUrl('pintura/')} title="cavalete"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={benchDialog} aria-labelledby="bench-title" onclose={closeBench}>
+		<header class="computer-bar">
+			<h2 id="bench-title">bancada de eletrônica</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => benchDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if benchLoaded}
+			<iframe class="computer-screen" bind:this={benchFrame} src={publicUrl('bancada/')} title="bancada de eletrônica"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>

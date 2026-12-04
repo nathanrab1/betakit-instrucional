@@ -75,6 +75,7 @@ type MapHooks = {
 	onComputerChange?: (state: StationState) => void;
 	onTvChange?: (state: StationState) => void;
 	onEaselChange?: (state: StationState) => void;
+	onBenchChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -90,6 +91,9 @@ const COFFEE_MACHINE_REGION = { x: 3, y: 1, width: 22, height: 20 };
 const EASEL_REGION = { x: 2, y: 4, width: 28, height: 58 };
 /** The TV body inside its two tiles, in tile pixels: only this part lightens when near. */
 const TV_REGION = { x: 8, y: 4, width: 48, height: 28 };
+/** Value of the `item` tile property of the electronics bench in the Eletrônica room (4 × 2 tiles). */
+const ELECTRONICS_BENCH_ITEM = 'electronics_bench';
+const ELECTRONICS_BENCH_TILES = { columns: 4, rows: 2 };
 /** The desk half drawn to the right of the laser computer's monitor half. */
 const LASER_DESK_ITEM = 'desk_computer';
 
@@ -120,6 +124,10 @@ export type MakerspaceSession = {
 	closeEasel: () => void;
 	/** Shows the painting in progress on the easel; null shows a blank canvas. */
 	paintEasel: (image: string | null) => void;
+	/** At the electronics bench: opens the bench app, reported as `busy` through `onBenchChange`. */
+	useBench: () => void;
+	/** Ends a bench session and lets the avatar walk again. */
+	closeBench: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
 	destroy: () => void;
@@ -993,6 +1001,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private computer: Station | undefined;
 	private tv: TvStation | undefined;
 	private easel: EaselStation | undefined;
+	private bench: Station | undefined;
 	private laser: LaserCutter | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
@@ -1197,8 +1206,40 @@ class MakerspaceScene extends Phaser.Scene {
 				this.easel.setPainting(loadEasel());
 			}
 
+			const benchTile = findItemTile(mapData, ELECTRONICS_BENCH_ITEM);
+
+			if (benchTile) {
+				const avatar = this.avatar;
+				// The bench is an island in the middle of the room: any side reaches it. The page shows the bench app
+				// while the station is busy; the avatar waits until it closes.
+				const area = {
+					x: benchTile.x,
+					y: benchTile.y,
+					width: benchTile.width * ELECTRONICS_BENCH_TILES.columns,
+					height: benchTile.height * ELECTRONICS_BENCH_TILES.rows,
+				};
+				const benchGlow = new StationHighlight(this, map, area, highlightDepth, 'electronics-bench');
+				this.highlights.push(benchGlow);
+				const bench: Station = new Station(
+					avatar,
+					area,
+					() => {
+						bench.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						benchGlow.setActive(state.near && !state.busy);
+						this.hooks.onBenchChange?.(state);
+					},
+					'around',
+				);
+				this.bench = bench;
+			}
+
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station].filter((station) => station !== undefined);
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench].filter(
+					(station) => station !== undefined,
+				);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -1254,6 +1295,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.spatial?.destroy();
 				this.coffee?.destroy();
 				this.computer?.destroy();
+				this.bench?.destroy();
 				this.avatar?.destroy();
 			});
 			this.hooks.onReady();
@@ -1269,6 +1311,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.computer?.update();
 		this.tv?.update();
 		this.easel?.update();
+		this.bench?.update();
 		this.laser?.update(time);
 
 		for (const highlight of this.highlights) {
@@ -1304,6 +1347,20 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useEasel(): void {
 		this.easel?.station.start();
+	}
+
+	useBench(): void {
+		this.bench?.start();
+	}
+
+	/** Ends a bench session: the avatar can walk again. */
+	closeBench(): void {
+		if (!this.bench?.isBusy) {
+			return;
+		}
+
+		this.bench.setBusy(false);
+		this.avatar?.resume();
 	}
 
 	closeEasel(): void {
@@ -1575,6 +1632,8 @@ export function createMakerspaceGame(
 		useTv: () => scene.useTv(),
 		useEasel: () => scene.useEasel(),
 		closeEasel: () => scene.closeEasel(),
+		useBench: () => scene.useBench(),
+		closeBench: () => scene.closeBench(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		closeTv: () => scene.closeTv(),

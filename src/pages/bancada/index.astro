@@ -1,0 +1,23 @@
+---
+import "../../styles/global.css";
+import ElectronicsBench from "../../components/ElectronicsBench.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — bancada de eletrônica</title>
+	</head>
+	<body>
+		<ElectronicsBench client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+		background: var(--color-bg-editorial);
+	}
+</style>

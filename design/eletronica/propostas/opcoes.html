@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>bancada de eletrônica — opções</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+@font-face{font-family:"Montserrat Alternates";src:url("../../../src/assets/fonts/montserrat-alternates/montserrat-alternates-latin-400.woff2") format("woff2")}
+:root{--purple:#6D18FF;--blue:#0254FF;--yellow:#FAD01D;--gold:#E8C223;--paper:#EEEADE;--white:#fff;--gray:#3E3C44;--ink:#0D0E12}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--gray);font-family:Montserrat,sans-serif;width:1600px;padding:48px}
+h1{font-family:Virgil;font-weight:400;font-size:56px;color:var(--ink);margin-bottom:8px}
+.lead{font-size:20px;margin-bottom:32px}
+.sheet{display:none}
+.sheet.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:32px}
+.opt{background:var(--white);border:3px solid var(--ink);box-shadow:8px 8px 0 var(--ink);padding:24px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:var(--yellow);border:3px solid var(--ink);font:700 44px/1 Montserrat;color:var(--ink);width:72px;height:72px;display:flex;align-items:center;justify-content:center}
+.opt h2{font:700 24px Montserrat;color:var(--ink);margin:0 0 4px 88px}
+.opt p{font-size:16px;margin:0 0 16px 88px;min-height:44px}
+.row{display:flex;gap:8px;justify-content:space-around;align-items:flex-end}
+.cap{text-align:center;font:400 13px "Montserrat Alternates";letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+/* layout wireframes */
+.frame{border:3px solid var(--ink);height:470px;display:flex;flex-direction:column;background:var(--paper);overflow:hidden}
+.bar{height:56px;background:var(--purple);display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:3px solid var(--ink);flex:none}
+.wm{font:700 18px Montserrat;color:var(--white);margin-right:8px}
+.wm small{display:block;font:400 10px "Montserrat Alternates";letter-spacing:.08em;text-transform:uppercase}
+.tb{border:3px solid var(--ink);background:var(--white);font:700 12px Montserrat;color:var(--ink);padding:6px 10px;box-shadow:3px 3px 0 var(--ink)}
+.tb.go{background:var(--yellow);margin-left:auto}
+.body{flex:1;display:flex;min-height:0}
+.side{background:var(--white);border-right:3px solid var(--ink);flex:none;overflow:hidden}
+.canvas{flex:1;position:relative;background-color:var(--paper);background-image:radial-gradient(var(--gray) 1px,transparent 1.2px);background-size:20px 20px}
+.lab{font:400 11px "Montserrat Alternates";letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+.chip{display:inline-block;background:var(--yellow);border:2px solid var(--ink);padding:2px 6px}
+.tile{border:2px solid var(--ink);background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 10px Montserrat;color:var(--ink);gap:2px}
+.rowi{display:flex;align-items:center;gap:8px;padding:5px 10px;font:700 12px Montserrat;color:var(--ink);border-bottom:1px solid var(--paper)}
+.dot{width:18px;height:18px;border-radius:999px;border:2px solid var(--ink);flex:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
+.zoom .tb{padding:4px 9px}
+</style>
+</head>
+<body>
+
+<section class="sheet" id="modulos">
+<h1>Como desenhar os módulos?</h1>
+<p class="lead">Push, Potenciômetro e LED Vermelho em cada estilo. O LED está aceso, e os LEDs de status pequenos aparecem ligados (azul = energia, amarelo = sinal passando).</p>
+<div class="grid">
+ <div class="opt"><div class="num">1</div><h2>Bolacha roxa</h2><p>Formato real da placa. Todos os módulos são roxos, a cor que no makerspace marca o que dá para usar.</p><div class="row" data-style="roxa"></div></div>
+ <div class="opt"><div class="num">2</div><h2>Bolacha por família</h2><p>Formato real da placa. A cor diz a família: amarelo para Energia, azul para Entradas e roxo para Saídas.</p><div class="row" data-style="familia"></div></div>
+ <div class="opt"><div class="num">3</div><h2>Traço sobre papel</h2><p>Formato real da placa, em linha preta sobre papel, como num manual. A cor aparece só no que o participante mexe e no que acende.</p><div class="row" data-style="traco"></div></div>
+ <div class="opt"><div class="num">4</div><h2>Cartão retangular</h2><p>Sem o formato da placa. É um cartão reto com a cor da família, um ícone grande e as entradas P2 nas bordas.</p><div class="row" data-style="cartao"></div></div>
+</div>
+</section>
+
+<section class="sheet" id="layouts">
+<h1>Como organizar a página?</h1>
+<p class="lead">O menu fica à esquerda nas três opções. A barra de cima e a bancada com zoom livre são iguais nas três. O que muda é o menu.</p>
+<div class="grid" style="grid-template-columns:1fr">
+ <div class="opt"><div class="num">A</div><h2>Grade de miniaturas</h2><p>Como no Tinkercad, mas à esquerda. Uma busca e um seletor de família ficam em cima, e os módulos aparecem em grade de 2 colunas.</p><div class="frame" id="lA"></div></div>
+ <div class="opt"><div class="num">B</div><h2>Lista por família</h2><p>Os 16 módulos ficam visíveis de uma vez, em lista, separados por títulos: Energia, Entradas, Saídas e Acessórios.</p><div class="frame" id="lB"></div></div>
+ <div class="opt"><div class="num">C</div><h2>Trilho com gaveta</h2><p>Uma faixa estreita com as 4 famílias. Um clique abre a gaveta com os módulos daquela família. Sobra mais espaço para a bancada.</p><div class="frame" id="lC"></div></div>
+</div>
+</section>
+
+<script>
+const C={purple:'#6D18FF',blue:'#0254FF',yellow:'#FAD01D',gold:'#E8C223',paper:'#EEEADE',white:'#fff',gray:'#3E3C44',ink:'#0D0E12',red:'#E8312A'};
+// Board outline in mm, traced from the KiCad Edge.Cuts layer. Body 42.8 × 49.6, ears with holes on both sides.
+function boardPath(b=49.6){
+  const W=42.8,r=4.5,A=(x,y,R=3.5)=>` A${R},${R} 0 0 1 ${x},${y}`,L=(x,y)=>` L${x},${y}`;
+  return `M${W/2},${b} L${r},${b}`+A(0,b-r,r)+L(0,b-7.5)+L(4.2,b-7.5)+L(4.2,b-11.7)+L(0,b-11.7)+L(0,25.6)+L(-4.7,25.6)+L(-4.7,36.2)+A(-8.2,39.7)+L(-9.7,39.7)+A(-13.2,36.2)+L(-13.2,14.9)+A(-9.7,11.4)+L(4.2,11.4)+L(4.2,7.2)+L(0,7.2)+L(0,r)+A(r,0,r)
+   +L(W-r,0)+A(W,r,r)+L(W,7.2)+L(W-4.2,7.2)+L(W-4.2,11.4)+L(W+9.7,11.4)+A(W+13.2,14.9)+L(W+13.2,36.2)+A(W+9.7,39.7)+L(W+8.2,39.7)+A(W+4.7,36.2)+L(W+4.7,25.6)+L(W,25.6)+L(W,b-11.7)+L(W-4.2,b-11.7)+L(W-4.2,b-7.5)+L(W,b-7.5)+L(W,b-r)+A(W-r,b,r)+' Z';
+}
+const family={push:'in',pot:'in',led:'out',power:'pwr',buzzer:'out',ldr:'in'};
+const names={push:'Push',pot:'Potenciômetro',led:'LED Vermelho'};
+const famColor={in:C.blue,out:C.purple,pwr:C.yellow};
+
+function jack(x,y,top,st){
+  // P2 jack: body on the board, mouth sticking out of the edge
+  const fill=st==='traco'?C.white:C.ink;
+  const ring=st==='traco'?C.ink:C.paper;
+  const by=top?y:y-9;
+  return `<rect x="${x-3.6}" y="${by}" width="7.2" height="9" fill="${fill}" stroke="${C.ink}" stroke-width=".6"/>
+  <rect x="${x-2.6}" y="${top?y-2.2:y}" width="5.2" height="2.2" fill="${fill}" stroke="${C.ink}" stroke-width=".6"/>
+  <circle cx="${x}" cy="${top?y-1.1:y+1.1}" r="1.3" fill="${ring}"/>`;
+}
+function statusLed(x,y,col,on,st){
+  return `<circle cx="${x}" cy="${y}" r="1.5" fill="${on?col:(st==='traco'?C.white:C.gray)}" stroke="${C.ink}" stroke-width=".5"/>`;
+}
+function part(kind,st,bg){
+  const lineOnly=st==='traco';
+  const k=C.ink, sw=.8;
+  if(kind==='push') return `<rect x="13.4" y="14.6" width="16" height="16" fill="${lineOnly?C.white:C.paper}" stroke="${k}" stroke-width="${sw}"/>
+    <circle cx="21.4" cy="22.6" r="5.6" fill="${C.yellow}" stroke="${k}" stroke-width="${sw}"/>
+    ${[ [14.6,15.8],[28.2,15.8],[14.6,29.4],[28.2,29.4] ].map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".7" fill="${k}"/>`).join('')}`;
+  if(kind==='pot') return `<circle cx="21.4" cy="22.6" r="8" fill="${lineOnly?C.white:C.paper}" stroke="${k}" stroke-width="${sw}"/>
+    <circle cx="21.4" cy="22.6" r="5.6" fill="${C.yellow}" stroke="${k}" stroke-width="${sw}"/>
+    <line x1="21.4" y1="22.6" x2="25.2" y2="20.6" stroke="${k}" stroke-width="1.1" stroke-linecap="round"/>
+    ${[0,1,2,3,4,5,6].map(i=>{const a=(-225+i*45)*Math.PI/180;return `<line x1="${21.4+9.6*Math.cos(a)}" y1="${22.6+9.6*Math.sin(a)}" x2="${21.4+10.8*Math.cos(a)}" y2="${22.6+10.8*Math.sin(a)}" stroke="${lineOnly?k:(bg===C.yellow?k:C.white)}" stroke-width=".6"/>`}).join('')}`;
+  if(kind==='led'){
+    const rays=[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return `<line x1="${21.4+7.4*Math.cos(a)}" y1="${18*1+7.4*Math.sin(a)}" x2="${21.4+9.6*Math.cos(a)}" y2="${18+9.6*Math.sin(a)}" stroke="${lineOnly||bg===C.yellow?k:C.yellow}" stroke-width="1" stroke-linecap="round"/>`}).join('');
+    return `${rays}<circle cx="21.4" cy="18" r="5.6" fill="${C.red}" stroke="${k}" stroke-width="${sw}"/>
+    <circle cx="19.6" cy="16.2" r="1.4" fill="${C.white}"/>`;
+  }
+}
+function moduleSvg(kind,st,scale=4.2){
+  const fam=family[kind];
+  const bg=st==='roxa'?C.purple:st==='familia'||st==='cartao'?famColor[fam]:C.white;
+  const textOn=bg===C.yellow||bg===C.white?C.ink:C.white;
+  const isIn=fam==='in';
+  let inner='';
+  // jacks: x=13 like the PCB
+  if(isIn) inner+=jack(12.5,0,true,st);
+  inner+=jack(12.5,49.6,false,st);
+  inner+=part(kind,st,bg);
+  // status LEDs near the jacks, as on the board
+  if(isIn) inner+=statusLed(18.5,4.5,C.yellow,true,st);
+  inner+=statusLed(18.5,45.1,C.blue,true,st);
+  const label=names[kind];
+  const lw=label.length*2.45+4, ly=kind==='led'?30:33.6;
+  const lab=`<g><rect x="${21.4-lw/2}" y="${ly}" width="${lw}" height="5.4" fill="${C.yellow}" stroke="${C.ink}" stroke-width=".5"/>
+    <text x="21.4" y="${ly+3.9}" text-anchor="middle" font-family="Montserrat Alternates" font-size="3" letter-spacing=".24" fill="${C.ink}">${label.toUpperCase()}</text></g>`;
+  let shape,vb,w,h;
+  if(st==='cartao'){
+    shape=`<rect x="3.5" y="3.5" width="42.8" height="49.6" fill="${C.ink}"/><rect x="0" y="0" width="42.8" height="49.6" fill="${bg}" stroke="${C.ink}" stroke-width=".9"/>`;
+    vb=`-6 -5 56 62`;
+  }else{
+    const d=boardPath();
+    const holes=`<circle cx="-6.9" cy="18.5" r="3.4" fill="${C.white}" stroke="${C.ink}" stroke-width=".6"/><circle cx="49.7" cy="18.5" r="3.4" fill="${C.white}" stroke="${C.ink}" stroke-width=".6"/>`;
+    shape=`<path d="${d}" transform="translate(1.6 1.6)" fill="${C.ink}"/><path d="${d}" fill="${bg}" stroke="${C.ink}" stroke-width=".9" stroke-linejoin="round"/>${holes}`;
+    vb=`-15 -5 74 62`;
+  }
+  const [vx,vy,vw,vh]=vb.split(' ').map(Number);
+  return `<svg width="${vw*scale}" height="${vh*scale}" viewBox="${vb}">${shape}${inner}${lab}</svg>`;
+}
+document.querySelectorAll('[data-style]').forEach(el=>{
+  const st=el.dataset.style;
+  el.innerHTML=['push','pot','led'].map(k=>`<div>${moduleSvg(k,st,st==='cartao'?3.7:3.1)}</div>`).join('');
+});
+
+// ---- layouts
+const mods={Energia:['Power'],Entradas:['Push','Switch','Shake','Sensor Contato','Potenciômetro','LDR'],Saídas:['LED Branco','LED Vermelho','LED Verde','LED Azul','LED Amarelo','Buzzer','Motor DC','Motor de Vibração','Fio de Fada'],Acessórios:['Benjamim']};
+const famOf={Energia:C.yellow,Entradas:C.blue,Saídas:C.purple,Acessórios:C.white};
+const bar=`<div class="bar"><div class="wm">beta kit<small>bancada de eletrônica</small></div><span class="tb">↶ Desfazer</span><span class="tb">⟳ Girar</span><span class="tb">✕ Apagar</span><span class="tb go">▶ Iniciar simulação</span></div>`;
+function canvas(){
+  const s=0.48;
+  const m=(k,x,y)=>`<div style="position:absolute;left:${x}px;top:${y}px">${moduleSvg(k,'familia',2.1)}</div>`;
+  return `<div class="canvas">
+    ${m('pot',250,120)}${m('led',470,120)}
+    <div style="position:absolute;left:40px;top:90px">${powerMini()}</div>
+    <svg style="position:absolute;left:0;top:0" width="900" height="400"><path d="M62,92 C62,15 190,20 200,150 S308,330 308,240" fill="none" stroke="${C.ink}" stroke-width="5" stroke-linecap="round"/><path d="M308,124 C308,50 420,50 420,150 S528,330 528,240" fill="none" stroke="${C.ink}" stroke-width="5" stroke-linecap="round"/></svg>
+    <div class="zoom"><span class="tb">−</span><span class="tb">100%</span><span class="tb">+</span><span class="tb">⤢ Centralizar</span></div>
+  </div>`;
+}
+function powerMini(){
+  return `<svg width="110" height="150" viewBox="0 0 44 60"><rect x="2" y="6" width="40" height="52" fill="${C.ink}"/><rect x="0" y="4" width="40" height="52" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1"/>
+  <rect x="5.5" y="0" width="7" height="10" fill="${C.ink}"/><rect x="10" y="26" width="20" height="8" fill="${C.white}" stroke="${C.ink}" stroke-width=".8"/><rect x="11" y="27" width="9" height="6" fill="${C.ink}"/>
+  <circle cx="30" cy="12" r="1.8" fill="${C.blue}" stroke="${C.ink}" stroke-width=".5"/><text x="20" y="48" text-anchor="middle" font-family="Montserrat Alternates" font-size="5" fill="${C.ink}">POWER</text></svg>`;
+}
+document.getElementById('lA').innerHTML=bar+`<div class="body"><div class="side" style="width:250px;padding:12px">
+  <div class="tb" style="box-shadow:none;font-weight:400;color:var(--gray);margin-bottom:8px">🔍 Buscar módulo</div>
+  <div class="tb" style="box-shadow:none;margin-bottom:12px;display:flex;justify-content:space-between">Família: Entradas <span>▾</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${mods.Entradas.map(n=>`<div class="tile" style="height:84px"><div class="dot" style="width:34px;height:34px;background:${C.blue}"></div>${n}</div>`).join('')}</div>
+  </div>${canvas()}</div>`;
+document.getElementById('lB').innerHTML=bar+`<div class="body"><div class="side" style="width:250px;padding-top:6px">
+  ${Object.entries(mods).map(([f,l])=>`<div style="padding:4px 10px 1px"><span class="lab chip" style="padding:0 6px">${f}</span></div>${l.map(n=>`<div class="rowi" style="padding:1px 10px;font-size:11px"><div class="dot" style="width:14px;height:14px;background:${famOf[f]}"></div>${n}</div>`).join('')}`).join('')}
+  </div>${canvas()}</div>`;
+document.getElementById('lC').innerHTML=bar+`<div class="body"><div class="side" style="width:76px;padding:10px 6px;display:flex;flex-direction:column;gap:10px;align-items:center">
+  ${Object.keys(mods).map((f,i)=>`<div style="text-align:center"><div class="dot" style="width:40px;height:40px;margin:0 auto;background:${famOf[f]};${i==2?'box-shadow:3px 3px 0 '+C.ink:''}"></div><div class="lab" style="font-size:9px;margin-top:3px">${f}</div></div>`).join('')}
+  </div><div class="side" style="width:200px;padding:10px;background:var(--white)"><div style="margin-bottom:8px"><span class="lab chip">Saídas</span> <span style="float:right;font-weight:700">✕</span></div>
+  ${mods['Saídas'].map(n=>`<div class="rowi"><div class="dot" style="background:${C.purple}"></div>${n}</div>`).join('')}</div>${canvas()}</div>`;
+
+const which=location.hash.slice(1)||'modulos';
+document.getElementById(which).classList.add('on');
+</script>
+</body>
+</html>
