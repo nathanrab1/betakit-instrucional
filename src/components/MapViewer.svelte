@@ -776,9 +776,11 @@
 		padding: 0 var(--space-1);
 		background: var(--color-white);
 		border: var(--stroke-1) solid var(--color-border);
-		font-family: var(--font-label);
+		/* The button's own type, Montserrat bold: the label font draws its capital E as an epsilon. */
+		font-family: var(--font-subheading);
 		font-size: var(--text-body-sm);
 		font-weight: var(--weight-bold);
+		text-transform: uppercase;
 	}
 
 	@media (hover: none), (pointer: coarse) {
