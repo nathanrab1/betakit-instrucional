@@ -135,6 +135,18 @@ const FOLLOW_RESPONSE = 8;
 const ROOM_FRAME_MARGIN = 24;
 const FRAME_EDGE = 16;
 const FRAME_CONTROL = 56;
+/**
+ * A phone-sized screen, by its shorter side in CSS pixels. There a room is not framed whole: the camera comes
+ * closer, at its own default zoom, centred on the avatar, and follows it through the room. Larger screens keep
+ * the whole-room frame.
+ */
+const COMPACT_SCREEN = 500;
+/** On a phone-sized screen, a room view shows this many world pixels of height, about nine tiles. */
+const COMPACT_VIEW_HEIGHT = 300;
+
+function compactScreen(): boolean {
+	return Math.min(window.innerWidth, window.innerHeight) <= COMPACT_SCREEN;
+}
 
 type Gesture = 'idle' | 'drag' | 'pinch';
 
@@ -218,6 +230,8 @@ class MapCamera {
 	private pointerHooks: PointerHooks | null = null;
 	private tapPointerId = -1;
 	private multiTouch = false;
+	/** Where the avatar is, for the phone-sized room view; null until the avatar exists. */
+	private target: (() => { x: number; y: number }) | null = null;
 
 	constructor(
 		private readonly scene: Phaser.Scene,
@@ -294,6 +308,11 @@ class MapCamera {
 		this.publish();
 	}
 
+	/** Gives the camera the avatar's position, which the phone-sized room view centres on. */
+	setTarget(target: () => { x: number; y: number }): void {
+		this.target = target;
+	}
+
 	holdFollow(): void {
 		this.followHeld = true;
 		this.followSuspended = true;
@@ -303,7 +322,8 @@ class MapCamera {
 		this.mode = 'room';
 		this.userAdjusted = false;
 		this.followHeld = false;
-		this.followSuspended = true;
+		// On a phone-sized screen the room view follows the avatar from the start.
+		this.followSuspended = !compactScreen();
 		this.roomBounds = bounds;
 		const frame = this.composeRoomFrame();
 		this.roomCeiling = frame.zoom;
@@ -326,7 +346,8 @@ class MapCamera {
 		this.mode = 'room';
 		this.userAdjusted = false;
 		this.followHeld = false;
-		this.followSuspended = true;
+		// On a phone-sized screen the room view follows the avatar from the start.
+		this.followSuspended = !compactScreen();
 		this.roomBounds = bounds;
 		const frame = this.composeRoomFrame();
 		this.roomCeiling = frame.zoom;
@@ -370,7 +391,7 @@ class MapCamera {
 	resumeFollow(): void {
 		const camera = this.scene.cameras.main;
 
-		if (this.mode === 'room' && camera.zoomX <= this.roomCeiling * 1.05) {
+		if (this.mode === 'room' && !compactScreen() && camera.zoomX <= this.roomCeiling * 1.05) {
 			return;
 		}
 
@@ -385,7 +406,7 @@ class MapCamera {
 		const camera = this.scene.cameras.main;
 
 		if (this.mode === 'room') {
-			if (!this.userAdjusted || this.followSuspended || camera.zoomX <= this.roomCeiling * 1.05) {
+			if (compactScreen() ? this.followSuspended : !this.userAdjusted || this.followSuspended || camera.zoomX <= this.roomCeiling * 1.05) {
 				return;
 			}
 		} else if (this.followSuspended || this.isFitted(camera.zoomX) || camera.width < 1 || camera.height < 1) {
@@ -649,6 +670,11 @@ class MapCamera {
 
 		if (!bounds || camera.width < 1 || camera.height < 1) {
 			return this.composeOverviewFrame();
+		}
+
+		if (compactScreen()) {
+			const target = this.target?.() ?? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+			return { zoom: Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT), centerX: target.x, centerY: target.y };
 		}
 
 		const rect = {
@@ -1016,6 +1042,8 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cameraControl,
 				navigation,
 			);
+			const presence = this.avatar;
+			this.cameraControl.setTarget(() => presence.pose());
 			this.avatar.setRouteStarted(() => {
 				this.hooks.onDestination?.();
 			});
