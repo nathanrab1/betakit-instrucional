@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 277,
+ "nextobjectid": 279,
  "layers": [
   {
    "id": 1,
@@ -3083,6 +3083,8 @@
     0,
     0,
     0,
+    265,
+    266,
     0,
     0,
     0,
@@ -3117,10 +3119,8 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
+    267,
+    268,
     0,
     0,
     0,
@@ -5295,6 +5295,52 @@
      "y": 544,
      "width": 96,
      "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 277,
+     "name": "obstacle_006",
+     "type": "obstacle",
+     "x": 994,
+     "y": 260,
+     "width": 28,
+     "height": 56,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 278,
+     "name": "obstacle_007",
+     "type": "obstacle",
+     "x": 1028,
+     "y": 290,
+     "width": 26,
+     "height": 24,
      "rotation": 0,
      "visible": true,
      "properties": [
