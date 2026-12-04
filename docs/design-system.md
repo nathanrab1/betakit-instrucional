@@ -84,13 +84,13 @@ Labels and the tagline are uppercase and use letter-spacing. The manual requires
 
 ### Font files and licenses
 
-All shipped font files are self-hosted in `public/assets/fonts/`. The Latin subset covers Brazilian Portuguese. Each family is accompanied by its license text.
+All shipped font files are self-hosted in `src/assets/fonts/`, which `src/styles/typography.css` references with relative URLs so Vite adds the base path in the dev server and the build (an absolute `/assets/…` URL would miss `/betakit-instrucional` in the dev server). The Latin subset covers Brazilian Portuguese. Each family is accompanied by its license text.
 
 | Family | File | License | Source |
 |---|---|---|---|
-| Virgil | `public/assets/fonts/virgil/Virgil.woff2` | SIL Open Font License 1.1. Copyright Ellinor Rapp. Reserved font name: Virgil. | https://github.com/excalidraw/virgil |
-| Montserrat | `public/assets/fonts/montserrat/montserrat-latin.woff2` | SIL Open Font License 1.1. Variable font, weights 400–700. | Google Fonts |
-| Montserrat Alternates | `public/assets/fonts/montserrat-alternates/montserrat-alternates-latin-400.woff2` | SIL Open Font License 1.1. Regular, weight 400. | Google Fonts |
+| Virgil | `src/assets/fonts/virgil/Virgil.woff2` | SIL Open Font License 1.1. Copyright Ellinor Rapp. Reserved font name: Virgil. | https://github.com/excalidraw/virgil |
+| Montserrat | `src/assets/fonts/montserrat/montserrat-latin.woff2` | SIL Open Font License 1.1. Variable font, weights 400–700. | Google Fonts |
+| Montserrat Alternates | `src/assets/fonts/montserrat-alternates/montserrat-alternates-latin-400.woff2` | SIL Open Font License 1.1. Regular, weight 400. | Google Fonts |
 
 The font files were not extracted from the brand PDF. Virgil’s CSS fallback is the generic `cursive` family, used only if the self-hosted file fails to load. Montserrat Alternates falls back to Montserrat, then a generic sans-serif.
 

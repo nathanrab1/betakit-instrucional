@@ -60,4 +60,4 @@ The approved package is [orientation v1](../design/motion/orientation/README.md)
 
 ## Brand and third-party assets
 
-The [design system](design-system.md) is the runtime brand guide. Official logo masters and the visual identity PDF are not included. Preserve the three font OFL notices under public/assets/fonts/. A public repository is not itself an asset redistribution license; the owner must decide the project-wide license and confirm provenance before assigning one.
+The [design system](design-system.md) is the runtime brand guide. Official logo masters and the visual identity PDF are not included. Preserve the three font OFL notices under src/assets/fonts/. A public repository is not itself an asset redistribution license; the owner must decide the project-wide license and confirm provenance before assigning one.
