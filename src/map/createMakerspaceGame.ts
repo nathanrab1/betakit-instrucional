@@ -98,6 +98,8 @@ export type MakerspaceSession = {
 	listRooms: () => { room: string; title: string }[];
 	/** Shows a room directly, with the avatar at its spawn, as a click on the room in the overview does. */
 	goToRoom: (room: string) => void;
+	/** Puts the avatar in the garden, at the visit's starting point, and shows the overview. */
+	goToGarden: () => void;
 	getAvatarPose: () => AvatarPose | null;
 	drinkCoffee: () => void;
 	/** Plays a cut on the laser cutter: the beam traces the lines, the exhaust fan turns and smoke comes out. */
@@ -1269,6 +1271,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 				this.hooks.onSpatialChange(view);
 			},
+			avatar.spawn,
 		);
 		const pose = avatar.pose();
 		this.spatial.seed(pose.x, pose.y, this.time.now);
@@ -1471,6 +1474,7 @@ export function createMakerspaceGame(
 		fitMap: () => spatial?.showOverview(),
 		listRooms: () => spatial?.roomList() ?? [],
 		goToRoom: (room) => spatial?.goToRoom(room),
+		goToGarden: () => spatial?.goToGarden(),
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),

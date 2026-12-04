@@ -19,11 +19,13 @@ export const COVER_FADE_MS = 150;
 export const MEMBERSHIP_STABLE_MS = 200;
 
 const OUTDOOR = 'outdoor';
+/** The place name anywhere outside the rooms: the garden zones and the grass border around the house. */
+const GARDEN_TITLE = 'Jardim';
 
 export type SpatialView = {
 	mode: 'overview' | 'room';
 	title: string;
-	/** The title of the room the avatar is in, whatever the camera shows; empty outside the rooms. */
+	/** The title of the room the avatar is in, whatever the camera shows; “Jardim” outside the rooms. */
 	place: string;
 };
 
@@ -69,6 +71,8 @@ export class SpatialNavigator {
 		private readonly avatar: SpatialAvatar,
 		private readonly cover: (apply: () => void) => void,
 		private readonly onChange: (view: SpatialView) => void,
+		/** Where “Jardim” in the "ir para sala" menu puts the avatar: the map's default spawn. */
+		private readonly gardenSpawn: AvatarSpawn | null = null,
 	) {}
 
 	seed(x: number, y: number, now: number): void {
@@ -171,6 +175,37 @@ export class SpatialNavigator {
 		if (target) {
 			this.enterDirect(target);
 		}
+	}
+
+	/** Puts the avatar in the garden, at the map's default spawn, and shows the overview; the garden has no frame. */
+	goToGarden(): void {
+		const spawn = this.gardenSpawn;
+
+		if (!spawn || this.locked || this.disposed || portraitViewport()) {
+			return;
+		}
+
+		this.avatar.cancelDestination();
+		this.locked = true;
+		this.avatar.suspend();
+		this.cover(() => {
+			if (this.disposed) {
+				return;
+			}
+
+			this.avatar.place(spawn.x, spawn.y, spawn.facing);
+			const membership = this.membershipAt(spawn.x, spawn.y, null);
+			this.physical = membership;
+			this.pending = membership;
+			this.pendingAt = performance.now();
+			this.suppressedRoom = null;
+			this.mode = 'overview';
+			this.focusedRoom = null;
+			this.camera.showOverview();
+			this.emit();
+			this.avatar.resume();
+			this.locked = false;
+		});
 	}
 
 	private enterDirect(room: IndoorRoom): void {
@@ -287,7 +322,7 @@ export class SpatialNavigator {
 
 	private emit(): void {
 		const room = this.catalog.indoor.find((entry) => entry.room === this.focusedRoom);
-		const place = this.indoorFrom(this.physical)?.title ?? '';
+		const place = this.indoorFrom(this.physical)?.title ?? GARDEN_TITLE;
 		this.onChange({
 			mode: this.mode,
 			title: this.mode === 'room' && room ? room.title : '',

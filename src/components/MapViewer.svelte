@@ -360,6 +360,12 @@
 		showOverview(event);
 	}
 
+	function chooseGarden(event: MouseEvent): void {
+		closeRoomMenu();
+		session?.goToGarden();
+		handoff(event);
+	}
+
 	function chooseRoom(room: string, event: MouseEvent): void {
 		closeRoomMenu();
 		session?.goToRoom(room);
@@ -577,6 +583,9 @@
 							<button type="button" onclick={(event) => chooseRoom(entry.room, event)}>{entry.title}</button>
 						</li>
 					{/each}
+					<li>
+						<button type="button" onclick={chooseGarden}>Jardim</button>
+					</li>
 				</ul>
 			{/if}
 			<button

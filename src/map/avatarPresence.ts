@@ -8,6 +8,7 @@ import {
 	readCollisions,
 	readDefaultSpawn,
 	spawnConflicts,
+	type AvatarSpawn,
 	type CollisionRect,
 } from './avatarMotion';
 import type { NavigationGrid } from './pathfinding';
@@ -55,6 +56,8 @@ export function interactiveFocus(): boolean {
 export class AvatarPresence {
 	private readonly sprite: Phaser.GameObjects.Sprite;
 	private readonly obstacles: CollisionRect[];
+	/** The map's default spawn, where the visit starts: the garden entrance. */
+	readonly spawn: AvatarSpawn;
 	private readonly held = new Set<string>();
 	private readonly orientation: MediaQueryList;
 	private facing: string;
@@ -94,6 +97,7 @@ export class AvatarPresence {
 
 		this.obstacles = collisions.rects;
 		const spawn = readDefaultSpawn(mapData, avatar.manifest.directionOrder);
+		this.spawn = spawn;
 		const conflict = spawnConflicts(spawn, this.obstacles, worldWidth, worldHeight);
 
 		if (conflict.outside || conflict.overlaps.length > 0) {
