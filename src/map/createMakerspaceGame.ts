@@ -83,8 +83,11 @@ export type { SpatialView, StationState };
 const LASER_COMPUTER_ITEM = 'laser_computer';
 /** The coffee machine's drawing inside its counter tile, in tile pixels: only this part lightens when near. */
 const COFFEE_MACHINE_REGION = { x: 3, y: 1, width: 22, height: 20 };
-/** The canvas on the easel's top tile, in tile pixels: only this part lightens when near. */
-const EASEL_REGION = { x: 4, y: 8, width: 24, height: 24 };
+/**
+ * The whole easel drawing over its two tiles, in tile pixels: its legs and frame lighten when near, since the
+ * canvas itself is covered in white on the map.
+ */
+const EASEL_REGION = { x: 2, y: 4, width: 28, height: 58 };
 /** The TV body inside its two tiles, in tile pixels: only this part lightens when near. */
 const TV_REGION = { x: 8, y: 4, width: 48, height: 28 };
 /** The desk half drawn to the right of the laser computer's monitor half. */
@@ -1088,7 +1091,7 @@ class MakerspaceScene extends Phaser.Scene {
 			const easelArea = findEasel(mapData);
 
 			if (easelArea) {
-				// The canvas on the easel lightens and shows the marker. The painting and the frames sit above that
+				// The easel lightens and shows the marker. Its white canvas, the painting and the frames sit above that
 				// lightened copy, so a painting in progress stays visible, and still under the avatar.
 				const easelGlow = new StationHighlight(this, map, easelArea, highlightDepth, 'easel', EASEL_REGION);
 				this.highlights.push(easelGlow);

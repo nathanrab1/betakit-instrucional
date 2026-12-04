@@ -154,17 +154,20 @@ export class StationHighlight {
 			return false;
 		}
 
-		for (let x = 0; x < rect.width; x += map.tileWidth) {
-			const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + 1, false, undefined, 'Furniture');
-			const tileset = tile?.tileset;
-			const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
-			const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
+		// Every row of the item's tiles, so a tall item such as the easel lightens whole.
+		for (let y = 0; y < rect.height; y += map.tileHeight) {
+			for (let x = 0; x < rect.width; x += map.tileWidth) {
+				const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + y + 1, false, undefined, 'Furniture');
+				const tileset = tile?.tileset;
+				const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
+				const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
 
-			if (!tileset || !coordinates || !source) {
-				return false;
+				if (!tileset || !coordinates || !source) {
+					return false;
+				}
+
+				context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, y, tileset.tileWidth, tileset.tileHeight);
 			}
-
-			context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, 0, tileset.tileWidth, tileset.tileHeight);
 		}
 
 		const image = context.getImageData(region.x, region.y, region.width, region.height);
