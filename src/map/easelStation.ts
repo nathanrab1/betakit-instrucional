@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { AvatarPresence } from './avatarPresence';
 import { Station, findItemTile, type StationRect, type StationState } from './station';
+import { FRAME, FRAME_TOP, GALLERY_WALL_ITEM, NAIL, PAINTING, slotCenter } from '../painting/galleryWall';
 
 /** Value of the `item` tile property that marks the easel (its top tile). */
 export const EASEL_ITEM = 'easel';
@@ -12,22 +13,14 @@ export const WALL_SLOTS = 4;
  * tile art's sketch, and shows only a painting in progress that has not been hung.
  */
 const EASEL_CANVAS = { x: 5, y: 9, width: 22, height: 28 };
-/** The pixel art painting, 18 × 24 squares, shows one pixel per square, centred on that canvas. */
-const PAINTING = { width: 18, height: 24 };
-/** A hung frame: outer size, and the painting inside its ink and wood border, again one pixel per square. */
-const FRAME = { width: PAINTING.width + 8, height: PAINTING.height + 8, border: 4 };
-/**
- * Frames hang on the gray gallery wall under the room's top wall line (map tiles 22–29), 2 tiles apart,
- * starting 8 tiles left of the easel. An empty spot shows its nail.
- */
-const SLOT_SPACING = 64;
-const SLOT_START = -256;
-const FRAME_TOP = 6;
-const NAIL = { size: 3, top: 18 };
-
 const INK = 0x0d0e12;
 const WOOD = 0xc8894a;
 const WHITE = 0xffffff;
+
+/** The gray gallery wall's top-left tile, where frames hang (`src/painting/galleryWall.ts`). */
+export function findGalleryWall(data: unknown): StationRect | null {
+	return findItemTile(data, GALLERY_WALL_ITEM);
+}
 
 /** The easel's area: its top tile and the tile below it. */
 export function findEasel(data: unknown): StationRect | null {
@@ -38,7 +31,7 @@ export function findEasel(data: unknown): StationRect | null {
 /**
  * The easel in the Criatividade room. Around it, “pintar” opens the painting editor: the avatar waits while
  * it is open. The painting in progress shows small on the easel's canvas, and a painting hung from the editor
- * shows in a frame at one of four spots on the wall above, to the left of the paint table.
+ * shows in a frame at one of four spots on the gray gallery wall, to the left of the easel.
  */
 export class EaselStation {
 	readonly station: Station;
@@ -53,6 +46,7 @@ export class EaselStation {
 		private readonly scene: Phaser.Scene,
 		private readonly easel: StationRect,
 		private readonly avatar: AvatarPresence,
+		private readonly wall: StationRect | null,
 		private readonly depth: number,
 		onChange: (state: StationState) => void,
 	) {
@@ -62,8 +56,8 @@ export class EaselStation {
 		const nails = scene.add.graphics();
 		nails.fillStyle(INK, 1);
 
-		for (let slot = 0; slot < WALL_SLOTS; slot += 1) {
-			nails.fillRect(easel.x + SLOT_START + slot * SLOT_SPACING - 1, easel.y + NAIL.top, NAIL.size, NAIL.size);
+		for (let slot = 0; wall && slot < WALL_SLOTS; slot += 1) {
+			nails.fillRect(wall.x + slotCenter(slot) - 1, wall.y + NAIL.top, NAIL.size, NAIL.size);
 		}
 
 		nails.setDepth(depth - 0.01);
@@ -131,7 +125,9 @@ export class EaselStation {
 
 	/** Hangs a painting in a frame at a wall spot, replacing whatever hung there. */
 	hang(slot: number, image: string): void {
-		if (this.removed || slot < 0 || slot >= WALL_SLOTS) {
+		const wall = this.wall;
+
+		if (this.removed || !wall || slot < 0 || slot >= WALL_SLOTS) {
 			return;
 		}
 
@@ -147,9 +143,8 @@ export class EaselStation {
 				}
 			}
 
-			const centerX = this.easel.x + SLOT_START + slot * SLOT_SPACING;
-			const left = centerX - FRAME.width / 2;
-			const top = this.easel.y + FRAME_TOP;
+			const left = wall.x + slotCenter(slot) - FRAME.width / 2;
+			const top = wall.y + FRAME_TOP;
 			const frame = this.scene.add.graphics();
 			frame.fillStyle(INK, 0.22);
 			frame.fillRect(2, 2, FRAME.width, FRAME.height);

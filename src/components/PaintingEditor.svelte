@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { HANG_MESSAGE, PAINTING_MESSAGE, type HangMessage, type PaintingMessage } from '../painting/paintingMessage';
 	import { loadEasel, loadWall } from '../painting/paintingStore';
+	import { FRAME, FRAME_TOP, NAIL, drawFrame, readGalleryWall, slotCenter } from '../painting/galleryWall';
+	import { publicUrl } from '../lib/publicUrl';
 
 	/** The painting is pixel art: 18 by 24 squares, portrait, 3 by 4. */
 	const COLS = 18;
@@ -290,6 +292,163 @@
 		}, 'image/png');
 	}
 
+	/** The spot picker shows the gallery wall as on the map, three screen pixels per map pixel. */
+	const WALL_SCALE = 3;
+	/** The wall drawn at one pixel per map pixel, cropped to its drawing; null until loaded or when it fails. */
+	let wall = $state<{ canvas: HTMLCanvasElement; left: number; top: number } | null>(null);
+	let wallCanvas: HTMLCanvasElement | undefined = $state();
+	let wallLoading = false;
+
+	/** Reads the gallery wall's tiles from the runtime map and draws them once, cropped to what they show. */
+	async function loadGalleryWall(): Promise<void> {
+		if (wall || wallLoading) {
+			return;
+		}
+
+		wallLoading = true;
+
+		try {
+			const tiles = readGalleryWall(await (await fetch(publicUrl('maps/makerspace.json'))).json());
+
+			if (!tiles) {
+				return;
+			}
+
+			const sheet = new Image();
+			sheet.src = publicUrl(`maps/${tiles.image}`);
+			await sheet.decode();
+			const full = document.createElement('canvas');
+			full.width = tiles.width;
+			full.height = tiles.height;
+			const ctx = full.getContext('2d', { willReadFrequently: true });
+
+			if (!ctx) {
+				return;
+			}
+
+			const size = tiles.tileSize;
+
+			for (const cell of tiles.cells) {
+				ctx.drawImage(sheet, (cell.tile % tiles.columns) * size, Math.floor(cell.tile / tiles.columns) * size, size, size, cell.x, cell.y, size, size);
+			}
+
+			// Crop to the drawn wall, so the tiles' transparent margins show nothing.
+			const data = ctx.getImageData(0, 0, tiles.width, tiles.height).data;
+			let left = tiles.width;
+			let top = tiles.height;
+			let right = -1;
+			let bottom = -1;
+
+			for (let index = 0; index < tiles.width * tiles.height; index += 1) {
+				if (data[index * 4 + 3] > 0) {
+					const x = index % tiles.width;
+					const y = Math.floor(index / tiles.width);
+					left = Math.min(left, x);
+					top = Math.min(top, y);
+					right = Math.max(right, x);
+					bottom = Math.max(bottom, y);
+				}
+			}
+
+			if (right < 0) {
+				return;
+			}
+
+			const cropped = document.createElement('canvas');
+			cropped.width = right - left + 1;
+			cropped.height = bottom - top + 1;
+			cropped.getContext('2d')?.drawImage(full, -left, -top);
+			wall = { canvas: cropped, left, top };
+		} catch {
+			// The picker falls back to a plain row of spots.
+		} finally {
+			wallLoading = false;
+		}
+	}
+
+	// Draws the wall with the hung paintings in their frames; an empty spot shows its nail and a dashed outline.
+	$effect(() => {
+		const target = wallCanvas;
+		const shown = wall;
+		const paintings = [...hung];
+
+		if (!target || !shown) {
+			return;
+		}
+
+		let cancelled = false;
+
+		Promise.all(
+			paintings.map(async (image) => {
+				if (!image) {
+					return null;
+				}
+
+				const picture = new Image();
+				picture.src = image;
+				await picture.decode();
+				return picture;
+			}),
+		)
+			.catch(() => paintings.map(() => null))
+			.then((pictures) => {
+				const ctx = target.getContext('2d');
+
+				if (cancelled || !ctx) {
+					return;
+				}
+
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, target.width, target.height);
+				ctx.imageSmoothingEnabled = false;
+				ctx.scale(WALL_SCALE, WALL_SCALE);
+				ctx.drawImage(shown.canvas, 0, 0);
+				pictures.forEach((picture, slot) => {
+					const center = slotCenter(slot) - shown.left;
+					const left = center - FRAME.width / 2;
+					const top = FRAME_TOP - shown.top;
+
+					if (picture) {
+						drawFrame(ctx, left, top, picture);
+						return;
+					}
+
+					ctx.fillStyle = '#0D0E12';
+					ctx.fillRect(center - 1, NAIL.top - shown.top, NAIL.size, NAIL.size);
+					ctx.strokeStyle = '#FFFFFF';
+					ctx.lineWidth = 1;
+					ctx.setLineDash([2, 2]);
+					ctx.strokeRect(left + 0.5, top + 0.5, FRAME.width - 1, FRAME.height - 1);
+					ctx.setLineDash([]);
+				});
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	/** Where a spot's button sits over the wall picture, in percent of the wall, so it follows the wall's size. */
+	function spotStyle(slot: number): string {
+		if (!wall) {
+			return '';
+		}
+
+		const margin = 3;
+		const left = slotCenter(slot) - wall.left - FRAME.width / 2 - margin;
+		const top = FRAME_TOP - wall.top - margin;
+		const width = FRAME.width + margin * 2;
+		const height = FRAME.height + margin * 2;
+		const w = wall.canvas.width;
+		const h = wall.canvas.height;
+		return `left:${(left / w) * 100}%;top:${(Math.max(0, top) / h) * 100}%;width:${(width / w) * 100}%;height:${(Math.min(height, h) / h) * 100}%`;
+	}
+
+	function openPicker(): void {
+		picking = true;
+		void loadGalleryWall();
+	}
+
 	/** Hangs the painting at a wall spot, then starts a fresh canvas. */
 	function hang(slot: number): void {
 		const image = render(1).toDataURL('image/png');
@@ -378,7 +537,7 @@
 	<main class="work">
 		<div class="actions">
 			<button type="button" class="primary" disabled={blank} onclick={download}>baixar</button>
-			<button type="button" class="primary" disabled={blank} onclick={() => (picking = true)}>pendurar na parede</button>
+			<button type="button" class="primary" disabled={blank} onclick={openPicker}>pendurar na parede</button>
 		</div>
 		<div class="frame">
 			<canvas
@@ -399,7 +558,31 @@
 		<div class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
 			<div class="picker-box">
 				<h2 id="picker-title">onde pendurar?</h2>
-				<p>Escolha um lugar na parede de cima da Criatividade. Um lugar ocupado troca de quadro.</p>
+				<p>Escolha um lugar na parede da Criatividade. Um lugar ocupado troca de quadro.</p>
+				{#if wall}
+					<div class="gallery">
+						<canvas
+							bind:this={wallCanvas}
+							width={wall.canvas.width * WALL_SCALE}
+							height={wall.canvas.height * WALL_SCALE}
+							aria-hidden="true"
+						></canvas>
+						{#each hung as image, slot (slot)}
+							<button
+								type="button"
+								class="gallery-spot"
+								style={spotStyle(slot)}
+								aria-label="lugar {slot + 1}{image ? ', ocupado' : ''}"
+								onclick={() => hang(slot)}
+							></button>
+						{/each}
+						<div class="gallery-numbers" aria-hidden="true">
+							{#each hung as _, slot (slot)}
+								<span style="left:{((slotCenter(slot) - wall.left) / wall.canvas.width) * 100}%">{slot + 1}</span>
+							{/each}
+						</div>
+					</div>
+				{:else}
 				<div class="wall">
 					{#each hung as image, slot (slot)}
 						<button type="button" class="spot" aria-label="lugar {slot + 1}{image ? ', ocupado' : ''}" onclick={() => hang(slot)}>
@@ -412,6 +595,7 @@
 						</button>
 					{/each}
 				</div>
+				{/if}
 				<button type="button" class="secondary" onclick={() => (picking = false)}>cancelar</button>
 			</div>
 		</div>
@@ -571,7 +755,8 @@
 		justify-content: center;
 	}
 
-	canvas {
+	/* The painting canvas; the picker's wall picture has its own rule. */
+	.frame canvas {
 		height: 100%;
 		max-width: 100%;
 		aspect-ratio: 3 / 4;
@@ -607,6 +792,51 @@
 
 	.picker-box p {
 		margin: 0;
+	}
+
+	.picker-box:has(.gallery) {
+		max-width: min(52rem, calc(100vw - 2 * var(--space-4)));
+	}
+
+	/* The gallery wall as on the map, with a transparent button over each spot. */
+	.gallery {
+		position: relative;
+		width: 100%;
+		padding-bottom: var(--space-6);
+	}
+
+	.gallery canvas {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: var(--stroke-button) solid var(--color-border);
+		image-rendering: pixelated;
+	}
+
+	.gallery-spot {
+		position: absolute;
+		min-height: 0;
+		padding: 0;
+		background: transparent;
+		border: 0;
+		box-shadow: none;
+		outline: none;
+	}
+
+	.gallery-spot:hover,
+	.gallery-spot:focus-visible {
+		outline: var(--stroke-button) solid var(--color-yellow);
+		outline-offset: 0;
+		box-shadow: 0 0 0 calc(var(--stroke-button) * 2) var(--color-ink);
+	}
+
+	.gallery-numbers span {
+		position: absolute;
+		bottom: 0;
+		color: var(--color-ink);
+		font-family: var(--font-subheading);
+		font-weight: var(--weight-bold);
+		transform: translateX(-50%);
 	}
 
 	/* The wall seen from the front: four spots in a row on a beige strip under an ink wall line. */

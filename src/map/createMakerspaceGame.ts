@@ -8,7 +8,7 @@ import { Station, findItemTile, widenOverItems, type StationState } from './stat
 import { LaserCutter } from './laserCutter';
 import { StationHighlight } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
-import { EaselStation, findEasel } from './easelStation';
+import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -1095,7 +1095,7 @@ class MakerspaceScene extends Phaser.Scene {
 				// lightened copy, so a painting in progress stays visible, and still under the avatar.
 				const easelGlow = new StationHighlight(this, map, easelArea, highlightDepth, 'easel', EASEL_REGION);
 				this.highlights.push(easelGlow);
-				this.easel = new EaselStation(this, easelArea, this.avatar, highlightDepth + 0.05, (state) => {
+				this.easel = new EaselStation(this, easelArea, this.avatar, findGalleryWall(mapData), highlightDepth + 0.05, (state) => {
 					easelGlow.setActive(state.near && !state.busy);
 					this.hooks.onEaselChange?.(state);
 				});
