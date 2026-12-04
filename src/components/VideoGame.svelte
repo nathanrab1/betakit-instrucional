@@ -359,6 +359,37 @@
 		image-rendering: pixelated;
 	}
 
+	/*
+	 * A short screen, such as a phone held sideways: the cards are too low for the icon above the name, so each
+	 * card puts its icon, as tall as the card allows, to the left of the name.
+	 */
+	@media (max-height: 480px) {
+		.menu {
+			padding: var(--space-3);
+			gap: var(--space-2);
+		}
+
+		.menu h1 {
+			font-size: var(--text-heading-sm);
+		}
+
+		.games {
+			gap: var(--space-3);
+		}
+
+		.card {
+			flex-direction: row;
+			padding: var(--space-2) var(--space-3);
+			font-size: var(--text-body-lg);
+		}
+
+		.icon {
+			width: auto;
+			height: 100%;
+			max-height: 96px;
+		}
+	}
+
 	.bar {
 		display: flex;
 		align-items: center;
