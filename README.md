@@ -46,6 +46,7 @@ Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the ins
 | /avatar-preview/ | Unlinked technical avatar workbench |
 | /laser-bed/ | Laser cutting bed app; also opens from the laser room computer |
 | /videogame/ | Four small games; also opens from the TV in the Sala / Cozinha |
+| /pintura/ | Painting editor; also opens from the easel in the Criatividade room |
 
 The cover and editor work in both orientations. The map supports WASD, arrow keys, click/tap walking, direct room entry from overview, drag, wheel and pinch zoom. The selected avatar is carried in sessionStorage; no permanent profile or learning state exists.
 

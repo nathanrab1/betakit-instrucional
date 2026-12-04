@@ -1,0 +1,23 @@
+---
+import "../../styles/global.css";
+import PaintingEditor from "../../components/PaintingEditor.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — cavalete</title>
+	</head>
+	<body>
+		<PaintingEditor client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+		background: var(--color-bg-editorial);
+	}
+</style>

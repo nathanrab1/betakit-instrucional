@@ -8,6 +8,7 @@
 	import type { MapManifest } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
 	import { readLaserCut } from '../laser/cutMessage';
+	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
 
 	let host: HTMLDivElement | undefined = $state();
 	let status = $state('Carregando o mapa…');
@@ -33,6 +34,12 @@
 	let tvFrame: HTMLIFrameElement | undefined = $state();
 	/** The video game page loads on the first visit and stays loaded while the map page is open. */
 	let tvLoaded = $state(false);
+	/** The easel: near it, and the painting editor open; the editor stays loaded once opened. */
+	let easelNear = $state(false);
+	let easelOpen = $state(false);
+	let easelLoaded = $state(false);
+	let easelDialog: HTMLDialogElement | undefined = $state();
+	let easelFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -101,7 +108,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen) {
 				return;
 			}
 
@@ -121,7 +128,26 @@
 
 		/** A cut file saved on the laser computer: close its screen so the participant watches the laser cut. */
 		const onMessage = (event: MessageEvent): void => {
-			if (event.origin !== window.location.origin || !computerFrame || event.source !== computerFrame.contentWindow) {
+			if (event.origin !== window.location.origin) {
+				return;
+			}
+
+			// The painting editor: the painting in progress shows on the easel; a hung one goes on the wall.
+			if (easelFrame && event.source === easelFrame.contentWindow) {
+				const painting = readPaintingMessage(event.data);
+
+				if (painting?.type === HANG_MESSAGE) {
+					session?.hangPainting(painting.slot, painting.image);
+					// Close the editor so the participant sees the painting go up on the wall.
+					easelDialog?.close();
+				} else if (painting) {
+					session?.paintEasel(painting.image);
+				}
+
+				return;
+			}
+
+			if (!computerFrame || event.source !== computerFrame.contentWindow) {
 				return;
 			}
 
@@ -186,6 +212,14 @@
 				onCoffeeChange: (state) => {
 					coffeeNear = state.near;
 					coffeeDrinking = state.busy;
+				},
+				onEaselChange: (state) => {
+					easelNear = state.near;
+					easelOpen = state.busy;
+
+					if (state.busy) {
+						easelLoaded = true;
+					}
 				},
 				onTvChange: (state) => {
 					tvNear = state.near;
@@ -322,6 +356,31 @@
 		session?.useComputer();
 	}
 
+	function useEasel(): void {
+		session?.useEasel();
+	}
+
+	/** The easel dialog's close event: the avatar can walk again. */
+	function closeEasel(): void {
+		session?.closeEasel();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = easelDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (easelOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => easelFrame?.focus());
+		} else if (!easelOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -401,6 +460,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && easelNear && !easelOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useEasel}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 20l6-6M14 4l6 6-8 8-6-6zM9 9l6 6" />
+				</svg>
+				pintar
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -425,6 +494,19 @@
 		</header>
 		{#if computerLoaded}
 			<iframe class="computer-screen" bind:this={computerFrame} src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={easelDialog} aria-labelledby="easel-title" onclose={closeEasel}>
+		<header class="computer-bar">
+			<h2 id="easel-title">cavalete</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => easelDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if easelLoaded}
+			<iframe class="computer-screen" bind:this={easelFrame} src={publicUrl('pintura/')} title="cavalete"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>

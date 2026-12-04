@@ -7,6 +7,7 @@ import { Station, findItemTile, widenOverItems, type StationState } from './stat
 import { LaserCutter } from './laserCutter';
 import { StationHighlight } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
+import { EaselStation, findEasel } from './easelStation';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -72,6 +73,7 @@ type MapHooks = {
 	onCoffeeChange?: (state: StationState) => void;
 	onComputerChange?: (state: StationState) => void;
 	onTvChange?: (state: StationState) => void;
+	onEaselChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -80,6 +82,8 @@ export type { SpatialView, StationState };
 const LASER_COMPUTER_ITEM = 'laser_computer';
 /** The coffee machine's drawing inside its counter tile, in tile pixels: only this part lightens when near. */
 const COFFEE_MACHINE_REGION = { x: 3, y: 1, width: 22, height: 20 };
+/** The canvas on the easel's top tile, in tile pixels: only this part lightens when near. */
+const EASEL_REGION = { x: 4, y: 8, width: 24, height: 24 };
 /** The TV body inside its two tiles, in tile pixels: only this part lightens when near. */
 const TV_REGION = { x: 8, y: 4, width: 48, height: 28 };
 /** The desk half drawn to the right of the laser computer's monitor half. */
@@ -104,6 +108,14 @@ export type MakerspaceSession = {
 	useTv: () => void;
 	/** Ends a TV session: the avatar stands up below the sofa and can walk again. */
 	closeTv: () => void;
+	/** At the easel: opens the painting editor, reported as `busy` through `onEaselChange`. */
+	useEasel: () => void;
+	/** Ends a painting session and lets the avatar walk again. */
+	closeEasel: () => void;
+	/** Shows the painting in progress on the easel; null shows a blank canvas. */
+	paintEasel: (image: string | null) => void;
+	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
+	hangPainting: (slot: number, image: string) => void;
 	destroy: () => void;
 };
 
@@ -887,6 +899,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private coffee: CoffeeStation | undefined;
 	private computer: Station | undefined;
 	private tv: TvStation | undefined;
+	private easel: EaselStation | undefined;
 	private laser: LaserCutter | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
@@ -1070,8 +1083,21 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const easelArea = findEasel(mapData);
+
+			if (easelArea) {
+				// The canvas on the easel lightens and shows the marker. The painting and the frames sit above that
+				// lightened copy, so a painting in progress stays visible, and still under the avatar.
+				const easelGlow = new StationHighlight(this, map, easelArea, highlightDepth, 'easel', EASEL_REGION);
+				this.highlights.push(easelGlow);
+				this.easel = new EaselStation(this, easelArea, this.avatar, highlightDepth + 0.05, (state) => {
+					easelGlow.setActive(state.near && !state.busy);
+					this.hooks.onEaselChange?.(state);
+				});
+			}
+
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station].filter((station) => station !== undefined);
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station].filter((station) => station !== undefined);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -1141,6 +1167,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.coffee?.update();
 		this.computer?.update();
 		this.tv?.update();
+		this.easel?.update();
 		this.laser?.update(time);
 
 		for (const highlight of this.highlights) {
@@ -1172,6 +1199,22 @@ class MakerspaceScene extends Phaser.Scene {
 		for (const label of this.labels) {
 			label.setResolution(zoom);
 		}
+	}
+
+	useEasel(): void {
+		this.easel?.station.start();
+	}
+
+	closeEasel(): void {
+		this.easel?.close();
+	}
+
+	paintEasel(image: string | null): void {
+		this.easel?.setPainting(image);
+	}
+
+	hangPainting(slot: number, image: string): void {
+		this.easel?.hang(slot, image);
 	}
 
 	useTv(): void {
@@ -1425,6 +1468,10 @@ export function createMakerspaceGame(
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),
 		useTv: () => scene.useTv(),
+		useEasel: () => scene.useEasel(),
+		closeEasel: () => scene.closeEasel(),
+		paintEasel: (image) => scene.paintEasel(image),
+		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		closeTv: () => scene.closeTv(),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {

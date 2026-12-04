@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Compact makerspace map, thin walls, the laser at work and the TV corner
+## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
 - Replaced the 64×48 makerspace map with a 36×25 one (world 1152×800). The eight rooms keep their arrangement and doors at about half size. Only floors, walls, doors, windows and room labels remain, inside a plain grass border.
 - Furniture is reduced to the laser computer on its desk, the coffee machine on its Copa counter and the laser cutter (see below). The garden, every other piece of furniture and the laser room's exhaust niche were removed; the laser room's exterior exit door remains.
@@ -12,6 +12,7 @@
 - The map's third control is now “ir para sala” instead of the fit-map button. It opens a list upward, yellow with a white hover, with “Mapa Geral” and the eight rooms in map order; a room is shown directly, with the avatar at its spawn, as a click on it in the overview does, and “Mapa Geral” fits the whole map.
 - The exhaust fan moved one row down, next to the north wall: its box ends about 5 px from the wall line, and it no longer sits on the map's top edge, where the screen cut it off.
 - Beyond the map edge, where the screen is wider or taller than the map, the map's corner ground tile (grass) now repeats instead of the purple camera background.
+- Added an easel with a paint table on its right to the top-right corner of the Criatividade room (furniture tiles 208–211). “pintar” opens `/pintura/`, a pixel art editor: an 18 × 24 portrait grid with a faint grid, press or drag to paint squares, nine colours in a 3 × 3 palette (primaries, secondaries, black, gray and white from the project’s palette), eraser, undo, clear and PNG download. The painting in progress shows square for square on the easel, and “pendurar na parede” hangs it in a frame at one of four spots on the room’s top wall, closes the editor and starts a blank canvas. Paintings last while the map page is open.
 - Bate-bola has three levels, picked before each match: fácil, médio and difícil change the computer paddle’s speed and the ball’s speed and acceleration.
 - The TV corner can be used from anywhere around it, behind the TV included, not only at the sofa; using it still seats the avatar on the sofa.
 - Added `/videogame/`, opened from the TV: a menu of four games in the beta kit style — cobrinha, sequência de cores, bate-bola and quebra-blocos, whose cards fill the screen two by two — each with keyboard and touch controls, a score line, an explanation before playing and a result after. The games are original and drawn on a crisp pixel canvas in brand colours; the snake is one connected tube.

@@ -1,0 +1,542 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { HANG_MESSAGE, HANG_SLOTS, PAINTING_MESSAGE, type HangMessage, type PaintingMessage } from '../painting/paintingMessage';
+
+	/** The painting is pixel art: 18 by 24 squares, portrait, 3 by 4. */
+	const COLS = 18;
+	const ROWS = 24;
+	/** Screen pixels per square in the editor's canvas, and in the downloaded PNG. */
+	const SCALE = 20;
+	const MAX_UNDO = 30;
+	/** The editor shows the squares with a faint grid; downloads and the map show the painting without it. */
+	const GRID = 'rgba(13, 14, 18, 0.12)';
+
+	function token(name: string, fallback: string): string {
+		if (typeof document === 'undefined') {
+			return fallback;
+		}
+
+		const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+		return raw.startsWith('#') ? raw : fallback;
+	}
+
+	/**
+	 * A 3 × 3 palette from the project's colours: the primaries (the tilesets' red, the brand's yellow and blue),
+	 * the secondaries (the tilesets' orange and green, the brand's purple), then black, the brand's gray and white.
+	 */
+	const COLORS = [
+		{ name: 'vermelho', value: '#E2363A' },
+		{ name: 'amarelo', value: token('--color-yellow', '#FAD01D') },
+		{ name: 'azul', value: token('--color-blue', '#0254FF') },
+		{ name: 'laranja', value: '#FA963C' },
+		{ name: 'verde', value: '#2A9D4B' },
+		{ name: 'roxo', value: token('--color-purple', '#6D18FF') },
+		{ name: 'preto', value: token('--color-ink', '#0D0E12') },
+		{ name: 'cinza', value: token('--color-gray', '#3E3C44') },
+		{ name: 'branco', value: token('--color-white', '#FFFFFF') },
+	];
+	const WHITE = token('--color-white', '#FFFFFF');
+
+	let canvas: HTMLCanvasElement | undefined = $state();
+	let tool = $state<'brush' | 'eraser'>('brush');
+	let color = $state(COLORS[0].value);
+	let cells = $state<string[]>(new Array(COLS * ROWS).fill(WHITE));
+	let undoCount = $state(0);
+	let picking = $state(false);
+	/** Thumbnails of the paintings this session has hung, by wall spot. */
+	let hung = $state<(string | null)[]>(new Array(HANG_SLOTS).fill(null));
+	const blank = $derived(cells.every((cell) => cell === WHITE));
+	let history: string[][] = [];
+	let painting = false;
+	let last: { x: number; y: number } | null = null;
+
+	function draw(): void {
+		const ctx = canvas?.getContext('2d');
+
+		if (!ctx) {
+			return;
+		}
+
+		cells.forEach((cell, index) => {
+			ctx.fillStyle = cell;
+			ctx.fillRect((index % COLS) * SCALE, Math.floor(index / COLS) * SCALE, SCALE, SCALE);
+		});
+
+		ctx.fillStyle = GRID;
+
+		for (let x = 1; x < COLS; x += 1) {
+			ctx.fillRect(x * SCALE, 0, 1, ROWS * SCALE);
+		}
+
+		for (let y = 1; y < ROWS; y += 1) {
+			ctx.fillRect(0, y * SCALE, COLS * SCALE, 1);
+		}
+	}
+
+	onMount(() => {
+		draw();
+	});
+
+	$effect(() => {
+		void cells.length;
+		draw();
+	});
+
+	function cellAt(event: PointerEvent): { x: number; y: number } | null {
+		const bounds = (canvas as HTMLCanvasElement).getBoundingClientRect();
+		const x = Math.floor(((event.clientX - bounds.left) / bounds.width) * COLS);
+		const y = Math.floor(((event.clientY - bounds.top) / bounds.height) * ROWS);
+		return x >= 0 && y >= 0 && x < COLS && y < ROWS ? { x, y } : null;
+	}
+
+	function remember(): void {
+		history.push([...cells]);
+
+		if (history.length > MAX_UNDO) {
+			history.shift();
+		}
+
+		undoCount = history.length;
+	}
+
+	/** Paints every square on the straight line between two squares, so a fast drag leaves no gaps. */
+	function paintLine(from: { x: number; y: number }, to: { x: number; y: number }): void {
+		const value = tool === 'eraser' ? WHITE : color;
+		const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
+		const next = [...cells];
+
+		for (let step = 0; step <= steps; step += 1) {
+			const x = Math.round(from.x + ((to.x - from.x) * step) / steps);
+			const y = Math.round(from.y + ((to.y - from.y) * step) / steps);
+			next[y * COLS + x] = value;
+		}
+
+		cells = next;
+		draw();
+	}
+
+	function onPointerDown(event: PointerEvent): void {
+		if (event.button !== 0 && event.pointerType === 'mouse') {
+			return;
+		}
+
+		const cell = cellAt(event);
+
+		if (!cell) {
+			return;
+		}
+
+		canvas?.setPointerCapture(event.pointerId);
+		remember();
+		painting = true;
+		last = cell;
+		paintLine(cell, cell);
+	}
+
+	function onPointerMove(event: PointerEvent): void {
+		if (!painting) {
+			return;
+		}
+
+		const cell = cellAt(event);
+
+		if (cell && last && (cell.x !== last.x || cell.y !== last.y)) {
+			paintLine(last, cell);
+			last = cell;
+		}
+	}
+
+	function onPointerUp(): void {
+		if (!painting) {
+			return;
+		}
+
+		painting = false;
+		last = null;
+		announce();
+	}
+
+	function undo(): void {
+		const previous = history.pop();
+		undoCount = history.length;
+
+		if (!previous) {
+			return;
+		}
+
+		cells = previous;
+		draw();
+		announce();
+	}
+
+	function clear(): void {
+		if (blank) {
+			return;
+		}
+
+		remember();
+		cells = new Array(COLS * ROWS).fill(WHITE);
+		draw();
+		announce();
+	}
+
+	/** The painting at `scale` pixels per square, as a PNG data URL or a canvas. */
+	function render(scale: number): HTMLCanvasElement {
+		const out = document.createElement('canvas');
+		out.width = COLS * scale;
+		out.height = ROWS * scale;
+		const ctx = out.getContext('2d');
+
+		if (ctx) {
+			cells.forEach((cell, index) => {
+				ctx.fillStyle = cell;
+				ctx.fillRect((index % COLS) * scale, Math.floor(index / COLS) * scale, scale, scale);
+			});
+		}
+
+		return out;
+	}
+
+	/** Inside the easel's dialog, the map shows the painting in progress on the easel, one pixel per square. */
+	function announce(): void {
+		if (window.parent === window) {
+			return;
+		}
+
+		const message: PaintingMessage = { type: PAINTING_MESSAGE, image: blank ? null : render(1).toDataURL('image/png') };
+		window.parent.postMessage(message, window.location.origin);
+	}
+
+	function download(): void {
+		render(SCALE).toBlob((blob) => {
+			if (!blob) {
+				return;
+			}
+
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = 'pintura.png';
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+		}, 'image/png');
+	}
+
+	/** Hangs the painting at a wall spot, then starts a fresh canvas. */
+	function hang(slot: number): void {
+		const image = render(1).toDataURL('image/png');
+		hung[slot] = image;
+		picking = false;
+
+		if (window.parent !== window) {
+			const message: HangMessage = { type: HANG_MESSAGE, slot, image };
+			window.parent.postMessage(message, window.location.origin);
+		}
+
+		history = [];
+		undoCount = 0;
+		cells = new Array(COLS * ROWS).fill(WHITE);
+		draw();
+		announce();
+	}
+
+	function onKeyDown(event: KeyboardEvent): void {
+		if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ') {
+			event.preventDefault();
+			undo();
+		} else if (event.code === 'Escape' && picking) {
+			picking = false;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={onKeyDown} />
+
+<div class="easel">
+	<aside class="panel">
+		<h1>cavalete</h1>
+		<section aria-labelledby="colors-title">
+			<h2 id="colors-title">cores</h2>
+			<div class="swatches" role="radiogroup" aria-labelledby="colors-title">
+				{#each COLORS as option (option.name)}
+					<button
+						type="button"
+						class="swatch"
+						class:on={tool === 'brush' && color === option.value}
+						role="radio"
+						aria-checked={tool === 'brush' && color === option.value}
+						aria-label={option.name}
+						title={option.name}
+						style:background={option.value}
+						onclick={() => {
+							color = option.value;
+							tool = 'brush';
+						}}
+					></button>
+				{/each}
+			</div>
+		</section>
+		<section aria-labelledby="tools-title">
+			<h2 id="tools-title">ferramentas</h2>
+			<div class="tools">
+				<button type="button" class="secondary" class:on={tool === 'eraser'} aria-pressed={tool === 'eraser'} onclick={() => (tool = tool === 'eraser' ? 'brush' : 'eraser')}>
+					borracha
+				</button>
+				<button type="button" class="secondary" disabled={undoCount === 0} onclick={undo}>desfazer</button>
+				<button type="button" class="secondary" disabled={blank} onclick={clear}>limpar</button>
+			</div>
+		</section>
+	</aside>
+
+	<main class="work">
+		<div class="actions">
+			<button type="button" class="primary" disabled={blank} onclick={download}>baixar</button>
+			<button type="button" class="primary" disabled={blank} onclick={() => (picking = true)}>pendurar na parede</button>
+		</div>
+		<div class="frame">
+			<canvas
+				bind:this={canvas}
+				width={COLS * SCALE}
+				height={ROWS * SCALE}
+				aria-label="tela de pintura"
+				onpointerdown={onPointerDown}
+				onpointermove={onPointerMove}
+				onpointerup={onPointerUp}
+				onpointercancel={onPointerUp}
+			></canvas>
+		</div>
+	</main>
+
+	{#if picking}
+		<div class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+			<div class="picker-box">
+				<h2 id="picker-title">onde pendurar?</h2>
+				<p>Escolha um lugar na parede de cima da Criatividade. Um lugar ocupado troca de quadro.</p>
+				<div class="wall">
+					{#each hung as image, slot (slot)}
+						<button type="button" class="spot" aria-label="lugar {slot + 1}{image ? ', ocupado' : ''}" onclick={() => hang(slot)}>
+							{#if image}
+								<img src={image} alt="" />
+							{:else}
+								<span class="empty"></span>
+							{/if}
+							<span class="number">{slot + 1}</span>
+						</button>
+					{/each}
+				</div>
+				<button type="button" class="secondary" onclick={() => (picking = false)}>cancelar</button>
+			</div>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.easel {
+		position: fixed;
+		inset: 0;
+		display: grid;
+		grid-template-columns: minmax(11rem, 13rem) minmax(0, 1fr);
+		background: var(--color-bg-editorial);
+		color: var(--color-fg);
+		font-family: var(--font-body);
+		font-size: var(--text-body-md);
+		line-height: var(--leading-body);
+	}
+
+	.panel {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding: var(--space-4);
+		overflow-y: auto;
+		border-right: var(--stroke-button) solid var(--color-border);
+	}
+
+	h1 {
+		margin: 0;
+		color: var(--color-fg-strong);
+		font-family: var(--font-display);
+		font-size: var(--text-heading-md);
+		font-weight: var(--weight-regular);
+		line-height: var(--leading-tight);
+	}
+
+	h2 {
+		margin: 0 0 var(--space-2);
+		color: var(--color-fg-strong);
+		font-family: var(--font-label);
+		font-size: var(--text-body-sm);
+		font-weight: var(--weight-regular);
+		letter-spacing: var(--tracking-label);
+		line-height: var(--leading-none);
+		text-transform: uppercase;
+	}
+
+	button {
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: var(--space-2) var(--space-4);
+		color: var(--color-fg-strong);
+		border: var(--stroke-button) solid var(--color-border);
+		border-radius: var(--radius-none);
+		box-shadow: var(--shadow-hard-sm);
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-md);
+		font-weight: var(--weight-bold);
+		line-height: var(--leading-none);
+		cursor: pointer;
+	}
+
+	button:disabled {
+		opacity: 0.45;
+		box-shadow: none;
+		cursor: default;
+	}
+
+	button:focus-visible {
+		outline: var(--stroke-2) solid var(--color-border);
+		outline-offset: var(--space-1);
+	}
+
+	.primary {
+		background: var(--color-bg-highlight);
+	}
+
+	.secondary {
+		background: var(--color-white);
+	}
+
+	.secondary.on {
+		background: var(--color-bg-highlight);
+	}
+
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
+	.tools button {
+		flex: 1 1 100%;
+	}
+
+	.swatches {
+		display: grid;
+		grid-template-columns: repeat(3, 44px);
+		gap: var(--space-2);
+	}
+
+	.swatch {
+		width: 44px;
+		padding: 0;
+	}
+
+	.swatch.on {
+		outline: var(--stroke-button) solid var(--color-border);
+		outline-offset: 3px;
+	}
+
+	.work {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		min-width: 0;
+		min-height: 0;
+		padding: var(--space-4);
+	}
+
+	.actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+
+	.frame {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	canvas {
+		height: 100%;
+		max-width: 100%;
+		aspect-ratio: 3 / 4;
+		background: var(--color-white);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard-sm);
+		cursor: crosshair;
+		image-rendering: pixelated;
+		touch-action: none;
+	}
+
+	.picker {
+		position: fixed;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgb(13 14 18 / 35%);
+	}
+
+	.picker-box {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-3);
+		max-width: 30rem;
+		padding: var(--space-5);
+		background: var(--color-white);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard);
+		text-align: center;
+	}
+
+	.picker-box p {
+		margin: 0;
+	}
+
+	/* The wall seen from the front: four spots in a row on a beige strip under an ink wall line. */
+	.wall {
+		display: flex;
+		gap: var(--space-4);
+		padding: var(--space-3) var(--space-4) var(--space-4);
+		background: var(--color-bg-editorial);
+		border-top: 6px solid var(--color-ink);
+	}
+
+	.spot {
+		position: relative;
+		flex-direction: column;
+		gap: var(--space-1);
+		width: 64px;
+		min-height: 104px;
+		padding: var(--space-2);
+		background: #c8894a;
+	}
+
+	.spot img,
+	.spot .empty {
+		display: block;
+		width: 42px;
+		height: 56px;
+		border: 2px solid var(--color-ink);
+		background: var(--color-white);
+		image-rendering: pixelated;
+	}
+
+	.spot .empty {
+		border-style: dashed;
+		background: transparent;
+	}
+
+	.spot .number {
+		color: var(--color-ink);
+	}
+</style>
