@@ -9,6 +9,8 @@
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
 	import { readLaserCut } from '../laser/cutMessage';
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
+	import { COFFEE_MS } from '../map/coffeeStation';
+	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
 
 	let host: HTMLDivElement | undefined = $state();
 	let status = $state('Carregando o mapa…');
@@ -21,6 +23,8 @@
 	let walkHint = $state(true);
 	let coffeeNear = $state(false);
 	let coffeeDrinking = $state(false);
+	/** The big coffee cup shown over the map while drinking. */
+	let cupCanvas: HTMLCanvasElement | undefined = $state();
 	let computerNear = $state(false);
 	let computerOpen = $state(false);
 	/** The app loads on the first visit and stays loaded, so the bed keeps its pieces until the page closes. */
@@ -90,6 +94,37 @@
 		session?.fitMap();
 		handoff(event);
 	}
+
+	// Plays the cup over `COFFEE_MS`: steaming, tilted to drink, then empty. With reduced motion it only
+	// shows the full cup, then the empty one.
+	$effect(() => {
+		const context = coffeeDrinking ? cupCanvas?.getContext('2d', { willReadFrequently: true }) : null;
+
+		if (!context) {
+			return;
+		}
+
+		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const start = performance.now();
+		let frame = 0;
+
+		const draw = (now: number): void => {
+			const elapsed = now - start;
+			const progress = Math.min(1, elapsed / COFFEE_MS);
+
+			if (reduced) {
+				const full = progress < 0.5;
+				drawCup(context, { tilt: 0, level: full ? 1 : 0, steam: full ? 1 : 0 }, 0);
+			} else {
+				drawCup(context, cupPose(progress), elapsed / 1000);
+			}
+
+			frame = requestAnimationFrame(draw);
+		};
+
+		draw(start);
+		return () => cancelAnimationFrame(frame);
+	});
 
 	onMount(() => {
 		const orientation = window.matchMedia('(orientation: portrait)');
@@ -440,6 +475,12 @@
 	{#if status}
 		<p class="status">{status}</p>
 	{/if}
+	{#if coffeeDrinking}
+		<div class="coffee">
+			<canvas bind:this={cupCanvas} width={CUP_GRID} height={CUP_GRID} aria-hidden="true"></canvas>
+			<p class="visually-hidden" role="status">tomando um café</p>
+		</div>
+	{/if}
 	{#if ready && coffeeNear && !coffeeDrinking && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={drinkCoffee}>
@@ -608,6 +649,64 @@
 		pointer-events: auto;
 	}
 
+
+	.coffee {
+		position: fixed;
+		z-index: 2;
+		top: 50%;
+		left: 50%;
+		padding: var(--space-6);
+		background: var(--color-bg-editorial);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard);
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.coffee canvas {
+		display: block;
+		width: 256px;
+		height: 256px;
+		image-rendering: pixelated;
+		image-rendering: crisp-edges;
+	}
+
+	@media (max-height: 480px) {
+		.coffee canvas {
+			width: 160px;
+			height: 160px;
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.coffee {
+			animation: coffee-in var(--motion-duration-base) var(--motion-ease);
+		}
+	}
+
+	@keyframes coffee-in {
+		from {
+			opacity: 0;
+			transform: translate(-50%, -50%) scale(0.9);
+		}
+
+		to {
+			opacity: 1;
+			transform: translate(-50%, -50%);
+		}
+	}
+
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
 
 	.place {
 		position: fixed;

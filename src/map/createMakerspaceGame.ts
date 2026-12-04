@@ -1028,7 +1028,6 @@ class MakerspaceScene extends Phaser.Scene {
 					this,
 					coffeeMachine,
 					this.avatar,
-					this.participant.manifest.anchor.y,
 					(state) => {
 						glow.setActive(state.near && !state.busy);
 						this.hooks.onCoffeeChange?.(state);

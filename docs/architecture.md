@@ -119,7 +119,7 @@ Inside the dialog the editor talks to the map with two messages (`src/painting/p
 
 ### Coffee machine
 
-The coffee machine is `item: coffee_machine`, furniture tile 189, on the Copa counter beside the sink. Its button says “tomar um café”. The action, in `src/map/coffeeStation.ts`, shows a cup tag 3 px above the avatar's head for 3 s. The tag is brand yellow (`--color-yellow`) with an ink outline and hard shadow, and the cup, handle and steam are white. The tag fades in over 150 ms and out over 400 ms, and its steam alternates two frames. `prefers-reduced-motion` removes the fades and the steam.
+The coffee machine is `item: coffee_machine`, furniture tile 189, on the Copa counter beside the sink. Its button says “tomar um café”. The action, in `src/map/coffeeStation.ts`, keeps the station `busy` for `COFFEE_MS` (3.2 s). While it is busy, `MapViewer.svelte` shows a card in the middle of the screen, over the map: `--color-paper` with an ink border and `--shadow-hard`, holding a 32 × 32 canvas shown at 256 px (160 px on screens under 481 px tall) with pixelated scaling. `src/map/coffeeCup.ts` redraws the cup on every frame: `cupPose(progress)` gives the tilt, coffee level and steam (full and steaming until 35%, tilting to −50° while the level drops to half, draining to empty by 75%, upright again from 85%), and `drawCup` draws the shapes, drops pixels under alpha 110, snaps colours to a six-colour palette and outlines the cup in ink. The card fades and scales in over `--motion-duration-base`. `prefers-reduced-motion` removes that entry and shows the full cup with still steam for the first half, then the empty cup. A visually hidden status reads “tomando um café”.
 
 ### Laser computer
 
