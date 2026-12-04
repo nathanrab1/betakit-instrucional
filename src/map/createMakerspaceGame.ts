@@ -328,6 +328,14 @@ class MapCamera {
 		const frame = this.composeRoomFrame();
 		this.roomCeiling = frame.zoom;
 		this.refreshMax();
+
+		// On a phone-sized screen the zoom is the same everywhere: walking through a door keeps the current view
+		// and goes on following the avatar, without a camera move.
+		if (compactScreen()) {
+			this.anim = null;
+			return;
+		}
+
 		this.startAnim(`room:${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`, frame);
 	}
 
@@ -339,10 +347,11 @@ class MapCamera {
 		this.roomCeiling = 0;
 		this.refreshMax();
 
-		// On a phone-sized screen, leaving a room for the garden keeps the room zoom and follows the avatar.
+		// On a phone-sized screen, leaving a room for the garden keeps the current view and goes on following the
+		// avatar, without a camera move.
 		if (compactScreen()) {
+			this.anim = null;
 			this.followSuspended = false;
-			this.startAnim('garden', this.composeGardenFrame());
 			return;
 		}
 
@@ -605,9 +614,9 @@ class MapCamera {
 
 		if (this.anim) {
 			const key = this.anim.key;
-			this.anim.to = key === 'overview' ? this.composeOverviewFrame() : key === 'garden' ? this.composeGardenFrame() : this.composeRoomFrame();
+			this.anim.to = key === 'overview' ? this.composeOverviewFrame() : this.composeRoomFrame();
 
-			if (key !== 'overview' && key !== 'garden') {
+			if (key !== 'overview') {
 				this.roomCeiling = this.anim.to.zoom;
 				this.refreshMax();
 			}
