@@ -147,7 +147,7 @@ export class SnakeGame implements Game {
 
 	private draw(): void {
 		const { view, colors } = this;
-		view.clear(colors.paper);
+		view.clear(colors.white);
 
 		for (let y = 0; y < ROWS; y += 1) {
 			for (let x = (y % 2); x < COLS; x += 2) {

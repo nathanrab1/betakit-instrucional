@@ -158,7 +158,7 @@ export class ColorSequenceGame implements Game {
 
 	private draw(): void {
 		const { view, colors } = this;
-		view.clear(colors.paper);
+		view.clear(colors.white);
 		const padColors = this.padColors();
 
 		for (let index = 0; index < 4; index += 1) {

@@ -36,6 +36,7 @@
 - Removed the two doormats inside the entrance; the Copa floor continues there.
 - Room and place labels use a 12 px font instead of 18 px (14 px for “Saída”), with boxes scaled to match.
 - Label text is redrawn at the camera zoom, so it stays sharp when a room frame or manual zoom brings the camera closer. Before, it was drawn once at 1× and shown with enlarged, jagged pixels.
+- The video games are played on a white field instead of beige paper. Cobrinha's board is a white and light gray checkerboard instead of beige, and bate-bola's net is light gray.
 - The video games' score is now a row of yellow boxes in the beta kit style instead of a line of text: each number sits under its name (pontos, vidas, fase; rodada; maçãs), with an ink border and hard shadow. Bate-bola shows its level in a white box, then “você × computador”.
 - Paintings hung on the Criatividade wall are kept in the browser (`localStorage`) and come back to their spots when the map opens again; the editor's picker shows them too. Hanging a new painting on an occupied spot replaces it. The painting in progress on the easel is still not kept. This is the app's only permanent storage, approved for the wall paintings alone.
 - In the painting editor, the squares the brush or eraser would paint under the mouse are shaded with a transparent gray, the size of the chosen brush. It leaves with the mouse, touch shows none, and the shade is never part of the painting.

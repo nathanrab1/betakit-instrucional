@@ -32,7 +32,8 @@ export function palette(): Palette {
 		// Material colours for game pieces, as the tilesets use them: an apple red and a leaf green.
 		red: '#E2363A',
 		green: '#2A9D4B',
-		light: '#DDD7C8',
+		// A light gray for marks on the white fields: the cobrinha checkerboard and the bate-bola net.
+		light: '#E8E7EC',
 	};
 }
 

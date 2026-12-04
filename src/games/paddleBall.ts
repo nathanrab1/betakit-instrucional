@@ -192,7 +192,7 @@ export class PaddleBallGame implements Game {
 
 	private draw(): void {
 		const { view, colors } = this;
-		view.clear(colors.paper);
+		view.clear(colors.white);
 
 		for (let y = 4; y < HEIGHT; y += 12) {
 			view.rect(WIDTH / 2 - 1, y, 2, 6, colors.light);

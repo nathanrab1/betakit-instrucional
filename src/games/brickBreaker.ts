@@ -209,7 +209,7 @@ export class BrickBreakerGame implements Game {
 
 	private draw(): void {
 		const { view, colors } = this;
-		view.clear(colors.paper);
+		view.clear(colors.white);
 		const rows = [colors.red, colors.yellow, colors.blue, colors.purple, colors.gray];
 
 		for (const brick of this.bricks) {
