@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Compact makerspace map, thin walls and the laser at work
+## Unreleased — Compact makerspace map, thin walls, the laser at work and the TV corner
 
 - Replaced the 64×48 makerspace map with a 36×25 one (world 1152×800). The eight rooms keep their arrangement and doors at about half size. Only floors, walls, doors, windows and room labels remain, inside a plain grass border.
 - Furniture is reduced to the laser computer on its desk, the coffee machine on its Copa counter and the laser cutter (see below). The garden, every other piece of furniture and the laser room's exhaust niche were removed; the laser room's exterior exit door remains.
@@ -12,6 +12,15 @@
 - The map's third control is now “ir para sala” instead of the fit-map button. It opens a list upward, yellow with a white hover, with “Mapa Geral” and the eight rooms in map order; a room is shown directly, with the avatar at its spawn, as a click on it in the overview does, and “Mapa Geral” fits the whole map.
 - The exhaust fan moved one row down, next to the north wall: its box ends about 5 px from the wall line, and it no longer sits on the map's top edge, where the screen cut it off.
 - Beyond the map edge, where the screen is wider or taller than the map, the map's corner ground tile (grass) now repeats instead of the purple camera background.
+- Bate-bola has three levels, picked before each match: fácil, médio and difícil change the computer paddle’s speed and the ball’s speed and acceleration.
+- The TV corner can be used from anywhere around it, behind the TV included, not only at the sofa; using it still seats the avatar on the sofa.
+- Added `/videogame/`, opened from the TV: a menu of four games in the beta kit style — cobrinha, sequência de cores, bate-bola and quebra-blocos, whose cards fill the screen two by two — each with keyboard and touch controls, a score line, an explanation before playing and a result after. The games are original and drawn on a crisp pixel canvas in brand colours; the snake is one connected tube.
+- Added a TV corner to the Sala / Cozinha: a retro TV with a video game on a wooden rack and a blue sofa facing it (furniture tiles 194–204). At the sofa, “jogar videogame” seats the avatar, seen from behind with the backrest over its legs, and opens a “videogame” screen like the laser computer’s, with the games. Closing it stands the avatar up.
+- The Copa room is titled “Sala / Cozinha” instead of “Copa / Cozinha”, in the place tag, the “ir para sala” menu and the door titles; its id stays `copa`.
+- Fixed the “tomar um café” and “usar o computador” buttons: their icon is again 24 px and centred, and the label stays on one line. The icon rule had lost its selector when the “ir para sala” styles were added.
+- Interactive items are marked while the avatar is close enough to use them: the item lightens by 20% (only the machine itself on the coffee counter, outlines kept dark) and a yellow chevron bobs above it. The mark hides away from the item and while its action runs.
+- Removed every plaque from the map (the eight room names, “Entrada beta kit” and “Saída”); the Labels layer stays, empty.
+- Removed the “mapa geral” button and room title from the top-left corner. A yellow tag at the top centre now shows the room the avatar is in, also in the overview, and nothing outside the rooms. The “ir para sala” menu's “Mapa Geral” and Escape still return to the overview.
 - Opening the laser computer moves focus into the laser bed app, so the X button no longer shows its focus ring after an E press.
 - The close button of the laser computer is brand purple with a white X; hover darkens it and keyboard focus draws a white ring inside it.
 - The laser bed app has a yellow “limpar” button below the bed, beside “girar 90°”, that takes every piece off the bed at once. It is disabled while the bed is empty.

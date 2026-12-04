@@ -5,6 +5,8 @@ import { readCollisions } from './avatarMotion';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { Station, findItemTile, widenOverItems, type StationState } from './station';
 import { LaserCutter } from './laserCutter';
+import { StationHighlight } from './stationHighlight';
+import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -69,12 +71,17 @@ type MapHooks = {
 	onDestination?: () => void;
 	onCoffeeChange?: (state: StationState) => void;
 	onComputerChange?: (state: StationState) => void;
+	onTvChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
 
 /** Value of the `item` tile property that marks the laser room computer. */
 const LASER_COMPUTER_ITEM = 'laser_computer';
+/** The coffee machine's drawing inside its counter tile, in tile pixels: only this part lightens when near. */
+const COFFEE_MACHINE_REGION = { x: 3, y: 1, width: 22, height: 20 };
+/** The TV body inside its two tiles, in tile pixels: only this part lightens when near. */
+const TV_REGION = { x: 8, y: 4, width: 48, height: 28 };
 /** The desk half drawn to the right of the laser computer's monitor half. */
 const LASER_DESK_ITEM = 'desk_computer';
 
@@ -93,6 +100,10 @@ export type MakerspaceSession = {
 	useComputer: () => void;
 	/** Ends a computer session started by `onComputerChange` reporting `busy`, and lets the avatar walk again. */
 	closeComputer: () => void;
+	/** At the TV sofa: sits the avatar down and reports `busy` through `onTvChange`. */
+	useTv: () => void;
+	/** Ends a TV session: the avatar stands up below the sofa and can walk again. */
+	closeTv: () => void;
 	destroy: () => void;
 };
 
@@ -875,7 +886,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private spatial: SpatialNavigator | undefined;
 	private coffee: CoffeeStation | undefined;
 	private computer: Station | undefined;
+	private tv: TvStation | undefined;
 	private laser: LaserCutter | null = null;
+	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
 	private labelResolution = 1;
 
@@ -991,13 +1004,20 @@ class MakerspaceScene extends Phaser.Scene {
 			const catalog = this.mountRooms(mapData, worldWidth, worldHeight);
 			const coffeeMachine = findCoffeeMachine(mapData);
 
+			// Interactive items lighten and show a marker while the avatar is close enough to use them.
+			const highlightDepth = avatarDepth - 0.3;
+			this.highlights = [];
+
 			if (coffeeMachine) {
+				const glow = new StationHighlight(this, map, coffeeMachine, highlightDepth, 'coffee', COFFEE_MACHINE_REGION);
+				this.highlights.push(glow);
 				this.coffee = new CoffeeStation(
 					this,
 					coffeeMachine,
 					this.avatar,
 					this.participant.manifest.anchor.y,
 					(state) => {
+						glow.setActive(state.near && !state.busy);
 						this.hooks.onCoffeeChange?.(state);
 					},
 				);
@@ -1010,6 +1030,8 @@ class MakerspaceScene extends Phaser.Scene {
 				const avatar = this.avatar;
 				// The whole desk, monitor and paper halves, is the station, and it stands free: any side reaches it.
 				const desk = widenOverItems(mapData, laserComputer, [LASER_DESK_ITEM]);
+				const deskGlow = new StationHighlight(this, map, desk, highlightDepth, 'laser-computer');
+				this.highlights.push(deskGlow);
 				// The page shows the computer's screen while the station is busy; the avatar waits until it closes.
 				const computer: Station = new Station(
 					avatar,
@@ -1019,6 +1041,7 @@ class MakerspaceScene extends Phaser.Scene {
 						avatar.suspend();
 					},
 					(state) => {
+						deskGlow.setActive(state.near && !state.busy);
 						this.hooks.onComputerChange?.(state);
 					},
 					'around',
@@ -1027,7 +1050,28 @@ class MakerspaceScene extends Phaser.Scene {
 				this.registerComputer(computer);
 			}
 
-			const stations = (): Station[] => [this.coffee?.station, this.computer].filter((station) => station !== undefined);
+			const sofa = findTvSofa(mapData);
+
+			if (sofa) {
+				// The TV lightens and shows the marker; the sofa is where the participant uses it.
+				const screen = findTvScreen(mapData);
+				const tvGlow = screen ? new StationHighlight(this, map, screen, highlightDepth, 'tv', TV_REGION) : null;
+
+				if (tvGlow) {
+					this.highlights.push(tvGlow);
+				}
+
+				// The seated avatar is drawn behind the sofa's backrest, which sits just above it.
+				// The whole corner counts as being at the TV, behind it included.
+				const area = screen ? tvCornerArea(screen, sofa) : sofa;
+				this.tv = new TvStation(this, map, sofa, area, this.avatar, avatarDepth + 0.25, (state) => {
+					tvGlow?.setActive(state.near && !state.busy);
+					this.hooks.onTvChange?.(state);
+				});
+			}
+
+			const stations = (): Station[] =>
+				[this.coffee?.station, this.computer, this.tv?.station].filter((station) => station !== undefined);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -1096,7 +1140,12 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.update(delta);
 		this.coffee?.update();
 		this.computer?.update();
+		this.tv?.update();
 		this.laser?.update(time);
+
+		for (const highlight of this.highlights) {
+			highlight.update(time);
+		}
 		const pose = this.avatar?.pose();
 
 		if (pose) {
@@ -1123,6 +1172,14 @@ class MakerspaceScene extends Phaser.Scene {
 		for (const label of this.labels) {
 			label.setResolution(zoom);
 		}
+	}
+
+	useTv(): void {
+		this.tv?.station.start();
+	}
+
+	closeTv(): void {
+		this.tv?.standUp();
 	}
 
 	cutLaser(cut: LaserCut): void {
@@ -1367,6 +1424,8 @@ export function createMakerspaceGame(
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),
+		useTv: () => scene.useTv(),
+		closeTv: () => scene.closeTv(),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {
 			if (!computer?.isBusy) {

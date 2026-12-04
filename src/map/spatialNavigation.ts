@@ -23,6 +23,8 @@ const OUTDOOR = 'outdoor';
 export type SpatialView = {
 	mode: 'overview' | 'room';
 	title: string;
+	/** The title of the room the avatar is in, whatever the camera shows; empty outside the rooms. */
+	place: string;
 };
 
 export type SpatialCamera = {
@@ -80,6 +82,8 @@ export class SpatialNavigator {
 		if (indoor) {
 			this.suppressedRoom = indoor.room;
 		}
+
+		this.emit();
 	}
 
 	update(x: number, y: number, now: number): void {
@@ -101,6 +105,7 @@ export class SpatialNavigator {
 
 		this.physical = membership;
 		this.applyCrossing(membership);
+		this.emit();
 	}
 
 	select(room: IndoorRoom | null): void {
@@ -282,9 +287,11 @@ export class SpatialNavigator {
 
 	private emit(): void {
 		const room = this.catalog.indoor.find((entry) => entry.room === this.focusedRoom);
+		const place = this.indoorFrom(this.physical)?.title ?? '';
 		this.onChange({
 			mode: this.mode,
 			title: this.mode === 'room' && room ? room.title : '',
+			place,
 		});
 	}
 }

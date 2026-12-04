@@ -6,7 +6,7 @@ beta kit is a modular creative electronics kit for light, sound, movement, and a
 
 ## Status
 
-Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content is not implemented. Unreleased additions made at the owner's request bring the first object interactions: the coffee machine in the Copa, and the laser room computer, which opens the laser bed app (`/laser-bed/`); saving a cut file there plays the cut on the laser cutter. See the [changelog](CHANGELOG.md). See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
+Application version **0.5.6** — initial spatial infrastructure complete (phases 01–05G). Educational content is not implemented. Unreleased additions made at the owner's request bring the first object interactions: the coffee machine in the Copa, and the laser room computer, which opens the laser bed app (`/laser-bed/`); saving a cut file there plays the cut on the laser cutter. The Sala / Cozinha TV seats the avatar and opens the video game (`/videogame/`). See the [changelog](CHANGELOG.md). See [project handover](docs/handover.md) and [roadmap](docs/roadmap.md).
 
 [Open the published application](https://linalopes.github.io/betakit-instrucional/)
 
@@ -45,6 +45,7 @@ Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the ins
 | /map/ | Landscape makerspace |
 | /avatar-preview/ | Unlinked technical avatar workbench |
 | /laser-bed/ | Laser cutting bed app; also opens from the laser room computer |
+| /videogame/ | Four small games; also opens from the TV in the Sala / Cozinha |
 
 The cover and editor work in both orientations. The map supports WASD, arrow keys, click/tap walking, direct room entry from overview, drag, wheel and pinch zoom. The selected avatar is carried in sessionStorage; no permanent profile or learning state exists.
 

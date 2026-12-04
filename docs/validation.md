@@ -40,7 +40,11 @@ Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
 - [ ] Blur/hidden document cancels movement; reduced motion; no stale route after resume.
 - [ ] Verify desktop browser and physical iPhone landscape, including pinch and orientation.
 - [ ] Verify production base-path asset requests and review known limitations.
+- [ ] Place tag: no plaques on the map; the top-centre tag names the room the avatar is in, in the overview too, and disappears outside the rooms; no “mapa geral” button at the top.
 - [ ] “ir para sala”: the list opens upward, yellow, with “Mapa Geral” and the eight rooms in map order; a room shows it directly with the avatar at its spawn; “Mapa Geral” fits the map; Escape and a press outside close the list.
+- [ ] TV corner: anywhere around the TV and the sofa, behind the TV included, “jogar videogame” and E seat the avatar behind the backrest and open “videogame”; X and Escape stand it up below the sofa and it walks again; the TV shows the marker when near.
+- [ ] `/videogame/`: the four game cards fill the screen; each opens with its explanation, starts with “jogar”, Space or Enter, plays with keys and touch, shows its score, ends with a result and “jogar de novo” (bate-bola offers fácil, médio and difícil instead); “voltar” and Escape return to the menu.
+- [ ] Station highlight: near the coffee machine or the laser computer, the item lightens and a yellow chevron bobs above it; it hides away from them and while coffee is drunk or the computer is open; reduced motion stops the bob.
 - [ ] Copa coffee machine: “tomar um café” appears in front of it; the button and E show the cup for about 3 s; a tap walks the avatar there and drinks; reduced motion removes the fades and steam.
 - [ ] Laser computer focus: opening it with E or the button puts focus in the laser bed app; the X shows no focus ring until reached with Tab.
 - [ ] Laser computer: “usar o computador” appears on every side of the desk (front, back, left, right); the button, E and a tap open “computador do laser”, and a tap from afar walks the avatar to the nearest side first; the avatar stays still while it is open; X and Escape close it; the bed keeps its pieces while the map page stays open.

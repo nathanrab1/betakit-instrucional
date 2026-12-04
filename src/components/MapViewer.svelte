@@ -14,7 +14,8 @@
 	let ready = $state(false);
 	let canZoomIn = $state(false);
 	let canZoomOut = $state(false);
-	let roomTitle = $state('');
+	/** Where the avatar is, shown at the top centre of the screen. */
+	let placeTitle = $state('');
 	let covered = $state(false);
 	let walkHint = $state(true);
 	let coffeeNear = $state(false);
@@ -25,6 +26,13 @@
 	let computerLoaded = $state(false);
 	let computerDialog: HTMLDialogElement | undefined = $state();
 	let computerFrame: HTMLIFrameElement | undefined = $state();
+	/** The TV corner: near the sofa, and the video game screen open while the avatar sits. */
+	let tvNear = $state(false);
+	let tvOpen = $state(false);
+	let tvDialog: HTMLDialogElement | undefined = $state();
+	let tvFrame: HTMLIFrameElement | undefined = $state();
+	/** The video game page loads on the first visit and stays loaded while the map page is open. */
+	let tvLoaded = $state(false);
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -93,7 +101,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen) {
 				return;
 			}
 
@@ -170,7 +178,7 @@
 					canZoomOut = availability.canZoomOut;
 				},
 				onSpatialChange: (view) => {
-					roomTitle = view.mode === 'room' ? view.title : '';
+					placeTitle = view.place;
 				},
 				onDestination: () => {
 					walkHint = false;
@@ -178,6 +186,14 @@
 				onCoffeeChange: (state) => {
 					coffeeNear = state.near;
 					coffeeDrinking = state.busy;
+				},
+				onTvChange: (state) => {
+					tvNear = state.near;
+					tvOpen = state.busy;
+
+					if (state.busy) {
+						tvLoaded = true;
+					}
 				},
 				onComputerChange: (state) => {
 					computerNear = state.near;
@@ -306,6 +322,32 @@
 		session?.useComputer();
 	}
 
+	function useTv(): void {
+		session?.useTv();
+	}
+
+	/** The video game dialog's close event: the avatar stands up from the sofa. */
+	function closeTv(): void {
+		session?.closeTv();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = tvDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (tvOpen && !dialog.open) {
+			dialog.showModal();
+			// Focus the screen, not the X, so the X shows no focus ring after an E press.
+			void tick().then(() => tvFrame?.focus());
+		} else if (!tvOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	/** The dialog's close event: the X button, or Escape while focus is in the dialog outside the app. */
 	function closeComputer(): void {
 		session?.closeComputer();
@@ -333,16 +375,8 @@
 <div class="stage" inert={portrait}>
 	<div class="preview" bind:this={host} tabindex="-1"></div>
 	<div class="cover" class:on={covered}></div>
-	{#if roomTitle}
-		<div class="room-bar">
-			<button type="button" onclick={showOverview}>
-				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d="M19 12H5M5 12l6-6M5 12l6 6" />
-				</svg>
-				mapa geral
-			</button>
-			<p class="room-title" aria-live="polite">{roomTitle}</p>
-		</div>
+	{#if ready && placeTitle}
+		<p class="place" aria-live="polite">{placeTitle}</p>
 	{/if}
 	{#if status}
 		<p class="status">{status}</p>
@@ -367,6 +401,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && tvNear && !tvOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM7 10v3M5.5 11.5h3M16 11h.01M18 13h.01" />
+				</svg>
+				jogar videogame
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && walkHint && !portrait}
 		<p class="hint">Toque no chão para caminhar.</p>
 	{/if}
@@ -381,6 +425,19 @@
 		</header>
 		{#if computerLoaded}
 			<iframe class="computer-screen" bind:this={computerFrame} src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>
+		<header class="computer-bar">
+			<h2 id="tv-title">videogame</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => tvDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if tvLoaded}
+			<iframe class="computer-screen tv-screen" bind:this={tvFrame} src={publicUrl('videogame/')} title="videogame"></iframe>
 		{/if}
 	</dialog>
 	<div class="controls">
@@ -469,20 +526,13 @@
 		pointer-events: auto;
 	}
 
-	.room-bar {
+
+	.place {
 		position: fixed;
 		z-index: 2;
 		top: max(var(--space-4), env(safe-area-inset-top));
-		left: max(var(--space-4), env(safe-area-inset-left));
-		right: max(var(--space-4), env(safe-area-inset-right));
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		pointer-events: none;
-	}
-
-	.room-title {
-		min-width: 0;
+		left: 50%;
+		max-width: calc(100vw - 2 * var(--space-8));
 		margin: 0;
 		padding: var(--space-3) var(--space-4);
 		overflow: hidden;
@@ -497,6 +547,7 @@
 		line-height: var(--leading-none);
 		white-space: nowrap;
 		text-overflow: ellipsis;
+		transform: translateX(-50%);
 		pointer-events: none;
 	}
 
@@ -658,7 +709,6 @@
 		touch-action: manipulation;
 	}
 
-	.room-bar button,
 	.action button,
 	.controls button {
 		display: inline-flex;
@@ -683,18 +733,16 @@
 			box-shadow var(--motion-duration-fast) var(--motion-ease);
 	}
 
-	.room-bar button,
 	.action button {
 		width: auto;
 		height: var(--space-8);
 		padding: 0 var(--space-4);
 		gap: var(--space-2);
 		font-size: var(--text-body-md);
+		white-space: nowrap;
 		pointer-events: auto;
 	}
 
-	.room-bar button svg,
-	.action button svg,
 	/* "ir para sala": a wider button with text, and its list opening upward, right-aligned with it. */
 	.room-menu {
 		position: relative;
@@ -753,7 +801,9 @@
 		outline-offset: calc(-1 * var(--stroke-2));
 	}
 
+	.action button svg,
 	.controls button svg {
+		flex: none;
 		width: var(--space-5);
 		height: var(--space-5);
 		fill: none;
@@ -763,28 +813,24 @@
 		stroke-linejoin: miter;
 	}
 
-	.room-bar button:hover:not(:disabled),
 	.action button:hover:not(:disabled),
 	.controls button:hover:not(:disabled) {
 		transform: translateY(var(--motion-hover-offset));
 		box-shadow: var(--shadow-hard);
 	}
 
-	.room-bar button:active:not(:disabled),
 	.action button:active:not(:disabled),
 	.controls button:active:not(:disabled) {
 		transform: translate(var(--motion-press-offset), var(--motion-press-offset));
 		box-shadow: none;
 	}
 
-	.room-bar button:focus-visible,
 	.action button:focus-visible,
 	.controls button:focus-visible {
 		outline: var(--stroke-2) solid var(--color-border);
 		outline-offset: var(--space-2);
 	}
 
-	.room-bar button:disabled,
 	.controls button:disabled {
 		opacity: 0.4;
 		box-shadow: none;
@@ -799,15 +845,12 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.cover,
-		.room-bar button,
-		.action button,
+			.action button,
 		.controls button {
 			transition: none;
 		}
 
-		.room-bar button:hover:not(:disabled),
-		.room-bar button:active:not(:disabled),
-		.action button:hover:not(:disabled),
+				.action button:hover:not(:disabled),
 		.action button:active:not(:disabled),
 		.controls button:hover:not(:disabled),
 		.controls button:active:not(:disabled) {
