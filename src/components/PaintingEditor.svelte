@@ -496,7 +496,7 @@
 						title="{option} × {option}"
 						onclick={() => (brush = option)}
 					>
-						<span style:width="{option * 8}px" style:height="{option * 8}px"></span>
+						<span style:--brush={option}></span>
 					</button>
 				{/each}
 			</div>
@@ -713,6 +713,8 @@
 
 	.brush span {
 		display: block;
+		width: calc(var(--brush) * 8px);
+		height: calc(var(--brush) * 8px);
 		background: var(--color-ink);
 	}
 
@@ -875,5 +877,87 @@
 
 	.spot .number {
 		color: var(--color-ink);
+	}
+
+	/*
+	 * A short screen, such as a phone held sideways: everything fits without scrolling and the canvas takes the
+	 * full height. The title is already in the dialog's bar, the buttons and swatches shrink, the colours sit in
+	 * two rows, and "baixar" and "pendurar na parede" move to a column beside the canvas.
+	 */
+	@media (max-height: 480px) {
+		.easel {
+			grid-template-columns: 12.5rem minmax(0, 1fr);
+		}
+
+		.panel {
+			gap: var(--space-3);
+			padding: var(--space-3);
+		}
+
+		h1 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		h2 {
+			margin-bottom: var(--space-1);
+		}
+
+		button {
+			min-height: 32px;
+			padding: var(--space-1) var(--space-2);
+			font-size: var(--text-body-sm);
+		}
+
+		.brushes {
+			grid-template-columns: repeat(3, 28px);
+			gap: 6px;
+		}
+
+		.swatches {
+			grid-template-columns: repeat(5, 28px);
+			gap: 6px;
+		}
+
+		.brush,
+		.swatch {
+			width: 28px;
+			min-height: 28px;
+			height: 28px;
+		}
+
+		.brush span {
+			width: calc(var(--brush) * 6px);
+			height: calc(var(--brush) * 6px);
+		}
+
+		.swatch.on {
+			outline-offset: 2px;
+		}
+
+		.tools {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 6px;
+		}
+
+		.tools button:first-child {
+			grid-column: 1 / -1;
+		}
+
+		.work {
+			flex-direction: row;
+			padding: var(--space-3);
+		}
+
+		.actions {
+			order: 1;
+			flex-direction: column;
+			justify-content: flex-start;
+		}
 	}
 </style>

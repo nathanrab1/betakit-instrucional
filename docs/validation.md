@@ -35,6 +35,7 @@ Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
 - [ ] Overview direct entry, walking room entry/exit, Copa polygon, all eight spawns, garden overview.
 - [ ] Map overview return preserves position; same room does not immediately refocus.
 - [ ] Wheel, drag, pinch, zoom buttons; no unintended destination from gestures.
+- [ ] Short-screen easel: at 650 × 344 and 667 × 375 CSS px, the “cavalete” dialog has a thin bar, the brushes, nine colours, borracha, desfazer, limpar, baixar and pendurar na parede are all visible without scrolling, and the canvas takes the full height; at 1280 × 800 the editor looks as before.
 - [ ] Phone-sized room view: at 667 × 375 CSS px, every room opens at the same closer zoom (about nine tiles tall) centred on the avatar, and the camera follows it through the room; the garden, at start, after leaving a room and from “Jardim” in the menu, uses the same zoom and follow, while “Mapa Geral” fits the whole map; at 1280 × 800 a room is still framed whole and the garden shows the whole map.
 - [ ] Pointer focus handoff after camera controls; keyboard controls remain tabbable with visible focus.
 - [ ] Portrait blocks movement; landscape restores one canvas and current spatial state.
