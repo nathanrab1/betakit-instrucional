@@ -14,6 +14,8 @@ const SHINE = '#A8704A';
 const EMPTY = '#E9E2D2';
 const STEAM = '#D9D6DE';
 const PALETTE = [WHITE, SHADE, COFFEE, SHINE, EMPTY, STEAM];
+/** Rows of coffee seen in the mouth of the full cup. */
+const COFFEE_DEPTH = 2.2;
 
 export type CupPose = {
 	/** Degrees, negative tilts the rim to the left, toward the drinker. */
@@ -86,16 +88,16 @@ export function drawCup(context: CanvasRenderingContext2D, pose: CupPose, time: 
 	context.fillStyle = SHADE;
 	context.fillRect(4.5, -12, 3, 13);
 
-	// The coffee's surface narrows as it runs out; an empty cup shows its inside.
+	// The coffee in the mouth of the cup runs out from the top down: tilted to drink, the rim on the left is
+	// the low end, so the coffee shrinks toward it from the handle side, leaving the cup's inside behind.
+	context.fillStyle = EMPTY;
+	context.fillRect(-7, -13, 14, COFFEE_DEPTH);
+
 	if (pose.level > 0) {
-		const width = 14 * Math.min(1, 0.4 + pose.level * 0.6);
 		context.fillStyle = COFFEE;
-		context.fillRect(-width / 2, -13, width, 2.2);
+		context.fillRect(-7, -13, 14 * pose.level, COFFEE_DEPTH);
 		context.fillStyle = SHINE;
-		context.fillRect(-4, -13, 3, 1);
-	} else {
-		context.fillStyle = EMPTY;
-		context.fillRect(-7, -13, 14, 2);
+		context.fillRect(-4, -13, Math.min(3, Math.max(0, 14 * pose.level - 3)), 1);
 	}
 
 	context.restore();
