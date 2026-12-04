@@ -279,13 +279,13 @@
 	{/each}
 {:else if def.art === 'benjamim'}
 	<rect class="shadow" x={-BENJAMIM_BODY.width / 2 + 1} y={-BENJAMIM_BODY.height / 2 + 1} width={BENJAMIM_BODY.width} height={BENJAMIM_BODY.height} />
-	<rect class="plug" x="-1.7" y={-BENJAMIM_BODY.height / 2 - 8} width="3.4" height="8.4" rx="1.4" />
-	<line class="band" x1="-1.7" y1={-BENJAMIM_BODY.height / 2 - 5.2} x2="1.7" y2={-BENJAMIM_BODY.height / 2 - 5.2} />
-	<line class="band" x1="-1.7" y1={-BENJAMIM_BODY.height / 2 - 2.8} x2="1.7" y2={-BENJAMIM_BODY.height / 2 - 2.8} />
+	<rect class="plug" x="-1.7" y={BENJAMIM_BODY.height / 2 - 0.4} width="3.4" height="8.4" rx="1.4" />
+	<line class="band" x1="-1.7" y1={BENJAMIM_BODY.height / 2 + 5.2} x2="1.7" y2={BENJAMIM_BODY.height / 2 + 5.2} />
+	<line class="band" x1="-1.7" y1={BENJAMIM_BODY.height / 2 + 2.8} x2="1.7" y2={BENJAMIM_BODY.height / 2 + 2.8} />
 	<rect class="body" x={-BENJAMIM_BODY.width / 2} y={-BENJAMIM_BODY.height / 2} width={BENJAMIM_BODY.width} height={BENJAMIM_BODY.height} />
 	{#each [-4, 4] as x (x)}
-		<circle class="socket" cx={x} cy={BENJAMIM_BODY.height / 2 - 2.6} r="2.2" />
-		<circle class="ink" cx={x} cy={BENJAMIM_BODY.height / 2 - 2.6} r="1" />
+		<circle class="socket" cx={x} cy={-BENJAMIM_BODY.height / 2 + 2.6} r="2.2" />
+		<circle class="ink" cx={x} cy={-BENJAMIM_BODY.height / 2 + 2.6} r="1" />
 	{/each}
 {/if}
 

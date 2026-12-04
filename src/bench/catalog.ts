@@ -78,7 +78,7 @@ const OUTPUT_JACKS: JackDef[] = [{ id: 'in', x: JACK_X, y: JACK_Y, facing: 'down
 export const POWER_BODY = { width: 32, height: 70.3 };
 /** The Energia's ears reach 8.8 mm past each side. */
 export const POWER_EAR = 8.8;
-/** The benjamim: a plug on top and two sockets below. */
+/** The benjamim: a plug below and two sockets on top. */
 export const BENJAMIM_BODY = { width: 16, height: 14 };
 
 function input(id: string, name: string, art: Art): ModuleDef {
@@ -120,9 +120,9 @@ export const MODULES: ModuleDef[] = [
 		family: 'acessorios',
 		art: 'benjamim',
 		jacks: [
-			{ id: 'plug', x: 0, y: -(BENJAMIM_BODY.height / 2 + 8), facing: 'up', plug: true },
-			{ id: 'a', x: -4, y: BENJAMIM_BODY.height / 2, facing: 'down' },
-			{ id: 'b', x: 4, y: BENJAMIM_BODY.height / 2, facing: 'down' },
+			{ id: 'plug', x: 0, y: BENJAMIM_BODY.height / 2 + 8, facing: 'down', plug: true },
+			{ id: 'a', x: -4, y: -BENJAMIM_BODY.height / 2, facing: 'up' },
+			{ id: 'b', x: 4, y: -BENJAMIM_BODY.height / 2, facing: 'up' },
 		],
 		halfWidth: BENJAMIM_BODY.width / 2,
 		halfHeight: BENJAMIM_BODY.height / 2 + 8,
