@@ -13,10 +13,14 @@ const EASEL_CANVAS = { x: 5, y: 9, width: 22, height: 28 };
 const PAINTING = { width: 18, height: 24 };
 /** A hung frame: outer size, and the painting inside its ink and wood border, again one pixel per square. */
 const FRAME = { width: PAINTING.width + 8, height: PAINTING.height + 8, border: 4 };
-/** Frames hang just under the wall line, 2 tiles apart, starting 8 tiles left of the easel. */
+/**
+ * Frames hang on the gray gallery wall under the room's top wall line (map tiles 22–29), 2 tiles apart,
+ * starting 8 tiles left of the easel. An empty spot shows its nail.
+ */
 const SLOT_SPACING = 64;
 const SLOT_START = -256;
-const FRAME_TOP = 3;
+const FRAME_TOP = 6;
+const NAIL = { size: 3, top: 18 };
 
 const INK = 0x0d0e12;
 const WOOD = 0xc8894a;
@@ -38,6 +42,7 @@ export class EaselStation {
 	private readonly blank: Phaser.GameObjects.Rectangle;
 	private picture: Phaser.GameObjects.Image | null = null;
 	private readonly frames: Phaser.GameObjects.Container[] = [];
+	private readonly nails: Phaser.GameObjects.Graphics;
 	private textures = 0;
 	private removed = false;
 
@@ -52,6 +57,15 @@ export class EaselStation {
 		this.blank.setOrigin(0, 0);
 		this.blank.setDepth(depth);
 		this.blank.setVisible(false);
+		const nails = scene.add.graphics();
+		nails.fillStyle(INK, 1);
+
+		for (let slot = 0; slot < WALL_SLOTS; slot += 1) {
+			nails.fillRect(easel.x + SLOT_START + slot * SLOT_SPACING - 1, easel.y + NAIL.top, NAIL.size, NAIL.size);
+		}
+
+		nails.setDepth(depth - 0.01);
+		this.nails = nails;
 		this.station = new Station(
 			avatar,
 			easel,
@@ -162,6 +176,7 @@ export class EaselStation {
 		this.removed = true;
 		this.station.destroy();
 		this.blank.destroy();
+		this.nails.destroy();
 		this.picture?.destroy();
 		this.frames.forEach((frame) => frame?.destroy());
 	}

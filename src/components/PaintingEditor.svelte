@@ -22,7 +22,7 @@
 
 	/**
 	 * A 3 × 3 palette from the project's colours: the primaries (the tilesets' red, the brand's yellow and blue),
-	 * the secondaries (the tilesets' orange and green, the brand's purple), then black, the brand's gray and white.
+	 * the secondaries (the tilesets' orange and green, the brand's purple), then black, a light gray and white.
 	 */
 	const COLORS = [
 		{ name: 'vermelho', value: '#E2363A' },
@@ -32,7 +32,8 @@
 		{ name: 'verde', value: '#2A9D4B' },
 		{ name: 'roxo', value: token('--color-purple', '#6D18FF') },
 		{ name: 'preto', value: token('--color-ink', '#0D0E12') },
-		{ name: 'cinza', value: token('--color-gray', '#3E3C44') },
+		// A light gray, the gallery wall's, so it reads apart from black.
+		{ name: 'cinza', value: '#9C99A3' },
 		{ name: 'branco', value: token('--color-white', '#FFFFFF') },
 	];
 	const WHITE = token('--color-white', '#FFFFFF');
@@ -40,6 +41,9 @@
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let tool = $state<'brush' | 'eraser'>('brush');
 	let color = $state(COLORS[0].value);
+	/** Brush and eraser size, in squares: 1 × 1, 2 × 2 or 3 × 3. */
+	let brush = $state(1);
+	const BRUSHES = [1, 2, 3];
 	let cells = $state<string[]>(new Array(COLS * ROWS).fill(WHITE));
 	let undoCount = $state(0);
 	let picking = $state(false);
@@ -105,10 +109,23 @@
 		const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
 		const next = [...cells];
 
+		// The square under the pointer is the brush's centre (for 2 × 2, its top-left of the middle).
+		const reach = Math.floor((brush - 1) / 2);
+
 		for (let step = 0; step <= steps; step += 1) {
 			const x = Math.round(from.x + ((to.x - from.x) * step) / steps);
 			const y = Math.round(from.y + ((to.y - from.y) * step) / steps);
-			next[y * COLS + x] = value;
+
+			for (let dy = -reach; dy < brush - reach; dy += 1) {
+				for (let dx = -reach; dx < brush - reach; dx += 1) {
+					const px = x + dx;
+					const py = y + dy;
+
+					if (px >= 0 && py >= 0 && px < COLS && py < ROWS) {
+						next[py * COLS + px] = value;
+					}
+				}
+			}
 		}
 
 		cells = next;
@@ -257,6 +274,25 @@
 <div class="easel">
 	<aside class="panel">
 		<h1>cavalete</h1>
+		<section aria-labelledby="brush-title">
+			<h2 id="brush-title">pincel</h2>
+			<div class="brushes" role="radiogroup" aria-labelledby="brush-title">
+				{#each BRUSHES as option (option)}
+					<button
+						type="button"
+						class="brush"
+						class:on={brush === option}
+						role="radio"
+						aria-checked={brush === option}
+						aria-label="{option} por {option}"
+						title="{option} × {option}"
+						onclick={() => (brush = option)}
+					>
+						<span style:width="{option * 8}px" style:height="{option * 8}px"></span>
+					</button>
+				{/each}
+			</div>
+		</section>
 		<section aria-labelledby="colors-title">
 			<h2 id="colors-title">cores</h2>
 			<div class="swatches" role="radiogroup" aria-labelledby="colors-title">
@@ -423,6 +459,27 @@
 
 	.tools button {
 		flex: 1 1 100%;
+	}
+
+	.brushes {
+		display: grid;
+		grid-template-columns: repeat(3, 44px);
+		gap: var(--space-2);
+	}
+
+	.brush {
+		width: 44px;
+		padding: 0;
+		background: var(--color-white);
+	}
+
+	.brush.on {
+		background: var(--color-bg-highlight);
+	}
+
+	.brush span {
+		display: block;
+		background: var(--color-ink);
 	}
 
 	.swatches {
