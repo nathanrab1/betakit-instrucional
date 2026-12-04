@@ -540,8 +540,6 @@
 				return;
 			}
 
-			// A cable can be unplugged while the circuit runs, to see what changes.
-			selected = target.cable ? { kind: 'cable', uid: target.cable } : null;
 			gesture = { kind: 'pan', lastX: point.x, lastY: point.y };
 			return;
 		}
@@ -1030,11 +1028,14 @@
 	<header class="bar">
 		<h1 class:visually-hidden={embedded}>bancada de eletrônica</h1>
 		<div class="tools">
-			<button type="button" class="secondary" onclick={undo} disabled={running || undoCount === 0}>desfazer</button>
-			<button type="button" class="secondary" onclick={rotateSelected} disabled={running || !selectedPart || !!selectedPart.attach}>girar</button>
-			<button type="button" class="secondary" onclick={deleteSelected} disabled={!selected || (running && selected.kind !== 'cable')}>
-				{selected?.kind === 'cable' ? 'desconectar' : 'apagar'}
-			</button>
+			<!-- While the circuit runs, only the button that stops it stays. -->
+			{#if !running}
+				<button type="button" class="secondary" onclick={undo} disabled={undoCount === 0}>desfazer</button>
+				<button type="button" class="secondary" onclick={rotateSelected} disabled={!selectedPart || !!selectedPart.attach}>girar</button>
+				<button type="button" class="secondary" onclick={deleteSelected} disabled={!selected}>
+					{selected?.kind === 'cable' ? 'desconectar' : 'apagar'}
+				</button>
+			{/if}
 			<button type="button" class="run" class:on={running} aria-pressed={running} onclick={toggleSimulation}>
 				{running ? 'parar simulação' : 'iniciar simulação'}
 			</button>
