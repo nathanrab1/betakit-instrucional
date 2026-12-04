@@ -59,6 +59,8 @@
 	let frameBox: HTMLDivElement | undefined = $state();
 	/** Side margins that line the top bar up with the drawn bed's outer edges, in pixels. */
 	let barInset = $state({ left: 0, right: 0 });
+	/** A short screen, such as a phone held sideways: the controls move under the pieces and the bed takes the right side. */
+	let compact = $state(false);
 	let drag: { key: string; pointerId: number; dx: number; dy: number } | null = null;
 	let nextKey = 1;
 
@@ -84,6 +86,14 @@
 			right: Math.max(0, Math.round(frame.right - edge.right - stroke / 2)),
 		};
 	}
+
+	$effect(() => {
+		const query = window.matchMedia('(max-height: 480px)');
+		const update = () => (compact = query.matches);
+		update();
+		query.addEventListener('change', update);
+		return () => query.removeEventListener('change', update);
+	});
 
 	$effect(() => {
 		const frame = frameBox;
@@ -450,6 +460,84 @@
 	}
 </script>
 
+{#snippet statusLine()}
+	<div class="status" aria-live="polite">
+		{#if leavingKey}
+			<p>Solte fora da mesa para tirar a peça.</p>
+		{:else if messages.length > 0}
+			<ul class="problems">
+				{#each messages as message (message)}
+					<li>{message}</li>
+				{/each}
+			</ul>
+		{:else if !catalogue}
+			<p>&nbsp;</p>
+		{:else if placed.length === 0}
+			<p>Use o + para colocar peças na mesa.</p>
+		{:else}
+			<p>{placed.length} {placed.length === 1 ? 'peça' : 'peças'} na mesa. Pronto para baixar.</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet exportControls()}
+	<div class="export" role="group" aria-label="baixar para a laser">
+		<div class="field" role="radiogroup" aria-label="formato">
+			<span class="field-title" aria-hidden="true">baixar</span>
+			<div class="formats">
+				{#each FORMATS as option (option.value)}
+					<label class="format">
+						<input type="radio" name="format" value={option.value} bind:group={format} />
+						<span>{option.label}</span>
+					</label>
+				{/each}
+			</div>
+		</div>
+		<div class="field" role="radiogroup" aria-labelledby="fit-title">
+			<span class="field-title" id="fit-title">encaixe</span>
+			<div class="formats">
+				{#each FIT_CHOICES as option (option.value)}
+					<label class="format">
+						<input type="radio" name="fit" value={option.value} bind:group={fit} />
+						<span>{option.label}</span>
+					</label>
+				{/each}
+			</div>
+		</div>
+		<label class="field file-name">
+			<span class="field-title">nome do arquivo</span>
+			<input type="text" bind:value={fileName} maxlength={MAX_NAME} placeholder={EXPORT_NAME} spellcheck="false" autocomplete="off" />
+		</label>
+		<button type="button" class="primary" disabled={!canExport} onclick={downloadFile}>baixar</button>
+	</div>
+{/snippet}
+
+{#snippet bedControls()}
+	<div class="bed-size" role="group" aria-label="tamanho da mesa">
+		{#if format === 'pdf'}
+			<p class="fixed-size">A4 deitado, {A4_LANDSCAPE.width} × {A4_LANDSCAPE.height} mm</p>
+		{:else}
+			<label>
+				<span class="axis" aria-hidden="true">L</span>
+				<input type="number" aria-label="largura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
+			</label>
+			<label>
+				<span class="axis" aria-hidden="true">A</span>
+				<input type="number" aria-label="altura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
+			</label>
+			<span class="unit">mm</span>
+		{/if}
+	</div>
+	<div class="selection" role="group" aria-label="peça selecionada">
+		<button type="button" class="secondary" disabled={!selected} onclick={() => selectedKey && rotate(selectedKey)}>
+			girar 90°
+		</button>
+		<button type="button" class="primary" aria-label="limpar a mesa" disabled={placed.length === 0} onclick={clearBed}>
+			limpar
+		</button>
+	</div>
+{/snippet}
+
 <div class="laser">
 	<aside class="panel">
 		<header>
@@ -488,57 +576,23 @@
 				</ul>
 			{/if}
 		</section>
+
+		{#if compact}
+			<section class="controls" aria-label="mesa e arquivo">
+				{@render statusLine()}
+				{@render exportControls()}
+				{@render bedControls()}
+			</section>
+		{/if}
 	</aside>
 
 	<main class="work">
-		<div class="toolbar top" bind:this={topBar} style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
-			<div class="status" aria-live="polite">
-				{#if leavingKey}
-					<p>Solte fora da mesa para tirar a peça.</p>
-				{:else if messages.length > 0}
-					<ul class="problems">
-						{#each messages as message (message)}
-							<li>{message}</li>
-						{/each}
-					</ul>
-				{:else if !catalogue}
-					<p>&nbsp;</p>
-				{:else if placed.length === 0}
-					<p>Use o + para colocar peças na mesa.</p>
-				{:else}
-					<p>{placed.length} {placed.length === 1 ? 'peça' : 'peças'} na mesa. Pronto para baixar.</p>
-				{/if}
+		{#if !compact}
+			<div class="toolbar top" bind:this={topBar} style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
+				{@render statusLine()}
+				{@render exportControls()}
 			</div>
-			<div class="export" role="group" aria-label="baixar para a laser">
-				<div class="field" role="radiogroup" aria-label="formato">
-					<span class="field-title" aria-hidden="true">baixar</span>
-					<div class="formats">
-						{#each FORMATS as option (option.value)}
-							<label class="format">
-								<input type="radio" name="format" value={option.value} bind:group={format} />
-								<span>{option.label}</span>
-							</label>
-						{/each}
-					</div>
-				</div>
-				<div class="field" role="radiogroup" aria-labelledby="fit-title">
-					<span class="field-title" id="fit-title">encaixe</span>
-					<div class="formats">
-						{#each FIT_CHOICES as option (option.value)}
-							<label class="format">
-								<input type="radio" name="fit" value={option.value} bind:group={fit} />
-								<span>{option.label}</span>
-							</label>
-						{/each}
-					</div>
-				</div>
-				<label class="field file-name">
-					<span class="field-title">nome do arquivo</span>
-					<input type="text" bind:value={fileName} maxlength={MAX_NAME} placeholder={EXPORT_NAME} spellcheck="false" autocomplete="off" />
-				</label>
-				<button type="button" class="primary" disabled={!canExport} onclick={downloadFile}>baixar</button>
-			</div>
-		</div>
+		{/if}
 
 		<div class="frame" bind:this={frameBox}>
 			<svg
@@ -593,31 +647,11 @@
 			</svg>
 		</div>
 
-		<div class="toolbar bottom" style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
-			<div class="bed-size" role="group" aria-label="tamanho da mesa">
-				{#if format === 'pdf'}
-					<p class="fixed-size">A4 deitado, {A4_LANDSCAPE.width} × {A4_LANDSCAPE.height} mm</p>
-				{:else}
-					<label>
-						<span class="axis" aria-hidden="true">L</span>
-						<input type="number" aria-label="largura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={widthInput} />
-					</label>
-					<label>
-						<span class="axis" aria-hidden="true">A</span>
-						<input type="number" aria-label="altura" min={MIN_SIDE} max={MAX_SIDE} step="1" bind:value={heightInput} />
-					</label>
-					<span class="unit">mm</span>
-				{/if}
+		{#if !compact}
+			<div class="toolbar bottom" style:margin-left="{barInset.left}px" style:margin-right="{barInset.right}px">
+				{@render bedControls()}
 			</div>
-			<div class="selection" role="group" aria-label="peça selecionada">
-				<button type="button" class="secondary" disabled={!selected} onclick={() => selectedKey && rotate(selectedKey)}>
-					girar 90°
-				</button>
-				<button type="button" class="primary" aria-label="limpar a mesa" disabled={placed.length === 0} onclick={clearBed}>
-					limpar
-				</button>
-			</div>
-		</div>
+		{/if}
 	</main>
 </div>
 
@@ -1031,6 +1065,115 @@
 
 	.placed.leaving {
 		opacity: 0.4;
+	}
+
+	/*
+	 * A short screen, such as a phone held sideways: everything is smaller, the left column holds the pieces in
+	 * two columns and, under them, the status, export and bed controls (it scrolls if it must), and the bed takes
+	 * the whole right side.
+	 */
+	@media (max-height: 480px) {
+		.laser {
+			grid-template-columns: 14rem minmax(0, 1fr);
+			font-size: var(--text-body-sm);
+		}
+
+		.panel {
+			gap: var(--space-3);
+			padding: var(--space-3);
+		}
+
+		h1 {
+			font-size: var(--text-body-lg);
+		}
+
+		/* The bar above already says what this is; the source files' names give way to the controls. */
+		.source {
+			display: none;
+		}
+
+		.status,
+		.note {
+			font-size: 12px;
+		}
+
+		h2,
+		.field-title {
+			margin-bottom: var(--space-1);
+			font-size: 12px;
+		}
+
+		.catalogue {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 6px;
+		}
+
+		.card {
+			gap: var(--space-1);
+			padding: var(--space-1);
+		}
+
+		.add {
+			width: 28px;
+			height: 28px;
+			min-height: 28px;
+		}
+
+		.add svg {
+			width: var(--space-4);
+			height: var(--space-4);
+		}
+
+		.controls {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-2);
+		}
+
+		.controls .export {
+			flex-direction: column;
+			align-items: stretch;
+			gap: var(--space-2);
+		}
+
+		.field {
+			gap: 0;
+		}
+
+		.file-name {
+			align-items: stretch;
+		}
+
+		.file-name input {
+			width: 100%;
+		}
+
+		button,
+		.format span {
+			min-height: 28px;
+			padding: 0 var(--space-2);
+			font-size: 12px;
+		}
+
+		input {
+			width: 3.75rem;
+			min-height: 28px;
+			font-size: var(--text-body-sm);
+		}
+
+		.bed-size {
+			flex-wrap: nowrap;
+			gap: var(--space-1);
+		}
+
+		.selection {
+			justify-content: flex-start;
+		}
+
+		.work {
+			padding: var(--space-3);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

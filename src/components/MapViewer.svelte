@@ -543,7 +543,7 @@
 			<iframe class="computer-screen" bind:this={computerFrame} src={publicUrl('laser-bed/')} title="mesa de corte"></iframe>
 		{/if}
 	</dialog>
-	<dialog class="computer easel-dialog" bind:this={easelDialog} aria-labelledby="easel-title" onclose={closeEasel}>
+	<dialog class="computer" bind:this={easelDialog} aria-labelledby="easel-title" onclose={closeEasel}>
 		<header class="computer-bar">
 			<h2 id="easel-title">cavalete</h2>
 			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => easelDialog?.close()}>
@@ -873,27 +873,23 @@
 		background: var(--color-bg-editorial);
 	}
 
-	/* On a short screen the easel's and the video game's dialogs take more of the height and their bar is thinner. */
+	/* On a short screen every station dialog takes more of the height and its bar is thinner. */
 	@media (max-height: 480px) {
-		.computer.easel-dialog,
-		.computer.tv {
+		.computer {
 			height: calc(100dvh - 2 * var(--space-3));
 		}
 
-		.easel-dialog .computer-bar h2,
-		.tv .computer-bar h2 {
+		.computer-bar h2 {
 			padding: 0 var(--space-3);
 			font-size: var(--text-body-sm);
 		}
 
-		.easel-dialog .computer-close,
-		.tv .computer-close {
+		.computer-close {
 			width: var(--space-6);
 			height: var(--space-6);
 		}
 
-		.easel-dialog .computer-close svg,
-		.tv .computer-close svg {
+		.computer-close svg {
 			width: var(--space-4);
 			height: var(--space-4);
 		}
