@@ -508,6 +508,85 @@
 		text-align: center;
 	}
 
+	/*
+	 * A game on a short screen: "voltar", the title, the scoreboard and the hint stack in a column on the left,
+	 * smaller (each box with its label beside the number), and the game takes the full height on the right.
+	 */
+	@media (max-height: 480px) {
+		.play {
+			display: grid;
+			grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
+			gap: var(--space-2) var(--space-3);
+			padding: var(--space-3);
+		}
+
+		.play h1 {
+			font-size: var(--text-body-lg);
+		}
+
+		.bar {
+			grid-column: 1;
+			grid-row: 1;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: var(--space-2);
+		}
+
+		.stage {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+
+		.hint {
+			grid-column: 1;
+			grid-row: 2;
+			align-self: end;
+			line-height: var(--leading-tight);
+			text-align: left;
+		}
+
+		.bar button,
+		.overlay button {
+			min-height: 32px;
+			padding: var(--space-1) var(--space-3);
+			font-size: var(--text-body-sm);
+		}
+
+		.bar svg {
+			width: var(--space-4);
+			height: var(--space-4);
+		}
+
+		.score {
+			flex-wrap: wrap;
+			gap: var(--space-2);
+			margin: 0;
+		}
+
+		.box {
+			flex-direction: row;
+			gap: var(--space-2);
+			min-width: 0;
+			padding: 2px var(--space-2);
+		}
+
+		.value {
+			font-size: var(--text-body-md);
+		}
+
+		.setting .value {
+			padding-block: 0;
+			font-size: var(--text-body-sm);
+		}
+
+		.overlay {
+			gap: var(--space-2);
+			padding: var(--space-3);
+			font-size: var(--text-body-sm);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		button {
 			transition: none;

@@ -49,7 +49,9 @@ export function lighten(hex: string, amount: number): string {
 
 /**
  * A canvas drawn in logical pixels and scaled to fill its parent: by whole steps when it can, so the pixel
- * art stays crisp. `rect` draws in logical pixels; `toLogical` turns a pointer position into them.
+ * art stays crisp. Below two steps, such as on a phone, whole steps would leave up to half the space empty, so it
+ * fills its parent exactly and draws at the screen's own resolution, where an uneven pixel is too small to see.
+ * `rect` draws in logical pixels; `toLogical` turns a pointer position into them.
  */
 export class PixelCanvas {
 	readonly context: CanvasRenderingContext2D;
@@ -75,11 +77,12 @@ export class PixelCanvas {
 		// Leave room for the canvas border and hard shadow drawn around it.
 		const room = 16;
 		const available = parent ? Math.min((parent.clientWidth - room) / this.width, (parent.clientHeight - room) / this.height) : 1;
-		this.scale = available >= 1 ? Math.floor(available) : Math.max(0.25, available);
+		const shown = available >= 2 ? Math.floor(available) : Math.max(0.25, available);
+		this.scale = available >= 2 ? shown : shown * (window.devicePixelRatio || 1);
 		this.canvas.width = Math.round(this.width * this.scale);
 		this.canvas.height = Math.round(this.height * this.scale);
-		this.canvas.style.width = `${this.canvas.width}px`;
-		this.canvas.style.height = `${this.canvas.height}px`;
+		this.canvas.style.width = `${this.width * shown}px`;
+		this.canvas.style.height = `${this.height * shown}px`;
 		this.context.setTransform(this.scale, 0, 0, this.scale, 0, 0);
 		this.context.imageSmoothingEnabled = false;
 	}
