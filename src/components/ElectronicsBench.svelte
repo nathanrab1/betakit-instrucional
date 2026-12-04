@@ -126,7 +126,27 @@
 		};
 
 		surface?.addEventListener('wheel', wheel, { passive: false });
-		return () => surface?.removeEventListener('wheel', wheel);
+
+		// When the drawer opens or closes, or the window changes, the bench keeps its middle where it was.
+		let size = surface ? { width: surface.clientWidth, height: surface.clientHeight } : null;
+		const resize = new ResizeObserver(() => {
+			if (!surface || !size) {
+				return;
+			}
+
+			const next = { width: surface.clientWidth, height: surface.clientHeight };
+			view = { ...view, x: view.x + (next.width - size.width) / 2, y: view.y + (next.height - size.height) / 2 };
+			size = next;
+		});
+
+		if (surface) {
+			resize.observe(surface);
+		}
+
+		return () => {
+			surface?.removeEventListener('wheel', wheel);
+			resize.disconnect();
+		};
 	});
 
 	// ---------------------------------------------------------------- simulation
@@ -986,7 +1006,9 @@
 			: pending
 			? 'Agora clique no conector P2 do outro módulo. Clique fora para soltar o cabo.'
 			: bench.parts.length === 0
-				? 'Arraste um módulo da lista para a bancada, ou toque nele.'
+				? openFamily
+					? 'Arraste um módulo da lista para a bancada, ou toque nele.'
+					: 'Toque numa família à esquerda para ver os módulos.'
 				: bench.cables.length === 0 && bench.parts.length > 1
 					? 'Puxe um cabo de uma entrada P2 até outra.'
 					: '',
@@ -1018,7 +1040,8 @@
 
 	const families = FAMILIES.map((family) => ({ ...family, modules: MODULES.filter((module) => module.family === family.id) }));
 	/** The family whose drawer is open beside the rail; it starts on Energia, where a circuit begins. */
-	let drawer = $state<Family | null>('energia');
+	/** On a phone held upright there is no room for the drawer beside the bench: it starts closed. */
+	let drawer = $state<Family | null>(window.matchMedia('(max-width: 560px)').matches ? null : 'energia');
 	const openFamily = $derived(families.find((family) => family.id === drawer));
 </script>
 
@@ -1269,6 +1292,8 @@
 
 	.tools {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: var(--space-2);
 		margin-left: auto;
 	}
@@ -1364,6 +1389,7 @@
 
 	.dot {
 		display: block;
+		flex: none;
 		width: 36px;
 		height: 36px;
 		border: var(--stroke-button) solid var(--color-border);
@@ -1631,7 +1657,10 @@
 		bottom: var(--space-4);
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: var(--space-2);
+		max-width: calc(100% - 2 * var(--space-4));
 	}
 
 	.zoom button {
@@ -1656,41 +1685,124 @@
 		overflow: visible;
 	}
 
-	@media (max-height: 480px) {
-		.family {
-			width: 4.5rem;
-			padding: var(--space-1);
-		}
-
-		.dot {
-			width: 26px;
-			height: 26px;
-		}
-
+	/*
+	 * Narrow (a tablet held upright, the map's dialog on a laptop): the drawer stays a column beside the bench, so
+	 * nothing on the bench hides behind it, but a narrower one; the zoom row drops its percentage.
+	 */
+	@media (max-width: 900px) {
 		.drawer {
-			width: 12rem;
+			width: 11.5rem;
 		}
 
+		.percent {
+			display: none;
+		}
+
+		.zoom {
+			right: var(--space-3);
+			bottom: var(--space-3);
+		}
+	}
+
+	/* On a small screen the title is only read aloud, as in the painting editor, so the buttons keep one row. */
+	@media (max-height: 480px), (max-width: 560px) {
+		h1 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	/* Short (a phone held sideways, the map's dialog on a short screen): 32 px controls, as in the painting editor. */
+	@media (max-height: 480px) {
 		.bar {
 			padding: var(--space-1) var(--space-3);
 		}
 
-		h1 {
-			font-size: var(--text-body-lg);
-		}
-
 		button {
-			min-height: 36px;
+			min-height: 32px;
+			padding: var(--space-1) var(--space-3);
 			font-size: var(--text-body-sm);
 		}
 
+		.rail {
+			gap: var(--space-1);
+			padding: var(--space-2) var(--space-1);
+		}
+
+		.family {
+			width: 4.75rem;
+			padding: var(--space-1);
+		}
+
+		.dot {
+			width: 22px;
+			height: 22px;
+		}
+
+		.family-name {
+			font-size: 9px;
+			letter-spacing: 0.04em;
+		}
+
+		.drawer {
+			width: 11rem;
+			padding: var(--space-2) var(--space-2) var(--space-4);
+		}
+
+		.close {
+			min-height: 28px;
+		}
+
 		.module {
-			min-height: 32px;
+			min-height: 30px;
 		}
 
 		.icon {
 			width: 36px;
 			height: 26px;
+		}
+
+		.hint {
+			top: var(--space-2);
+			left: var(--space-2);
+			max-width: calc(100% - 2 * var(--space-2));
+			padding: var(--space-1) var(--space-2);
+			font-size: 12px;
+		}
+
+		.zoom {
+			right: var(--space-2);
+			bottom: var(--space-2);
+			gap: var(--space-1);
+		}
+	}
+
+	/* A phone held upright, outside the map: the title gives way to the buttons. */
+	@media (max-width: 560px) {
+		.bar {
+			gap: var(--space-2);
+			padding: var(--space-1) var(--space-2);
+		}
+
+		.tools {
+			gap: var(--space-1);
+		}
+
+		.tools button {
+			padding: var(--space-1) var(--space-2);
+			font-size: 13px;
+		}
+
+		.rail {
+			padding: var(--space-2) var(--space-1);
+		}
+
+		.run {
+			margin-left: 0;
 		}
 	}
 </style>
