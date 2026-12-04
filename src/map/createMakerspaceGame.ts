@@ -3,6 +3,7 @@ import type { ParticipantAvatar } from '../avatar/participant';
 import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
+import { loadWall, saveWallPainting } from '../painting/wallStore';
 import { Station, findItemTile, widenOverItems, type StationState } from './station';
 import { LaserCutter } from './laserCutter';
 import { StationHighlight } from './stationHighlight';
@@ -1093,6 +1094,12 @@ class MakerspaceScene extends Phaser.Scene {
 					easelGlow.setActive(state.near && !state.busy);
 					this.hooks.onEaselChange?.(state);
 				});
+				// Paintings hung in earlier visits come back to their spots.
+				loadWall().forEach((image, slot) => {
+					if (image) {
+						this.easel?.hang(slot, image);
+					}
+				});
 			}
 
 			const stations = (): Station[] =>
@@ -1213,6 +1220,7 @@ class MakerspaceScene extends Phaser.Scene {
 	}
 
 	hangPainting(slot: number, image: string): void {
+		saveWallPainting(slot, image);
 		this.easel?.hang(slot, image);
 	}
 

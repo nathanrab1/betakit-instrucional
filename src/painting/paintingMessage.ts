@@ -14,7 +14,8 @@ export type HangMessage = { type: typeof HANG_MESSAGE; slot: number; image: stri
 /** A small PNG thumbnail is far below this; a larger value is not a thumbnail from the editor. */
 const MAX_IMAGE_LENGTH = 200_000;
 
-function thumbnail(value: unknown): value is string {
+/** A PNG data URL of thumbnail size, as the editor makes for the easel and the wall. */
+export function isPaintingThumbnail(value: unknown): value is string {
 	return typeof value === 'string' && value.startsWith('data:image/png;base64,') && value.length <= MAX_IMAGE_LENGTH;
 }
 
@@ -25,13 +26,13 @@ export function readPaintingMessage(data: unknown): PaintingMessage | HangMessag
 
 	const message = data as Record<string, unknown>;
 
-	if (message.type === PAINTING_MESSAGE && (message.image === null || thumbnail(message.image))) {
+	if (message.type === PAINTING_MESSAGE && (message.image === null || isPaintingThumbnail(message.image))) {
 		return { type: PAINTING_MESSAGE, image: message.image };
 	}
 
 	if (
 		message.type === HANG_MESSAGE &&
-		thumbnail(message.image) &&
+		isPaintingThumbnail(message.image) &&
 		typeof message.slot === 'number' &&
 		Number.isInteger(message.slot) &&
 		message.slot >= 0 &&

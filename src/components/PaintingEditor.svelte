@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { HANG_MESSAGE, HANG_SLOTS, PAINTING_MESSAGE, type HangMessage, type PaintingMessage } from '../painting/paintingMessage';
+	import { HANG_MESSAGE, PAINTING_MESSAGE, type HangMessage, type PaintingMessage } from '../painting/paintingMessage';
+	import { loadWall } from '../painting/wallStore';
 
 	/** The painting is pixel art: 18 by 24 squares, portrait, 3 by 4. */
 	const COLS = 18;
@@ -49,8 +50,8 @@
 	let cells = $state<string[]>(new Array(COLS * ROWS).fill(WHITE));
 	let undoCount = $state(0);
 	let picking = $state(false);
-	/** Thumbnails of the paintings this session has hung, by wall spot. */
-	let hung = $state<(string | null)[]>(new Array(HANG_SLOTS).fill(null));
+	/** Thumbnails of the paintings on the wall, by spot: those stored in this browser, then those hung here. */
+	let hung = $state<(string | null)[]>(loadWall());
 	const blank = $derived(cells.every((cell) => cell === WHITE));
 	let history: string[][] = [];
 	let painting = false;

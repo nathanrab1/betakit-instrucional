@@ -14,7 +14,7 @@ Static Astro/Svelte shell and GitHub Pages; brand tokens and entry cover; Tiled 
 - Physical kit and digital makerspace complement one another; content must encourage physical experimentation.
 - Source artwork, editorial production and software remain independent.
 - Tiled and avatar manifests are machine-readable source contracts; runtime outputs are generated.
-- Avatar session schema v1 stores option identifiers only; permanent persistence is not implemented.
+- Avatar session schema v1 stores option identifiers only. The one permanent storage is the four paintings hung on the Criatividade wall, kept in `localStorage` with the owner's approval for that alone (`src/painting/wallStore.ts`); any other persistence still needs approval.
 - World position is the foot anchor; one shared collision integrator for keyboard and destination walking.
 - Overview and room-focused camera state are distinct from physical room membership.
 - Touch uses direct room selection and destination walking, not a joystick.
