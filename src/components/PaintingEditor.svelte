@@ -10,6 +10,8 @@
 	const MAX_UNDO = 30;
 	/** The editor shows the squares with a faint grid; downloads and the map show the painting without it. */
 	const GRID = 'rgba(13, 14, 18, 0.12)';
+	/** Under a mouse or pen, the squares the brush would paint are shaded with this gray, in the editor only. */
+	const HOVER = 'rgba(13, 14, 18, 0.22)';
 
 	function token(name: string, fallback: string): string {
 		if (typeof document === 'undefined') {
@@ -53,6 +55,27 @@
 	let history: string[][] = [];
 	let painting = false;
 	let last: { x: number; y: number } | null = null;
+	/** The square under a mouse or pen, for the brush preview; null when it is outside the canvas or a finger. */
+	let hover = $state<{ x: number; y: number } | null>(null);
+
+	/**
+	 * Calls `visit` for each square of the brush at a square: it is the brush's centre (for 2 × 2, the top-left
+	 * of the middle). Squares outside the canvas are skipped.
+	 */
+	function brushSquares(x: number, y: number, visit: (index: number) => void): void {
+		const reach = Math.floor((brush - 1) / 2);
+
+		for (let dy = -reach; dy < brush - reach; dy += 1) {
+			for (let dx = -reach; dx < brush - reach; dx += 1) {
+				const px = x + dx;
+				const py = y + dy;
+
+				if (px >= 0 && py >= 0 && px < COLS && py < ROWS) {
+					visit(py * COLS + px);
+				}
+			}
+		}
+	}
 
 	function draw(): void {
 		const ctx = canvas?.getContext('2d');
@@ -74,6 +97,13 @@
 
 		for (let y = 1; y < ROWS; y += 1) {
 			ctx.fillRect(0, y * SCALE, COLS * SCALE, 1);
+		}
+
+		if (hover) {
+			ctx.fillStyle = HOVER;
+			brushSquares(hover.x, hover.y, (index) => {
+				ctx.fillRect((index % COLS) * SCALE, Math.floor(index / COLS) * SCALE, SCALE, SCALE);
+			});
 		}
 	}
 
@@ -109,23 +139,12 @@
 		const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), 1);
 		const next = [...cells];
 
-		// The square under the pointer is the brush's centre (for 2 × 2, its top-left of the middle).
-		const reach = Math.floor((brush - 1) / 2);
-
 		for (let step = 0; step <= steps; step += 1) {
 			const x = Math.round(from.x + ((to.x - from.x) * step) / steps);
 			const y = Math.round(from.y + ((to.y - from.y) * step) / steps);
-
-			for (let dy = -reach; dy < brush - reach; dy += 1) {
-				for (let dx = -reach; dx < brush - reach; dx += 1) {
-					const px = x + dx;
-					const py = y + dy;
-
-					if (px >= 0 && py >= 0 && px < COLS && py < ROWS) {
-						next[py * COLS + px] = value;
-					}
-				}
-			}
+			brushSquares(x, y, (index) => {
+				next[index] = value;
+			});
 		}
 
 		cells = next;
@@ -151,11 +170,13 @@
 	}
 
 	function onPointerMove(event: PointerEvent): void {
+		const cell = cellAt(event);
+		hover = event.pointerType === 'touch' ? null : cell;
+
 		if (!painting) {
 			return;
 		}
 
-		const cell = cellAt(event);
 
 		if (cell && last && (cell.x !== last.x || cell.y !== last.y)) {
 			paintLine(last, cell);
@@ -341,6 +362,7 @@
 				onpointermove={onPointerMove}
 				onpointerup={onPointerUp}
 				onpointercancel={onPointerUp}
+				onpointerleave={() => (hover = null)}
 			></canvas>
 		</div>
 	</main>
