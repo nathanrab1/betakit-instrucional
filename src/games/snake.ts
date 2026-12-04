@@ -78,7 +78,7 @@ export class SnakeGame implements Game {
 		this.elapsed = 0;
 		this.eaten = 0;
 		this.placeApple();
-		this.host.score('maçãs: 0');
+		this.host.score([{ label: 'maçãs', value: 0 }]);
 		this.draw();
 	}
 
@@ -140,7 +140,7 @@ export class SnakeGame implements Game {
 		if (eats) {
 			this.eaten += 1;
 			this.step = Math.max(STEP_MIN, this.step - STEP_FASTER);
-			this.host.score(`maçãs: ${this.eaten}`);
+			this.host.score([{ label: 'maçãs', value: this.eaten }]);
 			this.placeApple();
 		}
 	}

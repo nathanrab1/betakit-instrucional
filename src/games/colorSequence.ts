@@ -30,14 +30,14 @@ export class ColorSequenceGame implements Game {
 	constructor(canvas: HTMLCanvasElement, private readonly host: GameHost) {
 		this.view = new PixelCanvas(canvas, WIDTH, HEIGHT);
 		canvas.addEventListener('pointerdown', this.onPointerDown);
-		this.host.score('rodada: 0');
+		this.host.score([{ label: 'rodada', value: 0 }]);
 		this.stop = loop(() => this.draw());
 	}
 
 	start(): void {
 		this.clearTimers();
 		this.sequence = [];
-		this.host.score('rodada: 0');
+		this.host.score([{ label: 'rodada', value: 0 }]);
 		this.audio ??= typeof AudioContext === 'undefined' ? null : new AudioContext();
 		this.nextRound();
 	}
@@ -151,7 +151,7 @@ export class ColorSequenceGame implements Game {
 
 		if (this.answered === this.sequence.length) {
 			this.phase = 'showing';
-			this.host.score(`rodada: ${this.sequence.length}`);
+			this.host.score([{ label: 'rodada', value: this.sequence.length }]);
 			this.nextRound();
 		}
 	}

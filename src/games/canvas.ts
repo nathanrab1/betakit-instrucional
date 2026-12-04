@@ -139,10 +139,20 @@ export function loop(frame: (seconds: number) => void): () => void {
 	};
 }
 
+/** One number on the scoreboard above a game, shown in a yellow box under its name. */
+export type ScoreItem = {
+	label: string;
+	value: string | number;
+	/** A setting rather than a count, such as the level: a white box with the value in smaller type. */
+	setting?: boolean;
+	/** Shows “×” before this box, for a match: “você × computador”. */
+	versus?: boolean;
+};
+
 /** What a game reports to the screen around it. */
 export type GameHost = {
-	/** The score line shown above the game. */
-	score: (text: string) => void;
+	/** The scoreboard shown above the game. */
+	score: (items: ScoreItem[]) => void;
 	/** The round ended: the screen shows `message` and offers to play again. */
 	over: (message: string) => void;
 };

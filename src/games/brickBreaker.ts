@@ -83,7 +83,11 @@ export class BrickBreakerGame implements Game {
 	}
 
 	private showScore(): void {
-		this.host.score(`pontos: ${this.points} · vidas: ${this.lives} · fase ${this.level}`);
+		this.host.score([
+			{ label: 'pontos', value: this.points },
+			{ label: 'vidas', value: this.lives },
+			{ label: 'fase', value: this.level },
+		]);
 	}
 
 	private build(): void {

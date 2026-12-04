@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Game, GameHost } from '../games/canvas';
+	import type { Game, GameHost, ScoreItem } from '../games/canvas';
 	import { SnakeGame } from '../games/snake';
 	import { ColorSequenceGame } from '../games/colorSequence';
 	import { PADDLE_LEVELS, PaddleBallGame } from '../games/paddleBall';
@@ -49,7 +49,7 @@
 
 	let current = $state<Entry | null>(null);
 	let status = $state<'ready' | 'playing' | 'over'>('ready');
-	let score = $state('');
+	let score = $state<ScoreItem[]>([]);
 	let message = $state('');
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let stage: HTMLDivElement | undefined = $state();
@@ -86,8 +86,8 @@
 		}
 
 		const created = entry.create(element, {
-			score: (text) => {
-				score = text;
+			score: (items) => {
+				score = items;
 			},
 			over: (text) => {
 				message = text;
@@ -209,7 +209,17 @@
 					voltar
 				</button>
 				<h1>{current.title}</h1>
-				<p class="score" aria-live="polite">{score}</p>
+				<ul class="score" aria-live="polite">
+					{#each score as item (item.label)}
+						{#if item.versus}
+							<li class="versus" aria-hidden="true">×</li>
+						{/if}
+						<li class="box" class:setting={item.setting}>
+							<span class="label">{item.label}</span>
+							<span class="value">{item.value}</span>
+						</li>
+					{/each}
+				</ul>
 			</div>
 			<div class="stage" bind:this={stage}>
 				<canvas bind:this={canvas} tabindex="-1" aria-label={current.title}></canvas>
@@ -364,7 +374,52 @@
 	}
 
 	.score {
-		margin: 0 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		margin: 0 var(--space-1) 0 auto;
+		padding: 0;
+		list-style: none;
+		color: var(--color-fg-on-highlight);
+	}
+
+	.box {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 64px;
+		padding: var(--space-1) var(--space-3);
+		background: var(--color-bg-highlight);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard-sm);
+		line-height: var(--leading-none);
+	}
+
+	.box.setting {
+		background: var(--color-white);
+	}
+
+	.label {
+		font-family: var(--font-label);
+		font-size: 11px;
+		letter-spacing: var(--tracking-label);
+		text-transform: uppercase;
+	}
+
+	.value {
+		font-family: var(--font-subheading);
+		font-size: var(--text-heading-sm);
+		font-weight: var(--weight-bold);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.setting .value {
+		padding-block: 3px;
+		font-size: var(--text-body-md);
+	}
+
+	.versus {
 		color: var(--color-fg-strong);
 		font-family: var(--font-subheading);
 		font-weight: var(--weight-bold);

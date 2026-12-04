@@ -84,7 +84,11 @@ export class PaddleBallGame implements Game {
 	}
 
 	private showScore(): void {
-		this.host.score(`${PADDLE_LEVELS[this.level].label} · você ${this.points.player} × ${this.points.computer} computador`);
+		this.host.score([
+			{ label: 'nível', value: PADDLE_LEVELS[this.level].label, setting: true },
+			{ label: 'você', value: this.points.player },
+			{ label: 'computador', value: this.points.computer, versus: true },
+		]);
 	}
 
 	/** Puts the ball in the middle, heading toward `side` (1 right, −1 left), after a short pause. */
