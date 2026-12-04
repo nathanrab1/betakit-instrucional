@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 275,
+ "nextobjectid": 277,
  "layers": [
   {
    "id": 1,
@@ -3286,6 +3286,8 @@
     0,
     0,
     0,
+    251,
+    252,
     0,
     0,
     0,
@@ -3320,6 +3322,9 @@
     0,
     0,
     0,
+    253,
+    254,
+    255,
     0,
     0,
     0,
@@ -3353,6 +3358,9 @@
     0,
     0,
     0,
+    256,
+    257,
+    258,
     0,
     0,
     0,
@@ -3386,17 +3394,9 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    259,
+    260,
+    261,
     0,
     0,
     0,
@@ -5263,6 +5263,52 @@
        "value": "obstacle"
       }
      ]
+    },
+    {
+     "id": 275,
+     "name": "obstacle_004",
+     "type": "obstacle",
+     "x": 576,
+     "y": 484,
+     "width": 96,
+     "height": 42,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 276,
+     "name": "obstacle_005",
+     "type": "obstacle",
+     "x": 576,
+     "y": 544,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
     }
    ]
   },
@@ -5364,7 +5410,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Papelão ↔ Copa / Cozinha"
+       "value": "Porta Papelão ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5470,7 +5516,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Impressão 3D ↔ Copa / Cozinha"
+       "value": "Porta Impressão 3D ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5523,7 +5569,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Laser ↔ Copa / Cozinha"
+       "value": "Porta Laser ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5576,7 +5622,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Eletrônica ↔ Copa / Cozinha"
+       "value": "Porta Eletrônica ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5629,7 +5675,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Biblioteca ↔ Copa / Cozinha"
+       "value": "Porta Biblioteca ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5682,7 +5728,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Criatividade ↔ Copa / Cozinha"
+       "value": "Porta Criatividade ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -5735,7 +5781,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Porta Pedagogia ↔ Copa / Cozinha"
+       "value": "Porta Pedagogia ↔ Sala / Cozinha"
       },
       {
        "name": "badge",
@@ -6540,7 +6586,7 @@
       {
        "name": "title",
        "type": "string",
-       "value": "Copa / Cozinha"
+       "value": "Sala / Cozinha"
       },
       {
        "name": "interaction",
@@ -6816,218 +6862,7 @@
    "opacity": 1,
    "visible": true,
    "color": "#fad01d",
-   "objects": [
-    {
-     "id": 233,
-     "name": "label_papelao",
-     "type": "label",
-     "x": 209,
-     "y": 102,
-     "width": 62.75,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Papelão",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 234,
-     "name": "label_impressao_3d",
-     "type": "label",
-     "x": 462,
-     "y": 102,
-     "width": 99.95,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Impressão 3D",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 235,
-     "name": "label_laser",
-     "type": "label",
-     "x": 744,
-     "y": 102,
-     "width": 47.87,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Laser",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 237,
-     "name": "label_eletronica",
-     "type": "label",
-     "x": 149,
-     "y": 358,
-     "width": 85.07,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Eletrônica",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 238,
-     "name": "label_copa",
-     "type": "label",
-     "x": 455,
-     "y": 400,
-     "width": 114.83,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Copa / Cozinha",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 239,
-     "name": "label_criatividade",
-     "type": "label",
-     "x": 846,
-     "y": 301,
-     "width": 99.95,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Criatividade",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 240,
-     "name": "label_biblioteca",
-     "type": "label",
-     "x": 149,
-     "y": 550,
-     "width": 85.07,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Biblioteca",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 241,
-     "name": "label_pedagogia",
-     "type": "label",
-     "x": 777,
-     "y": 550,
-     "width": 77.63,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Pedagogia",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 242,
-     "name": "label_entrada",
-     "type": "label",
-     "x": 306,
-     "y": 712,
-     "width": 129.71,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Entrada beta kit",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    },
-    {
-     "id": 244,
-     "name": "label_saida",
-     "type": "label",
-     "x": 960,
-     "y": 173,
-     "width": 50.91,
-     "height": 19,
-     "rotation": 0,
-     "visible": true,
-     "text": {
-      "text": "Saída",
-      "wrap": true,
-      "pixelsize": 12,
-      "bold": true,
-      "halign": "center",
-      "valign": "center",
-      "color": "#0d0e12",
-      "fontfamily": "sans-serif"
-     }
-    }
-   ]
+   "objects": []
   }
  ],
  "tilesets": [
