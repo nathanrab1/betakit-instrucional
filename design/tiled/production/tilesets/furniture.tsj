@@ -5,11 +5,11 @@
  "name": "furniture",
  "image": "furniture.png",
  "imagewidth": 512,
- "imageheight": 480,
+ "imageheight": 544,
  "tilewidth": 32,
  "tileheight": 32,
  "columns": 16,
- "tilecount": 240,
+ "tilecount": 272,
  "margin": 0,
  "spacing": 0,
  "tiles": [
@@ -5803,6 +5803,526 @@
      "name": "collides",
      "type": "bool",
      "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 241,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 242,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 243,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "2,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 244,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "3,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 247,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 248,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 249,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "2,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 250,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "3,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 253,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,2"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 254,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,2"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 255,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "2,2"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 256,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "3,2"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 259,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,3"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 260,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,3"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 261,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "2,3"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 262,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "3,3"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 265,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,4"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 266,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,4"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 267,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "2,4"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 268,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_tree"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "3,4"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
     },
     {
      "name": "layer_hint",

@@ -9,10 +9,10 @@ import type { Bench, Part } from './geometry';
  * share one line; two signals on one line give the larger (OR). An output shows the signal that reaches it.
  */
 
-/** Momentary modules act while they are held: the button, the shake button and the touch pads. */
-export const HELD_TYPES = new Set(['push', 'shake', 'contato']);
-/** Modules a tap switches: Power and Switch on or off, the Motor DC's direction. */
-export const TOGGLE_TYPES = new Set(['power', 'switch', 'motor-dc']);
+/** Momentary modules act while they are held: the button and the touch pads. */
+export const HELD_TYPES = new Set(['push', 'contato']);
+/** Modules a tap switches: Power and Switch on or off, the tilt sensor tilted or upright, the Motor DC's direction. */
+export const TOGGLE_TYPES = new Set(['power', 'switch', 'inclinacao', 'motor-dc']);
 /** Modules set with a slider: the potentiometer's turn and the light on the LDR. */
 export const SLIDER_TYPES = new Set(['potenciometro', 'ldr']);
 
@@ -56,10 +56,10 @@ export type Reading = {
 function allowance(part: Part, held: ReadonlySet<string>): number {
 	switch (part.type) {
 		case 'push':
-		case 'shake':
 		case 'contato':
 			return held.has(part.uid) ? 1 : 0;
 		case 'switch':
+		case 'inclinacao':
 			return part.controls?.on ? 1 : 0;
 		case 'potenciometro':
 			return part.controls?.value ?? DEFAULT_LEVEL;

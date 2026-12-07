@@ -52,7 +52,7 @@
 	let undoCount = $state(0);
 	/** The simulation: while it runs the circuit is used, not edited. */
 	let running = $state(false);
-	/** Momentary modules held down, by pointer: the button, the shake button, the touch pads. */
+	/** Momentary modules held down, by pointer: the button, the touch pads. */
 	let holds = $state<{ pointerId: number; uid: string }[]>([]);
 	/** The Motor DC propellers' angles, and the clock that shakes vibrating modules. */
 	let spins = $state<Record<string, number>>({});
@@ -90,18 +90,13 @@
 		};
 	}
 
-	/** A shaking module (Shake held, Motor de Vibração running) trembles around its place. */
+	/** A vibrating module (Motor de Vibração running) trembles around its place. */
 	function tremble(part: Part): { x: number; y: number } {
 		if (!running || reducedMotion) {
 			return { x: 0, y: 0 };
 		}
 
-		const strength =
-			part.type === 'shake' && held.has(part.uid)
-				? 1
-				: part.type === 'motor-vibracao'
-					? (readings?.get(part.uid)?.signal ?? 0)
-					: 0;
+		const strength = part.type === 'motor-vibracao' ? (readings?.get(part.uid)?.signal ?? 0) : 0;
 
 		if (strength <= 0) {
 			return { x: 0, y: 0 };

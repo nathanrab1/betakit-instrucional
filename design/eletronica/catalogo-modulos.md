@@ -66,7 +66,7 @@ As entradas têm duas entradas P2: **a de baixo recebe**, **a de cima manda adia
 |---|---|---|---|---|
 | 2 | **Push** | Botão de 12 mm | Liga/desliga | Passa o sinal **enquanto o botão está apertado**. |
 | 3 | **Switch** | Chave deslizante | Liga/desliga | Passa o sinal enquanto a chave está ligada. Ela fica na posição em que foi deixada. |
-| 4 | **Shake** | Botão "chacoalhar" | Liga/desliga | Passa o sinal **enquanto o botão está apertado**. O módulo treme enquanto isso. |
+| 4 | **Sensor de Inclinação** | Toque para virar | Liga/desliga | Passa o sinal **enquanto o módulo está virado**. Um toque vira, outro desvira; o sensor aparece inclinado. |
 | 5 | **Sensor Contato** | Os dois pads de contato | Liga/desliga | Passa o sinal **enquanto o participante segura o clique ou o dedo nos pads**. |
 | 6 | **Potenciômetro** | Botão giratório | **Intensidade** | Passa o sinal na intensidade do giro, de 0 a 100%. |
 | 7 | **LDR** | Controle deslizante de luz (escuro ↔ claro) | **Intensidade** | Passa o sinal conforme a luz: quanto mais escuro, mais forte (decisões B e C). |
@@ -103,13 +103,13 @@ As saídas têm **uma entrada P2, embaixo**. Com energia, o LED azul acende. A c
 | Energia → Potenciômetro → Motor DC | Velocidade segue o giro; o botão de trava inverte o sentido |
 | Energia → Switch → Push → LED Verde | Só acende com a chave ligada **e** o botão apertado |
 | Energia → LDR → benjamim → LED Azul + Buzzer | Os dois reagem juntos à luz |
-| Energia → benjamim → (Push e Shake) → benjamim → LED | Acende com o botão **ou** chacoalhando |
+| Energia → benjamim → (Push e Sensor de Inclinação) → benjamim → LED | Acende com o botão **ou** com o módulo virado |
 
 ## 4. Decisões
 
-- **A. Shake**: o módulo tem um botão "chacoalhar". Enquanto ele está apertado, o módulo treme e passa o sinal.
+- **A. Sensor de Inclinação** (antes Shake): um toque vira o módulo, e ele passa o sinal enquanto está virado; outro toque desvira. O sensor aparece inclinado, com a bolinha encostada nos contatos.
 - **B. LDR**: quanto mais escuro, mais forte o sinal, como uma luz noturna. Confirmado na placa.
 - **C. Ajuste do LDR**: o trimpot RV2 não aparece no simulador.
 - **D. Buzzer**: com o sinal fraco, ele apita **mais baixo**. O volume segue a intensidade.
-- **E. Cabo ao contrário**: se o cabo entrar pela entrada P2 de cima de **qualquer** módulo de entrada, o módulo não funciona e o simulador mostra uma dica para inverter o cabo. Isso vale até para Push, Switch e Shake, que na placa de verdade funcionariam.
+- **E. Cabo ao contrário**: se o cabo entrar pela entrada P2 de cima de **qualquer** módulo de entrada, o módulo não funciona e o simulador mostra uma dica para inverter o cabo. Isso vale até para Push, Switch e Sensor de Inclinação, que na placa de verdade funcionariam.
 - **F. Energia ligado em outro Energia**: o cabo encaixa, mas não acontece nada.

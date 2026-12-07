@@ -25,7 +25,7 @@ export type Art =
 	| 'power'
 	| 'push'
 	| 'switch'
-	| 'shake'
+	| 'tilt'
 	| 'contato'
 	| 'pot'
 	| 'ldr'
@@ -101,7 +101,7 @@ export const MODULES: ModuleDef[] = [
 	},
 	input('push', 'Push', 'push'),
 	input('switch', 'Switch', 'switch'),
-	input('shake', 'Shake', 'shake'),
+	input('inclinacao', 'Sensor de Inclinação', 'tilt'),
 	input('contato', 'Sensor Contato', 'contato'),
 	input('potenciometro', 'Potenciômetro', 'pot'),
 	input('ldr', 'LDR', 'ldr'),

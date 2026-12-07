@@ -159,10 +159,13 @@
 	{#each [-5, 0, 5] as x (x)}
 		<line class="leg" x1={x} y1="1.6" x2={x} y2="3.6" />
 	{/each}
-{:else if def.art === 'shake'}
-	<rect class="control" x="-9" y="-6.4" width="18" height="7.6" rx="3.8" style="fill: {held ? GOLD : YELLOW}" />
-	<line class="leg" x1="-5" y1="-2.6" x2="5" y2="-2.6" />
-	<circle class="ink" cx="5.6" cy="-2.6" r="1.1" />
+{:else if def.art === 'tilt'}
+	<!-- The tilt switch: a capsule with a ball inside. Tilted (on), it leans and the ball rolls onto the contacts. -->
+	<g transform="rotate({on ? 18 : 0} 0 -2.6)">
+		<rect class="control" x="-9" y="-6.4" width="18" height="7.6" rx="3.8" style="fill: {on ? GOLD : YELLOW}" />
+		<line class="leg" x1="7.4" y1="-5" x2="7.4" y2="-0.2" />
+		<circle class="ink" cx={on ? 4.6 : -4.6} cy="-2.6" r="2.2" />
+	</g>
 {:else if def.art === 'contato'}
 	<!-- The touch sensor's chip is black, like the real part. -->
 	<rect class="body" x="-6" y="-7" width="12" height="7" />

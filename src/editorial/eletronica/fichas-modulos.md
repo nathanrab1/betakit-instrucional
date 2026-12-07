@@ -77,19 +77,19 @@ O cabo que vem do Energia entra pela P2 de baixo; a P2 de cima manda o sinal adi
 
 É o interruptor de luz. Ponha um Switch e um Push em fila: a saída só funciona com a chave ligada e o botão apertado, as duas condições juntas.
 
-## shake
+## inclinacao
 
 ### Partes
 
 - saida-p2: Saída P2 — o sinal segue daqui
 - led-amarelo: LED amarelo — o sinal está saindo
-- botao: Chacoalhar — segure para tremer
+- sensor: Sensor de inclinação — vire o módulo
 - led-azul: LED azul — chegou energia
 - entrada-p2: Entrada P2 — o cabo do Energia entra aqui
 
 ### O que faz
 
-Um sensor de vibração: passa o sinal enquanto é chacoalhado. Na bancada, segure o botão "chacoalhar".
+Um sensor de inclinação: dentro dele, uma bolinha rola quando o módulo é virado e fecha o contato. Passa o sinal enquanto o módulo está inclinado; endireitou, desliga. Na bancada, toque no módulo para virar e toque de novo para desvirar.
 
 ### Como ligar
 
@@ -97,7 +97,7 @@ O cabo que vem do Energia entra pela P2 de baixo; a P2 de cima manda o sinal adi
 
 ### Dica para o professor
 
-Prenda o módulo em algo de papelão que balança, como um pêndulo ou um boneco de mola, e ligue um LED ou o Buzzer para "avisar" o movimento.
+Prenda o módulo numa porta de papelão, numa gangorra ou num boneco que tomba, e ligue um LED ou o Buzzer para "avisar" quando ele vira.
 
 ## contato
 

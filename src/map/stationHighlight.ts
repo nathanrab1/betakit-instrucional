@@ -11,6 +11,8 @@ const BOB = 3;
 const BOB_MS = 1200;
 const MARKER_DEPTH = 1001;
 const MARKER_TEXTURE = 'station-marker';
+/** The tile layers an item's lightened copy is taken from, bottom first. */
+const HIGHLIGHT_LAYERS = ['Furniture', 'Foreground'];
 
 /** A yellow chevron pointing down, with an ink outline. */
 const MARKER_ART = [
@@ -71,7 +73,7 @@ function createMarkerTexture(scene: Phaser.Scene): void {
 export class StationHighlight {
 	private readonly lit: Phaser.GameObjects.Image | null = null;
 	private readonly marker: Phaser.GameObjects.Image;
-	private readonly markerY: number;
+	private markerY: number;
 	private active = false;
 	private removed = false;
 
@@ -113,7 +115,17 @@ export class StationHighlight {
 		this.marker.setVisible(active);
 	}
 
-	update(time: number): void {
+	/** Moves the marker so its tip sits just above (`x`, `top`), for an item that moves, such as the garden birds. */
+	placeMarker(x: number, top: number): void {
+		if (this.removed) {
+			return;
+		}
+
+		this.markerY = Math.round(top - MARKER_GAP);
+		this.marker.setPosition(Math.round(x), this.markerY);
+	}
+
+		update(time: number): void {
 		if (this.removed || !this.active) {
 			return;
 		}
@@ -133,7 +145,7 @@ export class StationHighlight {
 		this.marker.destroy();
 	}
 
-	/** Copies the item's tiles from the Furniture layer and lightens them inside `region`, outline excluded. */
+	/** Copies the item's tiles from the Furniture and Foreground layers and lightens them inside `region`, outline excluded. */
 	private createLitTexture(
 		scene: Phaser.Scene,
 		map: Phaser.Tilemaps.Tilemap,
@@ -154,20 +166,34 @@ export class StationHighlight {
 			return false;
 		}
 
-		// Every row of the item's tiles, so a tall item such as the easel lightens whole.
+		// Every row of the item's tiles, so a tall item such as the easel lightens whole. An item drawn partly on the
+		// Foreground layer, such as the garden tree's canopy, lightens there too.
+		let drawn = false;
+
 		for (let y = 0; y < rect.height; y += map.tileHeight) {
 			for (let x = 0; x < rect.width; x += map.tileWidth) {
-				const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + y + 1, false, undefined, 'Furniture');
-				const tileset = tile?.tileset;
-				const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
-				const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
+				for (const layer of HIGHLIGHT_LAYERS) {
+					if (!map.getLayer(layer)) {
+						continue;
+					}
 
-				if (!tileset || !coordinates || !source) {
-					return false;
+					const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + y + 1, false, undefined, layer);
+					const tileset = tile?.tileset;
+					const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
+					const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
+
+					if (!tileset || !coordinates || !source) {
+						continue;
+					}
+
+					context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, y, tileset.tileWidth, tileset.tileHeight);
+					drawn = true;
 				}
-
-				context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, y, tileset.tileWidth, tileset.tileHeight);
 			}
+		}
+
+		if (!drawn) {
+			return false;
 		}
 
 		const image = context.getImageData(region.x, region.y, region.width, region.height);

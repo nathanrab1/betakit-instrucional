@@ -12,6 +12,8 @@
 	import { COFFEE_MS } from '../map/coffeeStation';
 	import { BENCH_TEST_MESSAGE, BENCH_TEST_PARAM, readBenchTest, type BenchTestMessage } from '../bench/testMessage';
 	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
+	import { APPLE_GRID, bitesAt, drawApple } from '../map/bigApple';
+	import { EATING_MS } from '../map/treeStation';
 
 	let host: HTMLDivElement | undefined = $state();
 	let status = $state('Carregando o mapa…');
@@ -56,6 +58,15 @@
 	/** A module whose test circuit waits for the bench to open: “testar na bancada” on the module cards. */
 	let benchTest: string | null = null;
 	/** The module cabinet: near it, and the module cards open; the cards stay loaded once opened. */
+	/** The garden tree: near it, watering it, its apples grown, and eating one (the big apple over the map). */
+	let treeNear = $state(false);
+	let treeBusy = $state(false);
+	let treeApples = $state(false);
+	let treeEating = $state(false);
+	let appleCanvas: HTMLCanvasElement | undefined = $state();
+	/** The garden birds: near them, and throwing them seeds. */
+	let birdsNear = $state(false);
+	let birdsFeeding = $state(false);
 	let cabinetNear = $state(false);
 	let cabinetOpen = $state(false);
 	let cabinetLoaded = $state(false);
@@ -134,6 +145,33 @@
 				drawCup(context, { tilt: 0, level: full ? 1 : 0, steam: full ? 1 : 0 }, 0);
 			} else {
 				drawCup(context, cupPose(progress), elapsed / 1000);
+			}
+
+			frame = requestAnimationFrame(draw);
+		};
+
+		draw(start);
+		return () => cancelAnimationFrame(frame);
+	});
+
+	// The big apple over `EATING_MS`: whole, then one bite after another (a step each, so reduced motion keeps it).
+	$effect(() => {
+		const context = treeEating ? appleCanvas?.getContext('2d') : null;
+
+		if (!context) {
+			return;
+		}
+
+		const start = performance.now();
+		let shown = -1;
+		let frame = 0;
+
+		const draw = (now: number): void => {
+			const bites = bitesAt(Math.min(1, (now - start) / EATING_MS));
+
+			if (bites !== shown) {
+				shown = bites;
+				drawApple(context, bites);
 			}
 
 			frame = requestAnimationFrame(draw);
@@ -305,6 +343,16 @@
 					}
 
 					benchTest = null;
+				},
+				onTreeChange: (state) => {
+					treeNear = state.near;
+					treeBusy = state.busy;
+					treeApples = state.apples;
+					treeEating = state.eating;
+				},
+				onBirdsChange: (state) => {
+					birdsNear = state.near;
+					birdsFeeding = state.busy;
 				},
 				onCabinetChange: (state) => {
 					cabinetNear = state.near;
@@ -505,6 +553,14 @@
 		}
 	});
 
+	function feedBirds(): void {
+		session?.feedBirds();
+	}
+
+	function useTree(): void {
+		session?.useTree();
+	}
+
 	function useCabinet(): void {
 		session?.useCabinet();
 	}
@@ -589,8 +645,20 @@
 	{#if status}
 		<p class="status">{status}</p>
 	{/if}
+	{#if birdsFeeding}
+		<p class="visually-hidden" role="status">dando comida aos passarinhos</p>
+	{/if}
+	{#if treeBusy && !treeEating}
+		<p class="visually-hidden" role="status">regando a árvore</p>
+	{/if}
+	{#if treeEating}
+		<div class="snack">
+			<canvas bind:this={appleCanvas} width={APPLE_GRID} height={APPLE_GRID} aria-hidden="true"></canvas>
+			<p class="visually-hidden" role="status">comendo uma maçã</p>
+		</div>
+	{/if}
 	{#if coffeeDrinking}
-		<div class="coffee">
+		<div class="snack">
 			<canvas bind:this={cupCanvas} width={CUP_GRID} height={CUP_GRID} aria-hidden="true"></canvas>
 			<p class="visually-hidden" role="status">tomando um café</p>
 		</div>
@@ -652,6 +720,33 @@
 					<path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM7 10v3M5.5 11.5h3M16 11h.01M18 13h.01" />
 				</svg>
 				jogar videogame
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && treeNear && !treeBusy && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useTree}>
+				{#if treeApples}
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M12 8c-2-1.5-7-1.5-7 4.5C5 17 8 21 10 21c1 0 1.2-.6 2-.6s1 .6 2 .6c2 0 5-4 5-8.5C19 6.5 14 6.5 12 8zM12 8c0-2 1-4 3-5" />
+					</svg>
+					comer uma maçã
+				{:else}
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M4 10h11v9H4zM7 10V7a2.5 2.5 0 0 1 5 0v3M15 13l5-5M19 6l2 2M8 3v1M12 2v1" />
+					</svg>
+					regar a árvore
+				{/if}
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && birdsNear && !birdsFeeding && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={feedBirds}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M5 9h14l-2 11H7zM8 9c0-3 2-5 4-5s4 2 4 5M9 14h.01M12 16h.01M15 13h.01" />
+				</svg>
+				dar comida
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
@@ -813,7 +908,8 @@
 	}
 
 
-	.coffee {
+	/* The big coffee cup, or the big apple, over the map. */
+	.snack {
 		position: fixed;
 		z-index: 2;
 		top: 50%;
@@ -826,7 +922,7 @@
 		pointer-events: none;
 	}
 
-	.coffee canvas {
+	.snack canvas {
 		display: block;
 		width: 256px;
 		height: 256px;
@@ -835,19 +931,19 @@
 	}
 
 	@media (max-height: 480px) {
-		.coffee canvas {
+		.snack canvas {
 			width: 160px;
 			height: 160px;
 		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		.coffee {
-			animation: coffee-in var(--motion-duration-base) var(--motion-ease);
+		.snack {
+			animation: snack-in var(--motion-duration-base) var(--motion-ease);
 		}
 	}
 
-	@keyframes coffee-in {
+	@keyframes snack-in {
 		from {
 			opacity: 0;
 			transform: translate(-50%, -50%) scale(0.9);

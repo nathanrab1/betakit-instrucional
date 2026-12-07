@@ -31,10 +31,11 @@ export type SpatialView = {
 
 export type SpatialCamera = {
 	walkToRoom: (bounds: RoomBounds) => void;
+	/** Leaving a room for the garden: the garden view, without a fade. */
 	walkToOverview: () => void;
 	showRoom: (bounds: RoomBounds) => void;
 	showOverview: () => void;
-	/** Shows the garden: the fitted map, or on a phone-sized screen a closer view that follows the avatar. */
+	/** Shows the garden: a closer view that follows the avatar. */
 	showGarden: () => void;
 	fitMap: () => void;
 	holdFollow: () => void;
@@ -181,7 +182,7 @@ export class SpatialNavigator {
 		}
 	}
 
-	/** Puts the avatar in the garden, at the map's default spawn, and shows the overview; the garden has no frame. */
+	/** Puts the avatar in the garden, at the map's default spawn, and shows the garden view that follows it. */
 	goToGarden(): void {
 		const spawn = this.gardenSpawn;
 
@@ -291,7 +292,9 @@ export class SpatialNavigator {
 		if (this.mode === 'room') {
 			this.mode = 'overview';
 			this.focusedRoom = null;
+
 			this.camera.walkToOverview();
+
 			this.emit();
 		}
 	}

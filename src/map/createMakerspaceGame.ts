@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { ParticipantAvatar } from '../avatar/participant';
 import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
+import { TreeStation, findGardenTree, type TreeState } from './treeStation';
+import { GardenBirds } from './gardenBirds';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
 import { Station, findItemTile, widenOverItems, type StationState } from './station';
@@ -77,6 +79,8 @@ type MapHooks = {
 	onEaselChange?: (state: StationState) => void;
 	onBenchChange?: (state: StationState) => void;
 	onCabinetChange?: (state: StationState) => void;
+	onTreeChange?: (state: TreeState) => void;
+	onBirdsChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -138,6 +142,10 @@ export type MakerspaceSession = {
 	useCabinet: () => void;
 	/** Ends a module cards session and lets the avatar walk again. */
 	closeCabinet: () => void;
+	/** Waters the garden tree, or eats one of its apples, when the avatar stands by it. */
+	useTree: () => void;
+	/** Throws seeds to the garden birds, when the avatar stands by them. */
+	feedBirds: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
 	destroy: () => void;
@@ -161,8 +169,30 @@ const FRAME_CONTROL = 56;
 const COMPACT_SCREEN = 500;
 /** On a phone-sized screen, a room view shows this many world pixels of height, about nine tiles. */
 const COMPACT_VIEW_HEIGHT = 300;
+/** On a larger screen, the garden view shows this many world pixels of height, about twelve tiles. */
+const GARDEN_VIEW_HEIGHT = 400;
 /** On a phone-sized screen the avatar sits two 32 px tiles below the centre (world pixels), so more of the map above it shows. */
 const COMPACT_AVATAR_DROP = 64;
+/**
+ * In the fitted overview of a map taller than its overview rows, how close (world pixels) the avatar's feet may come
+ * to the view's bottom edge before the view slides down after it into the garden below.
+ */
+const OVERVIEW_FOLLOW_EDGE = 32;
+
+/** The map's `overview_rows` property: how many rows from the top the fitted overview frames. Absent: all of them. */
+function readOverviewRows(data: unknown): number | null {
+	const properties = (data as { properties?: unknown } | undefined)?.properties;
+
+	if (!Array.isArray(properties)) {
+		return null;
+	}
+
+	const property = properties.find(
+		(candidate): candidate is { name: string; value: unknown } =>
+			typeof candidate === 'object' && candidate !== null && (candidate as { name?: unknown }).name === 'overview_rows',
+	);
+	return typeof property?.value === 'number' && property.value > 0 ? property.value : null;
+}
 
 function compactScreen(): boolean {
 	return Math.min(window.innerWidth, window.innerHeight) <= COMPACT_SCREEN;
@@ -246,6 +276,11 @@ class MapCamera {
 	private userAdjusted = false;
 	private roomBounds: RoomBounds | null = null;
 	private roomCeiling = 0;
+	/**
+	 * The room view keeps the garden's zoom and follows the avatar, instead of framing the room: set when walking in
+	 * from the garden into a room whose frame would zoom out (on a larger screen; a phone always follows).
+	 */
+	private roomFollows = false;
 	private anim: CameraAnim | null = null;
 	private pointerHooks: PointerHooks | null = null;
 	private tapPointerId = -1;
@@ -258,6 +293,11 @@ class MapCamera {
 		private readonly worldWidth: number,
 		private readonly worldHeight: number,
 		private readonly onChange: (availability: CameraAvailability) => void,
+		/**
+		 * The height, from the top, that the fitted overview frames. The map may reach below it (more garden); the
+		 * camera then scrolls there, following the avatar.
+		 */
+		private readonly overviewHeight: number = worldHeight,
 	) {}
 
 	start(): void {
@@ -339,15 +379,26 @@ class MapCamera {
 	}
 
 	walkToRoom(bounds: RoomBounds): void {
+		const fromGarden = this.mode === 'overview';
 		this.mode = 'room';
 		this.userAdjusted = false;
 		this.followHeld = false;
 		// On a phone-sized screen the room view follows the avatar from the start.
 		this.followSuspended = !compactScreen();
+		this.roomFollows = false;
 		this.roomBounds = bounds;
 		const frame = this.composeRoomFrame();
 		this.roomCeiling = frame.zoom;
 		this.refreshMax();
+
+		// Walking in from the garden never zooms out: a room wider than the garden view keeps the garden's zoom,
+		// and the view follows the avatar through it, without a camera move.
+		if (fromGarden && !compactScreen() && frame.zoom < this.scene.cameras.main.zoomX) {
+			this.anim = null;
+			this.roomFollows = true;
+			this.followSuspended = false;
+			return;
+		}
 
 		// On a phone-sized screen the zoom is the same everywhere: walking through a door keeps the current view
 		// and goes on following the avatar, without a camera move.
@@ -359,45 +410,44 @@ class MapCamera {
 		this.startAnim(`room:${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`, frame);
 	}
 
+	/**
+	 * The avatar walked out of a room into the garden: the garden view, with no fade and no zoom move. A room seen at
+	 * the garden's zoom (`roomFollows`), and every room on a phone-sized screen, keeps the current view and goes on
+	 * following; any other room switches to the garden view at once.
+	 */
 	walkToOverview(): void {
+		if (!compactScreen() && !this.roomFollows) {
+			this.showGarden();
+			return;
+		}
+
+		this.roomFollows = false;
 		this.mode = 'overview';
 		this.userAdjusted = false;
 		this.followHeld = false;
 		this.roomBounds = null;
 		this.roomCeiling = 0;
 		this.refreshMax();
-
-		// On a phone-sized screen, leaving a room for the garden keeps the current view and goes on following the
-		// avatar, without a camera move.
-		if (compactScreen()) {
-			this.anim = null;
-			this.followSuspended = false;
-			return;
-		}
-
-		this.startAnim('overview', this.composeOverviewFrame());
+		this.anim = null;
+		this.followSuspended = false;
 	}
 
-	/** The avatar is in the garden: the fitted map, or on a phone-sized screen the room zoom around the avatar. */
+	/** The avatar is in the garden: a closer view around the avatar that follows it (`composeGardenFrame`). */
 	showGarden(): void {
+		this.roomFollows = false;
 		this.mode = 'overview';
 		this.userAdjusted = false;
 		this.followHeld = false;
 		this.roomBounds = null;
 		this.roomCeiling = 0;
 		this.refreshMax();
-
-		if (!compactScreen()) {
-			this.fitMap();
-			return;
-		}
-
 		this.anim = null;
 		this.followSuspended = false;
 		this.applyFrame(this.composeGardenFrame());
 	}
 
 	showRoom(bounds: RoomBounds): void {
+		this.roomFollows = false;
 		this.anim = null;
 		this.mode = 'room';
 		this.userAdjusted = false;
@@ -412,6 +462,7 @@ class MapCamera {
 	}
 
 	showOverview(): void {
+		this.roomFollows = false;
 		this.mode = 'overview';
 		this.userAdjusted = false;
 		this.followHeld = false;
@@ -468,10 +519,15 @@ class MapCamera {
 		const camera = this.scene.cameras.main;
 
 		if (this.mode === 'room') {
-			if (compactScreen() ? this.followSuspended : !this.userAdjusted || this.followSuspended || camera.zoomX <= this.roomCeiling * 1.05) {
+			const followsAvatar = compactScreen() || this.roomFollows;
+
+			if (followsAvatar ? this.followSuspended : !this.userAdjusted || this.followSuspended || camera.zoomX <= this.roomCeiling * 1.05) {
 				return;
 			}
-		} else if (this.followSuspended || this.isFitted(camera.zoomX) || camera.width < 1 || camera.height < 1) {
+		} else if (this.followSuspended || camera.width < 1 || camera.height < 1) {
+			return;
+		} else if (this.isFitted(camera.zoomX)) {
+			this.followBelowOverview(worldY, delta);
 			return;
 		}
 
@@ -486,6 +542,25 @@ class MapCamera {
 		const blend = 1 - Math.exp(-FOLLOW_RESPONSE * seconds);
 		camera.scrollX = currentX + (worldX - currentX) * blend - camera.width / 2;
 		camera.scrollY = currentY + (worldY - currentY) * blend - camera.height / 2;
+		this.clampScroll();
+	}
+
+	/**
+	 * The fitted overview stays on the overview rows while the avatar is in them, and slides down only as far as
+	 * needed to keep the avatar in sight when it walks into the garden below them; it comes back as the avatar returns.
+	 */
+	private followBelowOverview(worldY: number, delta: number): void {
+		if (this.overviewHeight >= this.worldHeight) {
+			return;
+		}
+
+		const camera = this.scene.cameras.main;
+		const display = camera.height / camera.zoomY;
+		const currentY = camera.scrollY + camera.height / 2;
+		const targetY = Math.max(this.overviewHeight / 2, worldY + OVERVIEW_FOLLOW_EDGE - display / 2);
+		const seconds = Math.min(Math.max(delta, 0), 100) / 1000;
+		const blend = 1 - Math.exp(-FOLLOW_RESPONSE * seconds);
+		camera.scrollY = currentY + (targetY - currentY) * blend - camera.height / 2;
 		this.clampScroll();
 	}
 
@@ -723,16 +798,19 @@ class MapCamera {
 		return {
 			zoom: this.fitZoom,
 			centerX: this.worldWidth / 2,
-			centerY: this.worldHeight / 2,
+			centerY: this.overviewHeight / 2,
 		};
 	}
 
-	/** The phone-sized garden view: the same zoom as a phone-sized room, centred on the avatar. */
+	/**
+	 * The garden view, centred on the avatar: on a phone-sized screen the same zoom as a phone-sized room, on a
+	 * larger one `GARDEN_VIEW_HEIGHT` of the world in the screen's height.
+	 */
 	private composeGardenFrame(): CameraFrame {
 		const camera = this.scene.cameras.main;
 		this.updateLimits(camera.width, camera.height);
 		const target = this.target?.() ?? { x: this.worldWidth / 2, y: this.worldHeight / 2 };
-		const zoom = Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT);
+		const zoom = Math.max(this.fitZoom, camera.height / (compactScreen() ? COMPACT_VIEW_HEIGHT : GARDEN_VIEW_HEIGHT));
 		return { zoom, centerX: target.x, centerY: target.y - this.avatarDrop() };
 	}
 
@@ -935,7 +1013,7 @@ class MapCamera {
 	private center(): void {
 		const camera = this.scene.cameras.main;
 		camera.scrollX = this.worldWidth / 2 - camera.width / 2;
-		camera.scrollY = this.worldHeight / 2 - camera.height / 2;
+		camera.scrollY = this.overviewHeight / 2 - camera.height / 2;
 	}
 
 	private clampScroll(): void {
@@ -973,7 +1051,7 @@ class MapCamera {
 			return;
 		}
 
-		this.fitZoom = Math.min(width / this.worldWidth, height / this.worldHeight);
+		this.fitZoom = Math.min(width / this.worldWidth, height / this.overviewHeight);
 		this.refreshMax();
 	}
 
@@ -1013,6 +1091,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private easel: EaselStation | undefined;
 	private bench: Station | undefined;
 	private cabinet: Station | undefined;
+	private tree: TreeStation | undefined;
+	private birds: GardenBirds | undefined;
+	private birdsGlow: StationHighlight | undefined;
 	private laser: LaserCutter | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
@@ -1108,7 +1189,14 @@ class MakerspaceScene extends Phaser.Scene {
 			// The cut effects sit on the laser cutter's tiles, under the avatar.
 			this.laser = LaserCutter.create(this, map, mapData, avatarDepth - 0.25);
 			this.drawSignage();
-			this.cameraControl = new MapCamera(this, worldWidth, worldHeight, this.hooks.onCameraChange);
+			const overviewRows = readOverviewRows(mapData);
+			this.cameraControl = new MapCamera(
+				this,
+				worldWidth,
+				worldHeight,
+				this.hooks.onCameraChange,
+				overviewRows ? Math.min(worldHeight, overviewRows * map.tileHeight) : worldHeight,
+			);
 			this.registerCamera(this.cameraControl);
 			this.cameraControl.start();
 			const collisions = readCollisions(mapData);
@@ -1277,8 +1365,35 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet = cabinet;
 			}
 
+			const treeArea = findGardenTree(mapData);
+
+			if (treeArea) {
+				// The canopy is on the Foreground layer, so the tree's glow and its apples are drawn above it.
+				const treeGlow = new StationHighlight(this, map, treeArea, avatarDepth + 0.55, 'garden-tree');
+				this.highlights.push(treeGlow);
+				this.tree = new TreeStation(this, treeArea, this.avatar, avatarDepth + 0.2, avatarDepth + 0.6, (state) => {
+					treeGlow.setActive(state.near && !state.busy);
+					this.hooks.onTreeChange?.(state);
+				});
+			}
+
+			if (treeArea) {
+				// Five birds hop on the grass left of the tree, from its canopy's middle row down to its foot. The flock
+				// is a station: its marker follows the birds, since they move.
+				const field = { x: treeArea.x - 150, y: treeArea.y + 80, width: 130, height: 76 };
+				const birdsGlow = new StationHighlight(this, map, field, highlightDepth, 'garden-birds');
+				this.highlights.push(birdsGlow);
+				const birds = new GardenBirds(this, field, avatarDepth, this.avatar, (state) => {
+					birdsGlow.setActive(state.near && !state.busy);
+					birds.setLit(state.near && !state.busy);
+					this.hooks.onBirdsChange?.(state);
+				});
+				this.birds = birds;
+				this.birdsGlow = birdsGlow;
+			}
+
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet].filter(
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.tree?.station, this.birds?.station].filter(
 					(station) => station !== undefined,
 				);
 
@@ -1338,6 +1453,8 @@ class MakerspaceScene extends Phaser.Scene {
 				this.computer?.destroy();
 				this.bench?.destroy();
 				this.cabinet?.destroy();
+				this.tree?.destroy();
+				this.birds?.destroy();
 				this.avatar?.destroy();
 			});
 			this.hooks.onReady();
@@ -1353,8 +1470,19 @@ class MakerspaceScene extends Phaser.Scene {
 		this.computer?.update();
 		this.tv?.update();
 		this.easel?.update();
-		this.bench?.update();
-		this.cabinet?.update();
+		// The cabinet stands close to the bench, so their reaches overlap: only the closer one answers.
+		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
+		this.bench?.update(neighbours);
+		this.cabinet?.update(neighbours);
+		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
+		const garden = [this.tree?.station, this.birds?.station].filter((station) => station !== undefined);
+		this.tree?.update(garden);
+		this.birds?.update(garden);
+
+		if (this.birds && this.birdsGlow) {
+			const spot = this.birds.markerSpot();
+			this.birdsGlow.placeMarker(spot.x, spot.top);
+		}
 		this.laser?.update(time);
 
 		for (const highlight of this.highlights) {
@@ -1412,6 +1540,14 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useCabinet(): void {
 		this.cabinet?.start();
+	}
+
+	useTree(): void {
+		this.tree?.station.start();
+	}
+
+	feedBirds(): void {
+		this.birds?.station.start();
 	}
 
 	/** Ends a module cards session: the avatar can walk again. */
@@ -1698,6 +1834,8 @@ export function createMakerspaceGame(
 		goToBench: () => scene.goToBench(),
 		useCabinet: () => scene.useCabinet(),
 		closeCabinet: () => scene.closeCabinet(),
+		useTree: () => scene.useTree(),
+		feedBirds: () => scene.feedBirds(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		closeTv: () => scene.closeTv(),

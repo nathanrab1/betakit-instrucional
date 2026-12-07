@@ -122,6 +122,48 @@ export function widenOverItems(data: unknown, rect: StationRect, items: readonly
 	return { ...rect, width: widened };
 }
 
+/** World rectangle around every visible tile, on any layer, whose tileset properties give it this `item` value. */
+export function findItemArea(data: unknown, item: string): StationRect | null {
+	if (!isRecord(data) || !Array.isArray(data.layers) || !Array.isArray(data.tilesets)) {
+		return null;
+	}
+
+	const { width, tilewidth, tileheight } = data;
+
+	if (typeof width !== 'number' || typeof tilewidth !== 'number' || typeof tileheight !== 'number') {
+		return null;
+	}
+
+	const gids = itemGids(data.tilesets, [item]);
+	let left = Infinity;
+	let top = Infinity;
+	let right = -Infinity;
+	let bottom = -Infinity;
+
+	for (const layer of data.layers) {
+		if (!isRecord(layer) || layer.type !== 'tilelayer' || layer.visible === false || !Array.isArray(layer.data)) {
+			continue;
+		}
+
+		layer.data.forEach((value, index) => {
+			if (typeof value !== 'number' || !gids.has(value & GID_MASK)) {
+				return;
+			}
+
+			const column = index % width;
+			const row = Math.floor(index / width);
+			left = Math.min(left, column);
+			top = Math.min(top, row);
+			right = Math.max(right, column + 1);
+			bottom = Math.max(bottom, row + 1);
+		});
+	}
+
+	return Number.isFinite(left)
+		? { x: left * tilewidth, y: top * tileheight, width: (right - left) * tilewidth, height: (bottom - top) * tileheight }
+		: null;
+}
+
 /** World rectangle of the first visible tile whose tileset properties give it this `item` value. */
 export function findItemTile(data: unknown, item: string): StationRect | null {
 	if (!isRecord(data) || !Array.isArray(data.layers) || !Array.isArray(data.tilesets)) {
@@ -233,22 +275,27 @@ export class Station {
 		this.publish();
 	}
 
-	update(): void {
+	/**
+	 * `rivals` are stations whose reach can overlap this one's: where both reach the avatar, only the closer one
+	 * counts as near, so one place never lights up two pieces of furniture or starts both with E.
+	 */
+	update(rivals: readonly Station[] = []): void {
 		if (this.removed) {
 			return;
 		}
 
-		const pose = this.avatar.pose();
-		const { rect } = this;
-		// Collisions keep the feet out of the tile itself, so the box around it is the ring of places beside it.
-		const around = this.reach === 'around';
-		const side = around ? REACH_AROUND : REACH_SIDE;
-		const top = around ? rect.y - REACH_AROUND : rect.y + rect.height;
+		const distance = this.distance();
 		this.near =
-			pose.x >= rect.x - side &&
-			pose.x <= rect.x + rect.width + side &&
-			pose.y >= top &&
-			pose.y <= rect.y + rect.height + REACH_FRONT;
+			this.inReach() &&
+			!rivals.some((rival, index) => {
+				if (rival === this || rival.removed || !rival.inReach()) {
+					return false;
+				}
+
+				// At the same distance, the one listed first wins.
+				const other = rival.distance();
+				return other < distance || (other === distance && index < rivals.indexOf(this));
+			});
 
 		if (this.walking && !this.avatar.hasDestination()) {
 			this.walking = false;
@@ -256,6 +303,31 @@ export class Station {
 		}
 
 		this.publish();
+	}
+
+	/** Whether the avatar's feet are in the ring of places around the tile from which it can be used. */
+	private inReach(): boolean {
+		const pose = this.avatar.pose();
+		const { rect } = this;
+		// Collisions keep the feet out of the tile itself, so the box around it is the ring of places beside it.
+		const around = this.reach === 'around';
+		const side = around ? REACH_AROUND : REACH_SIDE;
+		const top = around ? rect.y - REACH_AROUND : rect.y + rect.height;
+		return (
+			pose.x >= rect.x - side &&
+			pose.x <= rect.x + rect.width + side &&
+			pose.y >= top &&
+			pose.y <= rect.y + rect.height + REACH_FRONT
+		);
+	}
+
+	/** How far the avatar's feet are from the tile's nearest edge (0 inside it). */
+	private distance(): number {
+		const pose = this.avatar.pose();
+		const { rect } = this;
+		const dx = Math.max(rect.x - pose.x, 0, pose.x - (rect.x + rect.width));
+		const dy = Math.max(rect.y - pose.y, 0, pose.y - (rect.y + rect.height));
+		return Math.hypot(dx, dy);
 	}
 
 	destroy(): void {
