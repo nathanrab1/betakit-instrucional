@@ -6,9 +6,9 @@ import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
-import { Station, findItemTile, widenOverItems, type StationState } from './station';
+import { Station, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
 import { LaserCutter } from './laserCutter';
-import { StationHighlight } from './stationHighlight';
+import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import type { LaserCut } from '../laser/cutMessage';
@@ -73,12 +73,15 @@ type MapHooks = {
 	onSpatialChange: (view: SpatialView) => void;
 	onCover: (apply: () => void) => void;
 	onDestination?: () => void;
+	/** The touch joystick to draw, or `null` when no finger holds it. */
+	onJoystick?: (view: JoystickView | null) => void;
 	onCoffeeChange?: (state: StationState) => void;
 	onComputerChange?: (state: StationState) => void;
 	onTvChange?: (state: StationState) => void;
 	onEaselChange?: (state: StationState) => void;
 	onBenchChange?: (state: StationState) => void;
 	onCabinetChange?: (state: StationState) => void;
+	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
 };
@@ -102,6 +105,10 @@ const ELECTRONICS_BENCH_TILES = { columns: 4, rows: 2 };
 /** Value of the `item` tile property of the module cabinet in the Eletrônica room (2 × 2 tiles, against the north wall). */
 const MODULE_CABINET_ITEM = 'module_cabinet';
 const MODULE_CABINET_TILES = { columns: 2, rows: 2 };
+/** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
+const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
+/** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
+const TUTORIAL_TOTEM_BASE = 56;
 /** The desk half drawn to the right of the laser computer's monitor half. */
 const LASER_DESK_ITEM = 'desk_computer';
 
@@ -142,6 +149,10 @@ export type MakerspaceSession = {
 	useCabinet: () => void;
 	/** Ends a module cards session and lets the avatar walk again. */
 	closeCabinet: () => void;
+	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
+	useTutorial: () => void;
+	/** Ends the tutorial and lets the avatar walk again. */
+	closeTutorial: () => void;
 	/** Waters the garden tree, or eats one of its apples, when the avatar stands by it. */
 	useTree: () => void;
 	/** Throws seeds to the garden birds, when the avatar stands by them. */
@@ -156,6 +167,14 @@ const MAX_ZOOM_FACTOR = 4;
 const BUTTON_ZOOM_FACTOR = 1.25;
 const WHEEL_ZOOM_SENSITIVITY = 0.0015;
 const DRAG_THRESHOLD = 4;
+/** In world px, how far above the avatar's feet the zoom anchors: about the middle of its body. */
+const AVATAR_BODY_RISE = 20;
+/** In CSS px, how far the joystick's knob may move from where the finger first touched. */
+export const JOYSTICK_REACH = 40;
+/** In CSS px, how far the knob must move before the avatar walks. */
+const JOYSTICK_DEAD_ZONE = 10;
+/** A touch held still this long, in milliseconds, shows the joystick without a drag. */
+const JOYSTICK_HOLD_MS = 250;
 const FOLLOW_RESPONSE = 8;
 /** World-pixel padding around a room when the camera frames it. */
 const ROOM_FRAME_MARGIN = 24;
@@ -198,7 +217,7 @@ function compactScreen(): boolean {
 	return Math.min(window.innerWidth, window.innerHeight) <= COMPACT_SCREEN;
 }
 
-type Gesture = 'idle' | 'drag' | 'pinch';
+type Gesture = 'idle' | 'drag' | 'pinch' | 'stick';
 
 type HeldView = {
 	zoom: number;
@@ -222,9 +241,14 @@ type CameraAnim = {
 	duration: number;
 };
 
+/** The touch joystick, in CSS px on the screen: where the finger first touched, and the knob's offset from it. */
+export type JoystickView = { x: number; y: number; knobX: number; knobY: number };
+
 type PointerHooks = {
 	onSelect: (x: number, y: number) => void;
 	onHover: (x: number, y: number) => void;
+	/** The touch joystick moved (`direction` is a unit vector, or zero inside the dead zone) or was released (`null`). */
+	onStick: (view: JoystickView | null, direction: { x: number; y: number }) => void;
 };
 
 function reducedMotion(): boolean {
@@ -264,8 +288,6 @@ class MapCamera {
 	private lastY = 0;
 	private dragDistance = 0;
 	private pinchDistance = 1;
-	private pinchMidX = 0;
-	private pinchMidY = 0;
 	private canZoomIn = false;
 	private canZoomOut = false;
 	private listening = false;
@@ -285,6 +307,9 @@ class MapCamera {
 	private pointerHooks: PointerHooks | null = null;
 	private tapPointerId = -1;
 	private multiTouch = false;
+	/** Where the current touch first went down, while it may still become the joystick. */
+	private touchStart: { x: number; y: number } | null = null;
+	private holdTimer = 0;
 	/** Where the avatar is, for the phone-sized room view; null until the avatar exists. */
 	private target: (() => { x: number; y: number }) | null = null;
 
@@ -325,6 +350,7 @@ class MapCamera {
 		}
 
 		this.listening = false;
+		this.endStick();
 		this.gesture = 'idle';
 		this.heldView = null;
 		this.followSuspended = false;
@@ -391,12 +417,20 @@ class MapCamera {
 		this.roomCeiling = frame.zoom;
 		this.refreshMax();
 
-		// Walking in from the garden never zooms out: a room wider than the garden view keeps the garden's zoom,
-		// and the view follows the avatar through it, without a camera move.
-		if (fromGarden && !compactScreen() && frame.zoom < this.scene.cameras.main.zoomX) {
+		// A room wider than the garden view is never framed whole: it is seen at the garden's zoom, the one the visit
+		// starts with, and the view follows the avatar through it. Walking in from the garden needs no camera move;
+		// walking in from a closer room, such as back into the Copa, eases out to that zoom with the walking camera move.
+		const garden = compactScreen() ? null : this.composeGardenFrame();
+
+		if (garden && frame.zoom < garden.zoom) {
 			this.anim = null;
 			this.roomFollows = true;
 			this.followSuspended = false;
+
+			if (!fromGarden) {
+				this.startAnim(`garden-zoom:${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`, garden);
+			}
+
 			return;
 		}
 
@@ -512,7 +546,8 @@ class MapCamera {
 	}
 
 	follow(worldX: number, worldY: number, delta: number): void {
-		if (this.followHeld || this.anim || portraitViewport() || this.gesture !== 'idle') {
+		// The joystick walks the avatar, so the camera keeps following it; a pan or a pinch holds the view.
+		if (this.followHeld || this.anim || portraitViewport() || (this.gesture !== 'idle' && this.gesture !== 'stick')) {
 			return;
 		}
 
@@ -567,7 +602,30 @@ class MapCamera {
 	private zoomBy(factor: number): void {
 		this.anim = null;
 		const camera = this.scene.cameras.main;
-		this.zoomAround(camera.zoomX * factor, camera.width / 2, camera.height / 2);
+		const anchor = this.zoomAnchor(camera.width / 2, camera.height / 2);
+		this.zoomAround(camera.zoomX * factor, anchor.x, anchor.y);
+	}
+
+	/**
+	 * Where every zoom (the + and − buttons, the wheel and the pinch) is anchored, in screen pixels: the avatar's body,
+	 * so the avatar stays still on the screen while the map grows or shrinks around it. An avatar off the screen anchors
+	 * at the nearest screen edge, so the zoom still heads its way; without an avatar, `fallbackX` and `fallbackY`.
+	 */
+	private zoomAnchor(fallbackX: number, fallbackY: number): { x: number; y: number } {
+		const camera = this.scene.cameras.main;
+		const avatar = this.target?.();
+
+		if (!avatar || camera.width < 1 || camera.height < 1) {
+			return { x: fallbackX, y: fallbackY };
+		}
+
+		const zoom = camera.zoomX || 1;
+		const x = (avatar.x - camera.scrollX - camera.width / 2 + camera.width / (2 * zoom)) * zoom;
+		const y = (avatar.y - AVATAR_BODY_RISE - camera.scrollY - camera.height / 2 + camera.height / (2 * zoom)) * zoom;
+		return {
+			x: Math.min(Math.max(x, 0), camera.width),
+			y: Math.min(Math.max(y, 0), camera.height),
+		};
 	}
 
 	private readonly onPointerDown = (pointer: Phaser.Input.Pointer): void => {
@@ -575,6 +633,7 @@ class MapCamera {
 
 		if (pointers.length >= 2) {
 			this.multiTouch = true;
+			this.endStick();
 			this.beginPinch(pointers[0], pointers[1]);
 			return;
 		}
@@ -584,6 +643,17 @@ class MapCamera {
 		this.lastY = pointer.y;
 		this.dragDistance = 0;
 		this.tapPointerId = pointer.id;
+
+		// On a touch screen a drag, or a touch held still, is the walking joystick instead of a camera pan.
+		if (pointer.wasTouch) {
+			this.touchStart = { x: pointer.x, y: pointer.y };
+			window.clearTimeout(this.holdTimer);
+			this.holdTimer = window.setTimeout(() => {
+				if (this.gesture === 'drag' && this.touchStart && this.downPointers().length === 1) {
+					this.beginStick(pointer);
+				}
+			}, JOYSTICK_HOLD_MS);
+		}
 	};
 
 	private readonly onPointerMove = (pointer: Phaser.Input.Pointer): void => {
@@ -593,11 +663,22 @@ class MapCamera {
 			this.multiTouch = true;
 
 			if (this.gesture !== 'pinch') {
+				this.endStick();
 				this.beginPinch(pointers[0], pointers[1]);
 				return;
 			}
 
 			this.updatePinch(pointers[0], pointers[1]);
+			return;
+		}
+
+		if (this.gesture === 'stick') {
+			const active = pointers[0];
+
+			if (active) {
+				this.moveStick(active);
+			}
+
 			return;
 		}
 
@@ -621,6 +702,11 @@ class MapCamera {
 			return;
 		}
 
+		if (active.wasTouch) {
+			this.beginStick(active);
+			return;
+		}
+
 		this.anim = null;
 		this.noteAdjusted();
 		this.suspendFollow();
@@ -631,6 +717,7 @@ class MapCamera {
 
 	private readonly onPointerUp = (pointer: Phaser.Input.Pointer): void => {
 		const select = this.consumeTap(pointer);
+		this.endStick();
 		this.settlePointers();
 
 		if (select) {
@@ -640,6 +727,7 @@ class MapCamera {
 
 	private readonly onPointerCancel = (): void => {
 		this.tapPointerId = -1;
+		this.endStick();
 		this.settlePointers();
 		this.scene.game.canvas.style.cursor = '';
 	};
@@ -659,11 +747,8 @@ class MapCamera {
 		this.anim = null;
 		this.noteAdjusted();
 		this.suspendFollow();
-		this.zoomAround(
-			this.scene.cameras.main.zoomX * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY),
-			pointer.x,
-			pointer.y,
-		);
+		const anchor = this.zoomAnchor(pointer.x, pointer.y);
+		this.zoomAround(this.scene.cameras.main.zoomX * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY), anchor.x, anchor.y);
 	};
 
 	private readonly onResize = (
@@ -919,6 +1004,44 @@ class MapCamera {
 		this.multiTouch = false;
 	}
 
+	/** The touch becomes the joystick, centred where it first went down; it is no longer a tap. */
+	private beginStick(pointer: Phaser.Input.Pointer): void {
+		window.clearTimeout(this.holdTimer);
+		const start = this.touchStart ?? { x: pointer.x, y: pointer.y };
+		this.touchStart = start;
+		this.gesture = 'stick';
+		this.tapPointerId = -1;
+		this.scene.game.canvas.style.cursor = '';
+		this.moveStick(pointer);
+	}
+
+	private moveStick(pointer: Phaser.Input.Pointer): void {
+		const start = this.touchStart;
+
+		if (!start) {
+			return;
+		}
+
+		const dx = pointer.x - start.x;
+		const dy = pointer.y - start.y;
+		const length = Math.hypot(dx, dy);
+		const reach = Math.min(length, JOYSTICK_REACH);
+		const knobX = length > 0 ? (dx / length) * reach : 0;
+		const knobY = length > 0 ? (dy / length) * reach : 0;
+		const direction = length >= JOYSTICK_DEAD_ZONE ? { x: dx / length, y: dy / length } : { x: 0, y: 0 };
+		this.pointerHooks?.onStick({ x: start.x, y: start.y, knobX, knobY }, direction);
+	}
+
+	private endStick(): void {
+		window.clearTimeout(this.holdTimer);
+		this.touchStart = null;
+
+		if (this.gesture === 'stick') {
+			this.gesture = 'idle';
+			this.pointerHooks?.onStick(null, { x: 0, y: 0 });
+		}
+	}
+
 	private hover(pointer: Phaser.Input.Pointer): void {
 		if (!this.pointerHooks) {
 			return;
@@ -957,8 +1080,6 @@ class MapCamera {
 		this.suspendFollow();
 		this.gesture = 'pinch';
 		this.pinchDistance = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
-		this.pinchMidX = (first.x + second.x) / 2;
-		this.pinchMidY = (first.y + second.y) / 2;
 	}
 
 	private updatePinch(first: Phaser.Input.Pointer, second: Phaser.Input.Pointer): void {
@@ -970,15 +1091,10 @@ class MapCamera {
 			return;
 		}
 
-		this.panBy(midX - this.pinchMidX, midY - this.pinchMidY);
-		this.zoomAround(
-			this.scene.cameras.main.zoomX * (distance / this.pinchDistance),
-			midX,
-			midY,
-		);
+		// The pinch zooms toward the avatar, which stays where it is on the screen; the fingers do not pan the view.
+		const anchor = this.zoomAnchor(midX, midY);
+		this.zoomAround(this.scene.cameras.main.zoomX * (distance / this.pinchDistance), anchor.x, anchor.y);
 		this.pinchDistance = distance;
-		this.pinchMidX = midX;
-		this.pinchMidY = midY;
 	}
 
 	private panBy(screenX: number, screenY: number): void {
@@ -1091,6 +1207,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private easel: EaselStation | undefined;
 	private bench: Station | undefined;
 	private cabinet: Station | undefined;
+	private tutorial: Station | undefined;
+	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private tree: TreeStation | undefined;
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
@@ -1365,6 +1484,46 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet = cabinet;
 			}
 
+			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
+
+			if (totemTile) {
+				const avatar = this.avatar;
+				// The totem stands in the garden against the house's wall, left of the entrance; it opens from any side.
+				const area = { x: totemTile.x, y: totemTile.y, width: totemTile.width, height: totemTile.height * 2 };
+				const totemGlow = new StationHighlight(this, map, area, highlightDepth, 'tutorial-totem');
+				this.highlights.push(totemGlow);
+				// The avatar can walk between the totem and the wall: the totem leaves its tile layer for an image of its
+				// own, sorted against the avatar each frame, so it hides the avatar behind it and not the one in front.
+				const totemImage = this.itemImage(map, area, 'tutorial-totem');
+
+				if (totemImage) {
+					map.removeTileAtWorldXY(area.x + 1, area.y + 1, true, false, undefined, 'Furniture');
+					map.removeTileAtWorldXY(area.x + 1, area.y + area.height / 2 + 1, true, false, undefined, 'Furniture');
+					this.totemSort = {
+						image: totemImage,
+						glow: totemGlow,
+						baseY: area.y + TUTORIAL_TOTEM_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				const tutorial: Station = new Station(
+					avatar,
+					area,
+					() => {
+						tutorial.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						totemGlow.setActive(state.near && !state.busy);
+						this.hooks.onTutorialChange?.(state);
+					},
+					'around',
+				);
+				this.tutorial = tutorial;
+			}
+
 			const treeArea = findGardenTree(mapData);
 
 			if (treeArea) {
@@ -1393,7 +1552,7 @@ class MakerspaceScene extends Phaser.Scene {
 			}
 
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.tree?.station, this.birds?.station].filter(
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.tutorial, this.tree?.station, this.birds?.station].filter(
 					(station) => station !== undefined,
 				);
 
@@ -1445,6 +1604,10 @@ class MakerspaceScene extends Phaser.Scene {
 
 					canvas.style.cursor = navigation.blocked(x, y) ? '' : 'crosshair';
 				},
+				onStick: (view, direction) => {
+					this.avatar?.setStick(direction.x, direction.y);
+					this.hooks.onJoystick?.(view);
+				},
 			});
 			this.events.once('shutdown', () => {
 				this.cameraControl?.stop();
@@ -1453,6 +1616,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.computer?.destroy();
 				this.bench?.destroy();
 				this.cabinet?.destroy();
+				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
 				this.avatar?.destroy();
@@ -1474,6 +1638,14 @@ class MakerspaceScene extends Phaser.Scene {
 		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
+		this.tutorial?.update();
+
+		if (this.totemSort && this.avatar) {
+			const sort = this.totemSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.005);
+		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
 		const garden = [this.tree?.station, this.birds?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
@@ -1544,6 +1716,42 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useTree(): void {
 		this.tree?.station.start();
+	}
+
+	/** An item's tiles as one image at the item's place, for an item sorted against the avatar; null if none drew. */
+	private itemImage(map: Phaser.Tilemaps.Tilemap, rect: StationRect, key: string): Phaser.GameObjects.Image | null {
+		const textureKey = `item-${key}`;
+
+		if (!this.textures.exists(textureKey)) {
+			const canvas = document.createElement('canvas');
+			canvas.width = rect.width;
+			canvas.height = rect.height;
+			const context = canvas.getContext('2d');
+
+			if (!context || !drawItemTiles(map, rect, context)) {
+				return null;
+			}
+
+			this.textures.addCanvas(textureKey, canvas);
+		}
+
+		const image = this.add.image(rect.x, rect.y, textureKey);
+		image.setOrigin(0, 0);
+		return image;
+	}
+
+	useTutorial(): void {
+		this.tutorial?.start();
+	}
+
+	/** Ends the tutorial: the avatar can walk again. */
+	closeTutorial(): void {
+		if (!this.tutorial?.isBusy) {
+			return;
+		}
+
+		this.tutorial.setBusy(false);
+		this.avatar?.resume();
 	}
 
 	feedBirds(): void {
@@ -1834,6 +2042,8 @@ export function createMakerspaceGame(
 		goToBench: () => scene.goToBench(),
 		useCabinet: () => scene.useCabinet(),
 		closeCabinet: () => scene.closeCabinet(),
+		useTutorial: () => scene.useTutorial(),
+		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
 		feedBirds: () => scene.feedBirds(),
 		paintEasel: (image) => scene.paintEasel(image),

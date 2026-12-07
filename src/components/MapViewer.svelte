@@ -3,9 +3,11 @@
 	import { loadParticipantAvatar } from '../avatar/participant';
 	import { publicUrl } from '../lib/publicUrl';
 	import OrientationNotice from './OrientationNotice.svelte';
+	import MapTutorial from './MapTutorial.svelte';
 	import { createMakerspaceGame } from '../map/createMakerspaceGame';
 	import type { MakerspaceSession } from '../map/createMakerspaceGame';
 	import type { MapManifest } from '../map/createMakerspaceGame';
+	import { JOYSTICK_REACH, type JoystickView } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
 	import { readLaserCut } from '../laser/cutMessage';
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
@@ -23,6 +25,8 @@
 	/** Where the avatar is, shown at the top centre of the screen. */
 	let placeTitle = $state('');
 	let covered = $state(false);
+	/** The touch joystick under the finger, or `null`. */
+	let joystick = $state<JoystickView | null>(null);
 	let walkHint = $state(true);
 	let coffeeNear = $state(false);
 	let coffeeDrinking = $state(false);
@@ -67,6 +71,9 @@
 	/** The garden birds: near them, and throwing them seeds. */
 	let birdsNear = $state(false);
 	let birdsFeeding = $state(false);
+	/** The tutorial totem left of the entrance: near it, and the tutorial opens. */
+	let tutorialNear = $state(false);
+	let tutorialOpen = $state(false);
 	let cabinetNear = $state(false);
 	let cabinetOpen = $state(false);
 	let cabinetLoaded = $state(false);
@@ -198,7 +205,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || tutorialOpen) {
 				return;
 			}
 
@@ -310,6 +317,9 @@
 				onSpatialChange: (view) => {
 					placeTitle = view.place;
 				},
+				onJoystick: (view) => {
+					joystick = view;
+				},
 				onDestination: () => {
 					walkHint = false;
 				},
@@ -353,6 +363,10 @@
 				onBirdsChange: (state) => {
 					birdsNear = state.near;
 					birdsFeeding = state.busy;
+				},
+				onTutorialChange: (state) => {
+					tutorialNear = state.near;
+					tutorialOpen = state.busy;
 				},
 				onCabinetChange: (state) => {
 					cabinetNear = state.near;
@@ -561,6 +575,16 @@
 		session?.useTree();
 	}
 
+	function useTutorial(): void {
+		session?.useTutorial();
+	}
+
+	/** The tutorial's close event: the avatar can walk again. */
+	function closeTutorial(): void {
+		session?.closeTutorial();
+		host?.focus({ preventScroll: true });
+	}
+
 	function useCabinet(): void {
 		session?.useCabinet();
 	}
@@ -638,6 +662,11 @@
 
 <div class="stage" inert={portrait}>
 	<div class="preview" bind:this={host} tabindex="-1"></div>
+	{#if joystick}
+		<div class="joystick" style:left="{joystick.x}px" style:top="{joystick.y}px" style:--reach="{JOYSTICK_REACH}px" aria-hidden="true">
+			<span class="knob" style:transform="translate({joystick.knobX}px, {joystick.knobY}px)"></span>
+		</div>
+	{/if}
 	<div class="cover" class:on={covered}></div>
 	{#if ready && placeTitle}
 		<p class="place" aria-live="polite">{placeTitle}</p>
@@ -700,6 +729,16 @@
 					<path d="M3 14h18M5 14v6M19 14v6M7 14v-4h4v4M14 14V8M12 8h4M9 10V7" />
 				</svg>
 				usar a bancada
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && tutorialNear && !tutorialOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useTutorial}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V15M12 18v.01M3 3h18v18H3z" />
+				</svg>
+				ver o tutorial
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
@@ -792,6 +831,7 @@
 			<iframe class="computer-screen" bind:this={benchFrame} src={benchSrc} title="bancada de eletrônica"></iframe>
 		{/if}
 	</dialog>
+	<MapTutorial open={tutorialOpen} onclose={closeTutorial} />
 	<dialog class="computer" bind:this={cabinetDialog} aria-labelledby="cabinet-title" onclose={closeCabinet}>
 		<header class="computer-bar">
 			<h2 id="cabinet-title">gaveteiro de módulos</h2>
@@ -866,6 +906,32 @@
 
 	.preview:focus {
 		outline: none;
+	}
+
+	/* The touch joystick, centred where the finger first touched: a light ring and a yellow knob, like the map buttons. */
+	.joystick {
+		position: fixed;
+		z-index: 1;
+		width: calc(var(--reach) * 2 + 24px);
+		height: calc(var(--reach) * 2 + 24px);
+		border: 4px solid var(--color-ink);
+		border-radius: 50%;
+		background: rgb(255 255 255 / 0.35);
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.knob {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 48px;
+		height: 48px;
+		margin: -24px 0 0 -24px;
+		border: 4px solid var(--color-ink);
+		border-radius: 50%;
+		background: var(--color-yellow);
+		box-shadow: 0 4px 0 var(--color-ink);
 	}
 
 	.preview :global(canvas) {

@@ -59,6 +59,8 @@ export class AvatarPresence {
 	/** The map's default spawn, where the visit starts: the garden entrance. */
 	readonly spawn: AvatarSpawn;
 	private readonly held = new Set<string>();
+	/** The touch joystick's direction, a unit vector, or zero when it is released or inside its dead zone. */
+	private stick = { x: 0, y: 0 };
 	private readonly orientation: MediaQueryList;
 	private facing: string;
 	private moving = false;
@@ -196,6 +198,11 @@ export class AvatarPresence {
 		this.clearRoute();
 	}
 
+	/** Walks the avatar the joystick's way at the walking speed, like held arrow keys; zero stops it. */
+	setStick(x: number, y: number): void {
+		this.stick = { x, y };
+	}
+
 	suspend(): void {
 		this.suspended = true;
 		this.clearRoute();
@@ -260,12 +267,15 @@ export class AvatarPresence {
 			this.hadInput = false;
 		}
 
-		const input = movementVector(
-			this.held.has('ArrowLeft') || this.held.has('KeyA'),
-			this.held.has('ArrowRight') || this.held.has('KeyD'),
-			this.held.has('ArrowUp') || this.held.has('KeyW'),
-			this.held.has('ArrowDown') || this.held.has('KeyS'),
-		);
+		const stickHeld = (this.stick.x !== 0 || this.stick.y !== 0) && active && !this.suspended && this.sessionActive();
+		const input = stickHeld
+			? this.stick
+			: movementVector(
+					this.held.has('ArrowLeft') || this.held.has('KeyA'),
+					this.held.has('ArrowRight') || this.held.has('KeyD'),
+					this.held.has('ArrowUp') || this.held.has('KeyW'),
+					this.held.has('ArrowDown') || this.held.has('KeyS'),
+				);
 		const hasInput = input.x !== 0 || input.y !== 0;
 
 		if (hasInput && !this.hadInput && !this.suspended) {
@@ -282,7 +292,9 @@ export class AvatarPresence {
 		if (!hasInput && this.destination) {
 			this.followRoute(seconds, delta);
 		} else {
-			this.facing = facingFromInput(input.x, input.y, this.facing);
+			// The joystick turns the avatar toward its stronger axis, as a single arrow key would.
+			const across = Math.abs(input.x) >= Math.abs(input.y);
+			this.facing = facingFromInput(across ? input.x : 0, across ? 0 : input.y, this.facing);
 			const next = integrateAvatar(
 				this.sprite.x,
 				this.sprite.y,

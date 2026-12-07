@@ -26,6 +26,39 @@ const MARKER_ART = [
 
 export type HighlightRegion = { x: number; y: number; width: number; height: number };
 
+/**
+ * Draws an item's tiles from the Furniture and Foreground layers into `context`, its top-left at (0, 0): every row of
+ * the item, so a tall item such as the easel comes whole, and an item drawn partly on the Foreground layer, such as the
+ * garden tree's canopy, too. Returns whether any tile was drawn.
+ */
+export function drawItemTiles(map: Phaser.Tilemaps.Tilemap, rect: StationRect, context: CanvasRenderingContext2D): boolean {
+	let drawn = false;
+
+	for (let y = 0; y < rect.height; y += map.tileHeight) {
+		for (let x = 0; x < rect.width; x += map.tileWidth) {
+			for (const layer of HIGHLIGHT_LAYERS) {
+				if (!map.getLayer(layer)) {
+					continue;
+				}
+
+				const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + y + 1, false, undefined, layer);
+				const tileset = tile?.tileset;
+				const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
+				const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
+
+				if (!tileset || !coordinates || !source) {
+					continue;
+				}
+
+				context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, y, tileset.tileWidth, tileset.tileHeight);
+				drawn = true;
+			}
+		}
+	}
+
+	return drawn;
+}
+
 function reducedMotion(): boolean {
 	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -115,6 +148,11 @@ export class StationHighlight {
 		this.marker.setVisible(active);
 	}
 
+	/** Moves the lightened copy to another depth, for an item drawn in front of or behind the avatar by turns. */
+	setDepth(depth: number): void {
+		this.lit?.setDepth(depth);
+	}
+
 	/** Moves the marker so its tip sits just above (`x`, `top`), for an item that moves, such as the garden birds. */
 	placeMarker(x: number, top: number): void {
 		if (this.removed) {
@@ -166,31 +204,7 @@ export class StationHighlight {
 			return false;
 		}
 
-		// Every row of the item's tiles, so a tall item such as the easel lightens whole. An item drawn partly on the
-		// Foreground layer, such as the garden tree's canopy, lightens there too.
-		let drawn = false;
-
-		for (let y = 0; y < rect.height; y += map.tileHeight) {
-			for (let x = 0; x < rect.width; x += map.tileWidth) {
-				for (const layer of HIGHLIGHT_LAYERS) {
-					if (!map.getLayer(layer)) {
-						continue;
-					}
-
-					const tile = map.getTileAtWorldXY(rect.x + x + 1, rect.y + y + 1, false, undefined, layer);
-					const tileset = tile?.tileset;
-					const coordinates = tile && tileset ? (tileset.getTileTextureCoordinates(tile.index) as { x: number; y: number } | null) : null;
-					const source = tileset?.image?.getSourceImage() as CanvasImageSource | undefined;
-
-					if (!tileset || !coordinates || !source) {
-						continue;
-					}
-
-					context.drawImage(source, coordinates.x, coordinates.y, tileset.tileWidth, tileset.tileHeight, x, y, tileset.tileWidth, tileset.tileHeight);
-					drawn = true;
-				}
-			}
-		}
+		const drawn = drawItemTiles(map, rect, context);
 
 		if (!drawn) {
 			return false;
