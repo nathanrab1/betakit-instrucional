@@ -164,7 +164,9 @@
 	<line class="leg" x1="-5" y1="-2.6" x2="5" y2="-2.6" />
 	<circle class="ink" cx="5.6" cy="-2.6" r="1.1" />
 {:else if def.art === 'contato'}
-	<rect class="line" x="-6" y="-7" width="12" height="7" />
+	<!-- The touch sensor's chip is black, like the real part. -->
+	<rect class="body" x="-6" y="-7" width="12" height="7" />
+	<circle class="hole-ring" cx="-4.2" cy="-5.2" r="0.7" />
 	{#each [-4, -1.3, 1.3, 4] as x (x)}
 		<line class="leg" x1={x} y1="-8.6" x2={x} y2="-7" />
 		<line class="leg" x1={x} y1="0" x2={x} y2="1.6" />
@@ -203,9 +205,10 @@
 	/>
 	<circle class="glint" cx="-1.8" cy="-8.6" r="1.3" />
 {:else if def.art === 'buzzer'}
-	<circle class="line" cx="0" cy="-4.4" r="6.6" />
-	<circle class="line" cx="0" cy="-4.4" r="1.6" />
-	<text class="mark" x="-4.6" y="-6.6">+</text>
+	<!-- The buzzer is black, like the real part: its sound hole and the + mark show light on it. -->
+	<circle class="body" cx="0" cy="-4.4" r="6.6" />
+	<circle class="hole-ring" cx="0" cy="-4.4" r="1.6" />
+	<text class="mark light" x="-4.6" y="-6.6">+</text>
 	{#each [1, 2, 3].filter((wave) => signal > 0 && wave <= Math.ceil(signal * 3)) as wave (wave)}
 		<path class="wave" d="M{7.4 + wave * 2.2},{-4.4 - 2.4 - wave} q{1.6 + wave * 0.4},{2.4 + wave} 0,{4.8 + wave * 2}" />
 	{/each}
@@ -266,7 +269,8 @@
 	<rect class="line" x="-2.4" y="-30" width="1.8" height="1.4" />
 	<!-- The slide switch, and the battery wires' two pads. -->
 	<rect class="line" x="3.4" y="-26.4" width="11" height="4.4" />
-	<rect class="control" x={on ? 9.6 : 4.4} y="-27.6" width="3.8" height="4" />
+	<!-- On with the knob to the left, as on the real board. -->
+	<rect class="control" x={on ? 4.4 : 9.6} y="-27.6" width="3.8" height="4" />
 	{#each [-2.6, 4.9] as x (x)}
 		<circle class="leg" cx={x} cy="-18.1" r="0.9" />
 	{/each}
@@ -411,6 +415,16 @@
 
 	.body {
 		fill: var(--color-ink);
+	}
+
+	.hole-ring {
+		fill: var(--color-ink);
+		stroke: var(--color-white);
+		stroke-width: 0.6;
+	}
+
+	.mark.light {
+		fill: var(--color-white);
 	}
 
 	.plug {

@@ -10,6 +10,7 @@
 	import { readLaserCut } from '../laser/cutMessage';
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
 	import { COFFEE_MS } from '../map/coffeeStation';
+	import { BENCH_TEST_MESSAGE, BENCH_TEST_PARAM, readBenchTest, type BenchTestMessage } from '../bench/testMessage';
 	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
 
 	let host: HTMLDivElement | undefined = $state();
@@ -50,6 +51,16 @@
 	let benchLoaded = $state(false);
 	let benchDialog: HTMLDialogElement | undefined = $state();
 	let benchFrame: HTMLIFrameElement | undefined = $state();
+	/** The bench page's address, set when it first loads; it carries a module to test when the cards sent one. */
+	let benchSrc = $state('');
+	/** A module whose test circuit waits for the bench to open: “testar na bancada” on the module cards. */
+	let benchTest: string | null = null;
+	/** The module cabinet: near it, and the module cards open; the cards stay loaded once opened. */
+	let cabinetNear = $state(false);
+	let cabinetOpen = $state(false);
+	let cabinetLoaded = $state(false);
+	let cabinetDialog: HTMLDialogElement | undefined = $state();
+	let cabinetFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -149,7 +160,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen) {
 				return;
 			}
 
@@ -170,6 +181,20 @@
 		/** A cut file saved on the laser computer: close its screen so the participant watches the laser cut. */
 		const onMessage = (event: MessageEvent): void => {
 			if (event.origin !== window.location.origin) {
+				return;
+			}
+
+			// The module cards: “testar na bancada” closes them and walks the avatar to the bench, which opens with
+			// the module's test circuit.
+			if (cabinetFrame && event.source === cabinetFrame.contentWindow) {
+				const module = readBenchTest(event.data);
+
+				if (module) {
+					benchTest = module;
+					session?.closeCabinet();
+					session?.goToBench();
+				}
+
 				return;
 			}
 
@@ -266,8 +291,27 @@
 					benchNear = state.near;
 					benchOpen = state.busy;
 
-					if (state.busy) {
+					if (!state.busy) {
+						return;
+					}
+
+					if (!benchLoaded) {
+						const query = benchTest ? `?${BENCH_TEST_PARAM}=${encodeURIComponent(benchTest)}` : '';
+						benchSrc = `${publicUrl('bancada/')}${query}`;
 						benchLoaded = true;
+					} else if (benchTest) {
+						const message: BenchTestMessage = { type: BENCH_TEST_MESSAGE, module: benchTest };
+						benchFrame?.contentWindow?.postMessage(message, window.location.origin);
+					}
+
+					benchTest = null;
+				},
+				onCabinetChange: (state) => {
+					cabinetNear = state.near;
+					cabinetOpen = state.busy;
+
+					if (state.busy) {
+						cabinetLoaded = true;
 					}
 				},
 				onTvChange: (state) => {
@@ -461,6 +505,31 @@
 		}
 	});
 
+	function useCabinet(): void {
+		session?.useCabinet();
+	}
+
+	/** The module cards dialog's close event: the avatar can walk again. */
+	function closeCabinet(): void {
+		session?.closeCabinet();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = cabinetDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (cabinetOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => cabinetFrame?.focus());
+		} else if (!cabinetOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -566,6 +635,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && cabinetNear && !cabinetOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useCabinet}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 3h16v18H4zM4 9h16M4 15h16M10 6h4M10 12h4M10 18h4" />
+				</svg>
+				abrir o gaveteiro
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -615,7 +694,20 @@
 			</button>
 		</header>
 		{#if benchLoaded}
-			<iframe class="computer-screen" bind:this={benchFrame} src={publicUrl('bancada/')} title="bancada de eletrônica"></iframe>
+			<iframe class="computer-screen" bind:this={benchFrame} src={benchSrc} title="bancada de eletrônica"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={cabinetDialog} aria-labelledby="cabinet-title" onclose={closeCabinet}>
+		<header class="computer-bar">
+			<h2 id="cabinet-title">gaveteiro de módulos</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => cabinetDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if cabinetLoaded}
+			<iframe class="computer-screen" bind:this={cabinetFrame} src={publicUrl('fichas/')} title="fichas dos módulos"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>
@@ -937,12 +1029,18 @@
 		background: var(--color-bg-editorial);
 	}
 
+	/* On a phone every station dialog takes the whole screen, without a frame, and the map does not show around it. */
+	@media (max-height: 500px), (max-width: 900px) {
+		.computer {
+			width: 100vw;
+			height: 100dvh;
+			border: 0;
+			box-shadow: none;
+		}
+	}
+
 	/* On a short screen every station dialog takes more of the height and its bar is thinner. */
 	@media (max-height: 480px) {
-		.computer {
-			height: calc(100dvh - 2 * var(--space-3));
-		}
-
 		.computer-bar h2 {
 			padding: 0 var(--space-3);
 			font-size: var(--text-body-sm);

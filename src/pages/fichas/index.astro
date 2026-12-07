@@ -1,0 +1,27 @@
+---
+import "../../styles/global.css";
+import ModuleCards from "../../components/ModuleCards.svelte";
+import { parseModuleCards } from "../../editorial/moduleCards";
+import markdown from "../../editorial/eletronica/fichas-modulos.md?raw";
+
+const book = parseModuleCards(markdown);
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — fichas dos módulos</title>
+	</head>
+	<body>
+		<ModuleCards client:only="svelte" book={book} />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+		background: var(--color-bg-editorial);
+	}
+</style>

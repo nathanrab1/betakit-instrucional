@@ -677,6 +677,30 @@
 		border-right: var(--stroke-button) solid var(--color-border);
 	}
 
+	/* The panel's scroll bar stays in sight, so it is clear there is more below: a light track with an ink edge and
+	   a purple thumb, the colour of usable things. */
+	.panel::-webkit-scrollbar {
+		width: 14px;
+	}
+
+	.panel::-webkit-scrollbar-track {
+		background: var(--color-white);
+		border-left: var(--stroke-1) solid var(--color-border);
+	}
+
+	.panel::-webkit-scrollbar-thumb {
+		background: var(--color-purple);
+		border: var(--stroke-1) solid var(--color-border);
+		border-right: 0;
+	}
+
+	@supports not selector(::-webkit-scrollbar) {
+		.panel {
+			scrollbar-color: var(--color-purple) var(--color-white);
+			scrollbar-width: auto;
+		}
+	}
+
 	h1 {
 		margin: 0;
 		color: var(--color-fg-strong);

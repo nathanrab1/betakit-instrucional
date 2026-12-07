@@ -76,6 +76,7 @@ type MapHooks = {
 	onTvChange?: (state: StationState) => void;
 	onEaselChange?: (state: StationState) => void;
 	onBenchChange?: (state: StationState) => void;
+	onCabinetChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -94,6 +95,9 @@ const TV_REGION = { x: 8, y: 4, width: 48, height: 28 };
 /** Value of the `item` tile property of the electronics bench in the Eletrônica room (4 × 2 tiles). */
 const ELECTRONICS_BENCH_ITEM = 'electronics_bench';
 const ELECTRONICS_BENCH_TILES = { columns: 4, rows: 2 };
+/** Value of the `item` tile property of the module cabinet in the Eletrônica room (2 × 2 tiles, against the north wall). */
+const MODULE_CABINET_ITEM = 'module_cabinet';
+const MODULE_CABINET_TILES = { columns: 2, rows: 2 };
 /** The desk half drawn to the right of the laser computer's monitor half. */
 const LASER_DESK_ITEM = 'desk_computer';
 
@@ -128,6 +132,12 @@ export type MakerspaceSession = {
 	useBench: () => void;
 	/** Ends a bench session and lets the avatar walk again. */
 	closeBench: () => void;
+	/** Walks the avatar to the electronics bench and opens it on arrival, as a tap on the bench does. */
+	goToBench: () => void;
+	/** At the module cabinet: opens the module cards, reported as `busy` through `onCabinetChange`. */
+	useCabinet: () => void;
+	/** Ends a module cards session and lets the avatar walk again. */
+	closeCabinet: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
 	destroy: () => void;
@@ -1002,6 +1012,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private tv: TvStation | undefined;
 	private easel: EaselStation | undefined;
 	private bench: Station | undefined;
+	private cabinet: Station | undefined;
 	private laser: LaserCutter | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
@@ -1236,8 +1247,38 @@ class MakerspaceScene extends Phaser.Scene {
 				this.bench = bench;
 			}
 
+			const cabinetTile = findItemTile(mapData, MODULE_CABINET_ITEM);
+
+			if (cabinetTile) {
+				const avatar = this.avatar;
+				// The cabinet stands in the corner against the north wall; it opens from anywhere close to it: below, beside
+				// or at a corner.
+				const area = {
+					x: cabinetTile.x,
+					y: cabinetTile.y,
+					width: cabinetTile.width * MODULE_CABINET_TILES.columns,
+					height: cabinetTile.height * MODULE_CABINET_TILES.rows,
+				};
+				const cabinetGlow = new StationHighlight(this, map, area, highlightDepth, 'module-cabinet');
+				this.highlights.push(cabinetGlow);
+				const cabinet: Station = new Station(
+					avatar,
+					area,
+					() => {
+						cabinet.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						cabinetGlow.setActive(state.near && !state.busy);
+						this.hooks.onCabinetChange?.(state);
+					},
+					'around',
+				);
+				this.cabinet = cabinet;
+			}
+
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench].filter(
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet].filter(
 					(station) => station !== undefined,
 				);
 
@@ -1296,6 +1337,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.coffee?.destroy();
 				this.computer?.destroy();
 				this.bench?.destroy();
+				this.cabinet?.destroy();
 				this.avatar?.destroy();
 			});
 			this.hooks.onReady();
@@ -1312,6 +1354,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.tv?.update();
 		this.easel?.update();
 		this.bench?.update();
+		this.cabinet?.update();
 		this.laser?.update(time);
 
 		for (const highlight of this.highlights) {
@@ -1360,6 +1403,24 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.bench.setBusy(false);
+		this.avatar?.resume();
+	}
+
+	goToBench(): void {
+		this.bench?.request();
+	}
+
+	useCabinet(): void {
+		this.cabinet?.start();
+	}
+
+	/** Ends a module cards session: the avatar can walk again. */
+	closeCabinet(): void {
+		if (!this.cabinet?.isBusy) {
+			return;
+		}
+
+		this.cabinet.setBusy(false);
 		this.avatar?.resume();
 	}
 
@@ -1634,6 +1695,9 @@ export function createMakerspaceGame(
 		closeEasel: () => scene.closeEasel(),
 		useBench: () => scene.useBench(),
 		closeBench: () => scene.closeBench(),
+		goToBench: () => scene.goToBench(),
+		useCabinet: () => scene.useCabinet(),
+		closeCabinet: () => scene.closeCabinet(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		closeTv: () => scene.closeTv(),

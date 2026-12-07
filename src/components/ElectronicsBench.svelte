@@ -15,6 +15,8 @@
 		type Part,
 		type Turn,
 	} from '../bench/geometry';
+	import { PRESETS, testPreset, type Preset } from '../bench/presets';
+	import { BENCH_TEST_PARAM, readBenchTest } from '../bench/testMessage';
 	import { readBenchSession, writeBenchSession } from '../bench/session';
 	import { DEFAULT_LEVEL, HELD_TYPES, SLIDER_TYPES, TOGGLE_TYPES, simulate, type Look } from '../bench/simulate';
 	import ModuleArt from './ModuleArt.svelte';
@@ -119,6 +121,29 @@
 	onMount(() => {
 		fit();
 
+		// “testar na bancada” on the module cards: by address outside the map, by message from the map inside it.
+		const test = (moduleId: string | null) => {
+			const preset = moduleId ? testPreset(moduleId) : null;
+
+			if (!preset) {
+				return;
+			}
+
+			if (running) {
+				toggleSimulation();
+			}
+
+			choosePreset(preset);
+		};
+		const params = new URLSearchParams(window.location.search);
+		test(params.get(BENCH_TEST_PARAM));
+		const onMessage = (event: MessageEvent) => {
+			if (event.source === window.parent && event.origin === window.location.origin) {
+				test(readBenchTest(event.data));
+			}
+		};
+		window.addEventListener('message', onMessage);
+
 		const wheel = (event: WheelEvent) => {
 			event.preventDefault();
 			const point = local(event);
@@ -145,6 +170,7 @@
 
 		return () => {
 			surface?.removeEventListener('wheel', wheel);
+			window.removeEventListener('message', onMessage);
 			resize.disconnect();
 		};
 	});
@@ -405,6 +431,53 @@
 		}
 
 		selected = null;
+	}
+
+	// ---------------------------------------------------------------- ready-made projects
+
+	/** A project waiting for the participant to agree to clear the bench. */
+	let confirming = $state.raw<Preset | null>(null);
+	let confirmDialog: HTMLDialogElement | undefined = $state();
+
+	function choosePreset(preset: Preset): void {
+		if (bench.parts.length === 0) {
+			openPreset(preset);
+			return;
+		}
+
+		confirming = preset;
+	}
+
+	/** Replaces the bench with a ready-made project; “desfazer” brings the old bench back. */
+	function openPreset(preset: Preset): void {
+		remember(snapshot());
+		bench.parts = structuredClone(preset.bench.parts);
+		bench.cables = structuredClone(preset.bench.cables);
+		selected = null;
+		pending = null;
+		confirming = null;
+		fit();
+	}
+
+	$effect(() => {
+		if (confirming && confirmDialog && !confirmDialog.open) {
+			confirmDialog.showModal();
+		} else if (!confirming && confirmDialog?.open) {
+			confirmDialog.close();
+		}
+	});
+
+	/** Takes everything off the bench; “desfazer” brings it back. */
+	function clearBench(): void {
+		if (bench.parts.length === 0 && bench.cables.length === 0) {
+			return;
+		}
+
+		remember(snapshot());
+		bench.parts = [];
+		bench.cables = [];
+		selected = null;
+		pending = null;
 	}
 
 	/** Takes a part off the bench with its cables; benjamins plugged into it stay where they are. */
@@ -866,7 +939,7 @@
 			return;
 		}
 
-		if (running) {
+		if (running || confirming) {
 			return;
 		}
 
@@ -1038,10 +1111,15 @@
 		return `${-width / 2} ${-height / 2} ${width} ${height}`;
 	}
 
-	const families = FAMILIES.map((family) => ({ ...family, modules: MODULES.filter((module) => module.family === family.id) }));
+	/** The rail: the four module families, then the ready-made projects. */
+	type Drawer = Family | 'projetos';
+	const families: { id: Drawer; title: string; modules: ModuleDef[] }[] = [
+		...FAMILIES.map((family) => ({ ...family, modules: MODULES.filter((module) => module.family === family.id) })),
+		{ id: 'projetos', title: 'Projetos', modules: [] },
+	];
 	/** The family whose drawer is open beside the rail; it starts on Energia, where a circuit begins. */
 	/** On a phone held upright there is no room for the drawer beside the bench: it starts closed. */
-	let drawer = $state<Family | null>(window.matchMedia('(max-width: 560px)').matches ? null : 'energia');
+	let drawer = $state<Drawer | null>(window.matchMedia('(max-width: 560px)').matches ? null : 'energia');
 	const openFamily = $derived(families.find((family) => family.id === drawer));
 </script>
 
@@ -1058,6 +1136,7 @@
 				<button type="button" class="secondary" onclick={deleteSelected} disabled={!selected}>
 					{selected?.kind === 'cable' ? 'desconectar' : 'apagar'}
 				</button>
+				<button type="button" class="clear" onclick={clearBench} disabled={bench.parts.length === 0}>limpar mesa</button>
 			{/if}
 			<button type="button" class="run" class:on={running} aria-pressed={running} onclick={toggleSimulation}>
 				{running ? 'parar simulação' : 'iniciar simulação'}
@@ -1088,6 +1167,18 @@
 				<h2>{openFamily.title}</h2>
 				<button type="button" class="close" aria-label="fechar gaveta" onclick={() => (drawer = null)}>✕</button>
 			</div>
+			{#if openFamily.id === 'projetos'}
+				<ul>
+					{#each PRESETS as preset (preset.id)}
+						<li>
+							<button type="button" class="module preset" disabled={running} onclick={() => choosePreset(preset)}>
+								<span class="preset-name">{preset.name}</span>
+								<span class="preset-description">{preset.description}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
 			<ul>
 				{#each openFamily.modules as module (module.id)}
 					<li>
@@ -1107,6 +1198,7 @@
 					</li>
 				{/each}
 			</ul>
+			{/if}
 		</section>
 	{/if}
 
@@ -1233,6 +1325,26 @@
 		</div>
 	</div>
 
+	<dialog
+		class="confirm"
+		bind:this={confirmDialog}
+		aria-labelledby="confirm-title"
+		oncancel={(event) => {
+			event.preventDefault();
+			confirming = null;
+		}}
+	>
+		{#if confirming}
+			{@const preset = confirming}
+			<h2 id="confirm-title">Abrir “{preset.name}”?</h2>
+			<p>Isso apaga a mesa atual. Se mudar de ideia, “desfazer” traz a mesa de volta.</p>
+			<div class="confirm-actions">
+				<button type="button" class="secondary" onclick={() => (confirming = null)}>cancelar</button>
+				<button type="button" class="clear" onclick={() => openPreset(preset)}>abrir projeto</button>
+			</div>
+		{/if}
+	</dialog>
+
 	{#if carrying}
 		{@const def = moduleDef(carrying.type)}
 		{#if def}
@@ -1343,6 +1455,12 @@
 		background: var(--color-white);
 	}
 
+	/* Clearing the bench stands out in the brand's yellow. */
+	.clear {
+		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
+	}
+
 	/* Go and stop: the kit's green and red LEDs, a shade darker so the white text reads well. */
 	.run {
 		margin-left: var(--space-2);
@@ -1410,6 +1528,68 @@
 
 	.dot.acessorios {
 		background: var(--color-white);
+	}
+
+	/* Ready-made projects: the kit's green, like the button that starts the circuit. */
+	.dot.projetos {
+		background: #1e7b3a;
+	}
+
+	.preset {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		padding: var(--space-2);
+	}
+
+	.preset-name {
+		font-weight: var(--weight-bold);
+	}
+
+	.preset-description {
+		color: var(--color-gray);
+		font-size: 12px;
+		font-weight: var(--weight-regular);
+		line-height: 1.3;
+	}
+
+	.confirm {
+		box-sizing: border-box;
+		width: min(26rem, calc(100vw - 2 * var(--space-4)));
+		padding: var(--space-4);
+		background: var(--color-white);
+		color: var(--color-fg);
+		border: var(--stroke-button) solid var(--color-border);
+		border-radius: var(--radius-none);
+		box-shadow: var(--shadow-hard-sm);
+	}
+
+	.confirm::backdrop {
+		background: color-mix(in srgb, var(--color-ink) 45%, transparent);
+	}
+
+	.confirm h2 {
+		display: block;
+		padding: 0;
+		background: none;
+		border: none;
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-lg);
+		font-weight: var(--weight-bold);
+		letter-spacing: normal;
+		line-height: var(--leading-tight);
+		text-transform: none;
+	}
+
+	.confirm p {
+		margin: var(--space-2) 0 var(--space-4);
+		font-size: var(--text-body-sm);
+	}
+
+	.confirm-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
 	}
 
 	.family-name {
