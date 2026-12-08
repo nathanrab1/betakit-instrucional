@@ -783,7 +783,7 @@
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={feedBirds}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d="M5 9h14l-2 11H7zM8 9c0-3 2-5 4-5s4 2 4 5M9 14h.01M12 16h.01M15 13h.01" />
+					<path d="M16 10a3 3 0 0 0-6 0c-4 0-6 3-6 6v1h8a6 6 0 0 0 4-7zM16 9l3 1-3 1M4 15l-2-1M9 17v3M13 17v3M7 13c1.5 1.5 3.5 1.5 5 0" />
 				</svg>
 				dar comida
 				<kbd aria-hidden="true">E</kbd>

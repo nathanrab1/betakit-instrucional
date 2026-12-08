@@ -14,6 +14,20 @@ const BACKREST_TOP = 12;
 /** On standing up, the avatar's feet return this far below the sofa. */
 const STAND_DISTANCE = 16;
 const OVERLAY_TEXTURE = 'tv-sofa-backrest';
+/** Where the avatar walks before sitting, from the sofa's top-left: in the strip between the TV rack and the sofa. */
+const APPROACH = { x: 48, y: -4 };
+/** How close, in world pixels, the feet must stop to that spot to sit; a walk cut short sits nowhere. */
+const APPROACH_SLACK = 3;
+/** The sitting move, in milliseconds: a look at the sofa, the turn to the TV, and the move back into the seat. */
+const LOOK_MS = 180;
+const TURN_MS = 160;
+const SETTLE_MS = 420;
+/** After settling, the seated avatar waits this long before the video game screen opens. */
+const SEATED_PAUSE_MS = 250;
+
+function reducedMotion(): boolean {
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 /** The whole sofa: its first tile widened over the sofa tiles beside it. */
 export function findTvSofa(data: unknown): StationRect | null {
@@ -42,10 +56,15 @@ export class TvStation {
 	readonly station: Station;
 	private readonly backrest: Phaser.GameObjects.Image | null = null;
 	private seated = false;
+	/** The avatar is walking to the sofa, or sitting down: the screen opens once it is seated. */
+	private approaching = false;
+	private sitting = false;
+	private readonly timers: Phaser.Time.TimerEvent[] = [];
+	private settle: Phaser.Tweens.Tween | null = null;
 	private removed = false;
 
 	constructor(
-		scene: Phaser.Scene,
+		private readonly scene: Phaser.Scene,
 		map: Phaser.Tilemaps.Tilemap,
 		private readonly sofa: StationRect,
 		area: StationRect,
@@ -71,8 +90,24 @@ export class TvStation {
 	}
 
 	update(): void {
-		if (!this.removed) {
-			this.station.update();
+		if (this.removed) {
+			return;
+		}
+
+		this.station.update();
+
+		if (!this.approaching || this.avatar.hasDestination()) {
+			return;
+		}
+
+		// The walk ended: at the spot in front of the sofa the avatar sits down; cut short by a key or the joystick,
+		// it does not.
+		this.approaching = false;
+		const pose = this.avatar.pose();
+		const spot = this.approachSpot();
+
+		if (Math.hypot(pose.x - spot.x, pose.y - spot.y) <= APPROACH_SLACK) {
+			this.sitDown();
 		}
 	}
 
@@ -94,16 +129,111 @@ export class TvStation {
 		}
 
 		this.removed = true;
+		this.clearTimers();
 		this.station.destroy();
 		this.backrest?.destroy();
 	}
 
+	/**
+	 * “jogar videogame”: the avatar walks to the strip in front of the sofa, then sits down (`sitDown`), and only then
+	 * the video game screen opens. Without a way there, it sits at once.
+	 */
 	private sit(): void {
+		if (this.approaching || this.sitting || this.seated) {
+			return;
+		}
+
+		const spot = this.approachSpot();
+		const pose = this.avatar.pose();
+
+		if (Math.hypot(pose.x - spot.x, pose.y - spot.y) <= APPROACH_SLACK) {
+			this.sitDown();
+			return;
+		}
+
+		this.avatar.setDestination(spot.x, spot.y);
+
+		if (this.avatar.hasDestination()) {
+			this.approaching = true;
+			return;
+		}
+
+		this.seat();
+	}
+
+	/**
+	 * In front of the sofa: a look down at it, the turn back to the TV, and a move back and down into the seat, the
+	 * backrest drawn over the avatar from the start, so its legs disappear behind it as it sits. Then a short pause and
+	 * the screen opens. Reduced motion sits at once.
+	 */
+	private sitDown(): void {
+		this.sitting = true;
+		this.avatar.suspend();
+
+		if (reducedMotion()) {
+			this.seat();
+			return;
+		}
+
+		const from = this.avatar.pose();
+		const seat = { x: this.sofa.x + SEAT.x, y: this.sofa.y + SEAT.y };
+		this.avatar.face('down');
+		this.later(LOOK_MS, () => {
+			this.avatar.face('up');
+			this.later(TURN_MS, () => {
+				this.backrest?.setVisible(true);
+				this.settle = this.scene.tweens.addCounter({
+					from: 0,
+					to: 1,
+					duration: SETTLE_MS,
+					ease: 'Sine.easeInOut',
+					onUpdate: (tween) => {
+						const t = tween.getValue() ?? 0;
+						// A small lift halfway, as the avatar steps back onto the seat.
+						const lift = Math.sin(t * Math.PI) * 3;
+						this.avatar.place(from.x + (seat.x - from.x) * t, from.y + (seat.y - from.y) * t - lift, 'up');
+					},
+					onComplete: () => {
+						this.settle = null;
+						this.later(SEATED_PAUSE_MS, () => this.seat());
+					},
+				});
+			});
+		});
+	}
+
+	/** Seated: the avatar on the seat behind the backrest, facing the TV, and the station busy, which opens the screen. */
+	private seat(): void {
+		this.sitting = false;
 		this.seated = true;
 		this.station.setBusy(true);
 		this.avatar.suspend();
 		this.avatar.place(this.sofa.x + SEAT.x, this.sofa.y + SEAT.y, 'up');
 		this.backrest?.setVisible(true);
+	}
+
+	private approachSpot(): { x: number; y: number } {
+		return { x: this.sofa.x + APPROACH.x, y: this.sofa.y + APPROACH.y };
+	}
+
+	private later(ms: number, run: () => void): void {
+		this.timers.push(
+			this.scene.time.delayedCall(ms, () => {
+				if (!this.removed) {
+					run();
+				}
+			}),
+		);
+	}
+
+	private clearTimers(): void {
+		for (const timer of this.timers) {
+			timer.remove(false);
+		}
+
+		this.timers.length = 0;
+		this.settle?.remove();
+		this.settle = null;
 	}
 
 	/** Copies the lower part of the sofa tiles, the backrest, into a texture drawn over the seated avatar. */
