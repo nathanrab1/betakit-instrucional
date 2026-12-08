@@ -5968,6 +5968,58 @@
    ]
   },
   {
+   "id": 235,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "beat_synth"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "left,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 236,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "beat_synth"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "right,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
    "id": 241,
    "type": "furniture",
    "properties": [

@@ -93,7 +93,7 @@
 			art: 'make',
 			desk: [
 				'<b>Eletrônica:</b> “usar a bancada” para montar circuitos com os módulos do beta kit, e “abrir o gaveteiro” para ler as fichas dos módulos.',
-				'<b>Laser:</b> “usar o computador” para montar peças e cortar. <b>Criatividade:</b> “pintar” no cavalete e pendurar o quadro na parede.',
+				'<b>Laser:</b> “usar o computador” para montar peças e cortar. <b>Criatividade:</b> “pintar” no cavalete e pendurar o quadro na parede, ou “fazer batidas” no sintetizador.',
 			],
 			example: 'Vá até a Eletrônica, abra o gaveteiro e depois teste um módulo na bancada.',
 		},

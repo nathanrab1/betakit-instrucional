@@ -49,6 +49,7 @@ Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the ins
 | /pintura/ | Painting editor; also opens from the easel in the Criatividade room |
 | /bancada/ | Electronics bench: build and simulate beta kit circuits; also opens from the bench in the Eletrônica room |
 | /fichas/ | Module cards: a book with one card per beta kit module; also opens from the module cabinet in the Eletrônica room |
+| /batidas/ | Beat maker: a 16-step drum sequencer with five pieces; also opens from the beat synthesizer in the Criatividade room |
 
 The cover and editor work in both orientations. The map supports WASD, arrow keys, click/tap walking, direct room entry from overview, drag, wheel and pinch zoom. The selected avatar is carried in sessionStorage; no permanent profile or learning state exists.
 

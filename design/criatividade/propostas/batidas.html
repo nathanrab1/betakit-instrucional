@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>gerador de batidas — opções de tela</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+@font-face{font-family:"Montserrat Alternates";src:url("../../../src/assets/fonts/montserrat-alternates/montserrat-alternates-latin-400.woff2") format("woff2")}
+:root{--purple:#6D18FF;--blue:#0254FF;--yellow:#FAD01D;--paper:#EEEADE;--white:#fff;--gray:#3E3C44;--ink:#0D0E12;--red:#E2363A;--green:#2A9D4B}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--gray);font-family:Montserrat,sans-serif;width:1640px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:var(--ink);margin-bottom:8px}
+.lead{font-size:18px;margin-bottom:28px;max-width:1540px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.opt{background:#fff;border:3px solid var(--ink);box-shadow:8px 8px 0 var(--ink);padding:20px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:var(--yellow);border:3px solid var(--ink);font:700 36px/1 Montserrat;color:var(--ink);width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+.opt h2{font:700 22px Montserrat;color:var(--ink);margin:0 0 4px 76px}
+.opt p{margin:0 0 16px 76px;min-height:66px;font-size:15px}
+/* the app frame */
+.app{border:3px solid var(--ink);background:var(--paper);height:470px;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--purple);border-bottom:3px solid var(--ink)}
+.title{font:700 16px Montserrat;color:#fff;margin-right:auto}
+.btn{border:3px solid var(--ink);background:var(--yellow);font:700 13px Montserrat;color:var(--ink);padding:6px 10px;box-shadow:3px 3px 0 var(--ink);display:inline-flex;align-items:center;gap:6px}
+.btn.w{background:#fff}
+.bpm{display:flex;align-items:center;gap:6px;color:#fff;font:700 13px Montserrat}
+.bpm .val{background:#fff;color:var(--ink);border:3px solid var(--ink);padding:3px 8px;min-width:48px;text-align:center}
+.slider{width:120px;height:8px;background:#fff;border:2px solid var(--ink);position:relative}
+.slider i{position:absolute;top:-7px;left:45%;width:14px;height:18px;background:var(--yellow);border:2px solid var(--ink)}
+.body{flex:1;padding:14px;position:relative}
+.seq{display:grid;gap:5px;position:relative}
+.lab{font:700 13px Montserrat;color:var(--ink);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.cell{border:2px solid var(--ink);background:#fff;aspect-ratio:1}
+.cell.alt{background:#E6E1D3}
+.head{position:absolute;top:-6px;bottom:-6px;width:4px;background:var(--purple);box-shadow:0 0 0 2px #fff}
+.lit{outline:3px solid var(--yellow);outline-offset:-1px}
+.sw{width:12px;height:12px;border:2px solid var(--ink);flex:none}
+.kit{display:flex;justify-content:center;align-items:flex-end;gap:14px;height:110px;border-bottom:3px solid var(--ink);margin:-14px -14px 12px;padding:10px;background:#fff}
+.dial{width:44px;height:44px;border-radius:50%;border:3px solid var(--ink);background:#fff;position:relative}
+.dial::after{content:"";position:absolute;left:50%;top:4px;width:3px;height:14px;background:var(--ink);transform:translateX(-50%) rotate(35deg);transform-origin:50% 16px}
+.cap{font:400 11px "Montserrat Alternates";letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+</style></head><body>
+<h1>Gerador de batidas: como fica a tela?</h1>
+<p class="lead">Em todas: cinco linhas (bumbo, caixa, chimbal, crash e tom), um quadradinho por tempo que se clica para ligar e desligar, uma barrinha roxa que corre da esquerda para a direita em loop, tocar/parar e controle de BPM. Os sons são gerados pelo próprio navegador, sem arquivos de áudio. As telas abaixo são esboços: a barrinha aparece parada no meio do caminho, e o que ela está tocando ganha contorno amarelo.</p>
+<div class="grid" id="grid"></div>
+<script>
+const ROWS=[['Bumbo','#E2363A'],['Caixa','#FAD01D'],['Chimbal','#0254FF'],['Crash','#6D18FF'],['Tom','#2A9D4B']];
+// a little groove: kick on 1 and 3 (and the "and" of 3), snare on 2 and 4, hats every eighth, crash on 1, tom fill at the end
+function pattern(steps){const p=ROWS.map(()=>Array(steps).fill(false));const q=steps/16;
+ const on=(r,s)=>{if(Number.isInteger(s*q))p[r][s*q]=true;};
+ [0,8,10].forEach(s=>on(0,s));[4,12].forEach(s=>on(1,s));[0,2,4,6,8,10,12,14].forEach(s=>on(2,s));on(3,0);[13,14,15].forEach(s=>on(4,s));
+ if(steps===8){p[4]=[false,false,false,false,false,false,true,true];}
+ return p;}
+function topbar(extra=''){return `<div class="bar"><span class="title">gerador de batidas</span>${extra}<span class="btn">▶ tocar</span><span class="btn w">limpar</span></div>`;}
+const bpmSlider=`<span class="bpm">BPM <span class="slider"><i></i></span><span class="val">100</span></span>`;
+const bpmButtons=`<span class="bpm">BPM <span class="btn w">−</span><span class="val">100</span><span class="btn w">+</span></span>`;
+function seq(steps,{color=false,labels='text',cellSize=30,headAt=6,beatShade=true}={}){
+ const p=pattern(steps);let h=`<div class="seq" style="grid-template-columns:auto repeat(${steps},${cellSize}px)">`;
+ ROWS.forEach(([name,col],r)=>{
+  const label=labels==='text'?name:labels==='dot'?`<span class="sw" style="background:${col}"></span>${name}`:name;
+  h+=`<div class="lab">${label}</div>`;
+  for(let s=0;s<steps;s++){const beat=Math.floor(s/(steps/4));const alt=beatShade&&beat%2===1;
+   const fill=p[r][s]?(color?col:'#0D0E12'):null;
+   h+=`<div class="cell ${!fill&&alt?'alt':''} ${p[r][s]&&s===headAt?'lit':''}" style="${fill?`background:${fill}`:''}"></div>`;}
+ });
+ h+='</div>';return {html:h,head:headAt};
+}
+function place(el,steps,headAt,cellSize){const seqEl=el.querySelector('.seq');const first=seqEl.children[1];const x=first.offsetLeft+headAt*(cellSize+5)+cellSize/2-2;const hd=document.createElement('div');hd.className='head';hd.style.left=x+'px';seqEl.appendChild(hd);}
+const OPTIONS=[
+ {n:'1',title:'Grade clássica, 16 tempos',text:'16 quadradinhos por linha, em quatro grupos de quatro (um compasso). Quadradinhos marcados ficam pretos. BPM num controle deslizante.',
+  build:()=>topbar(bpmSlider)+`<div class="body">${seq(16,{cellSize:30}).html}</div>`,steps:16,cell:30},
+ {n:'2',title:'Uma cor para cada peça, 16 tempos',text:'A mesma grade, mas cada peça tem sua cor (bumbo vermelho, caixa amarela, chimbal azul, crash roxo, tom verde). BPM com botões − e +.',
+  build:()=>topbar(bpmButtons)+`<div class="body">${seq(16,{color:true,labels:'dot',cellSize:30}).html}</div>`,steps:16,cell:30},
+ {n:'3',title:'Quadradões, 8 tempos',text:'Só 8 tempos, com quadrados grandes e coloridos: mais fácil de tocar no celular e para quem está começando. BPM com − e +.',
+  build:()=>topbar(bpmButtons)+`<div class="body">${seq(8,{color:true,labels:'dot',cellSize:44,headAt:3}).html}</div>`,steps:8,cell:44,head:3},
+ {n:'4',title:'Com a bateria desenhada',text:'Em cima, uma bateria desenhada em que cada peça pisca quando toca; embaixo, a grade colorida de 16 tempos. BPM num botão giratório.',
+  build:()=>topbar(`<span class="bpm"><span class="dial"></span><span class="val">100</span></span>`)+`<div class="body"><div class="kit">${kitSvg()}</div>${seq(16,{color:true,labels:"dot",cellSize:22}).html}</div>`,steps:16,cell:22},
+];
+function kitSvg(){return `<svg width="420" height="100" viewBox="0 0 420 100">
+ <g stroke="#0D0E12" stroke-width="3">
+ <line x1="60" y1="30" x2="60" y2="98"/><ellipse cx="60" cy="28" rx="42" ry="8" fill="#B79CFF" stroke-width="3"/>
+ <line x1="350" y1="44" x2="350" y2="98"/><ellipse cx="350" cy="42" rx="30" ry="6" fill="#9FC0FF"/><ellipse cx="350" cy="36" rx="30" ry="6" fill="#9FC0FF"/>
+ <rect x="175" y="30" width="70" height="66" rx="33" fill="#E2363A"/><circle cx="210" cy="63" r="20" fill="#fff"/>
+ <rect x="110" y="62" width="56" height="22" fill="#FAD01D"/><ellipse cx="138" cy="62" rx="28" ry="6" fill="#fff"/>
+ <rect x="258" y="30" width="44" height="26" fill="#2A9D4B"/><ellipse cx="280" cy="30" rx="22" ry="5" fill="#fff"/>
+ </g><g fill="#FAD01D" stroke="#0D0E12" stroke-width="2"><path d="M60 4 l4 10 h-8z"/><path d="M88 8 l-2 10 -6-6z"/><path d="M32 8 l2 10 6-6z"/></g></svg>`;}
+const grid=document.getElementById('grid');
+for(const o of OPTIONS){const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p><div class="app">${o.build()}</div>`;grid.appendChild(d);
+ place(d,o.steps,o.head??6,o.cell);}
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>

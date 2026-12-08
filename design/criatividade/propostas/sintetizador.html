@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Criatividade — sintetizador de batidas</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1620px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1500px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:20px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 36px/1 Montserrat;color:#0D0E12;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+h2{font:700 22px Montserrat;color:#0D0E12;margin:0 0 4px 76px}.opt p{margin:0 0 14px 76px;min-height:60px}
+.row{display:flex;gap:20px;align-items:flex-end;justify-content:center}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Qual sintetizador de batidas?</h1>
+<p class="lead">Cada opção ocupa 3 × 2 tiles, do tamanho da bancada da Eletrônica, no canto de baixo à esquerda da sala Criatividade, encostado na parede de baixo. À esquerda, o desenho ampliado; à direita, ele na sala (o círculo é onde o avatar chega). Só o desenho do móvel por enquanto: o app de batidas vem depois.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',P='#6D18FF',Y='#FAD01D',B='#0254FF',W='#FFFFFF',G='#3E3C44',PA='#EEEADE',RED='#E2363A',GRN='#2A9D4B',LG='#C9CCD3',DG='#5A5862';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill,t=2)=>{px(c,x,y,w,h,INK);px(c,x+t,y+t,w-2*t,h-2*t,fill);};
+const knob=(c,x,y,col=LG)=>{px(c,x-2,y-2,5,5,INK);px(c,x-1,y-1,3,3,col);px(c,x,y-2,1,2,INK);};
+// a table seen from above, like the electronics bench: white top, ink frame, short legs and a shadow
+function table(c,top='#F4F1E8'){px(c,4,60,90,3,'rgba(13,14,18,.25)');box(c,2,8,92,50,top);box(c,2,52,92,8,'#D9D4C5');box(c,6,58,6,5,G);box(c,84,58,6,5,G);}
+const DRAW={
+ // 1. Drum machine: a gray box with a 4 × 4 grid of coloured pads, knobs and a purple screen
+ pads(c){table(c);box(c,12,12,72,40,DG);
+  const cols=[RED,Y,B,P];for(let r=0;r<4;r++)for(let k=0;k<4;k++){box(c,16+k*9,16+r*8,8,7,cols[(r+k)%4],1);}
+  box(c,54,16,26,12,P);px(c,57,19,4,6,Y);px(c,62,21,4,4,Y);px(c,67,18,4,7,Y);px(c,72,22,4,3,Y);
+  knob(c,58,34);knob(c,66,34);knob(c,74,34);knob(c,58,43);knob(c,66,43);box(c,71,40,9,7,Y,1);},
+ // 2. Keyboard synth: keys along the front, knobs and a purple screen behind them
+ teclado(c){table(c);box(c,8,12,80,40,G);
+  box(c,12,16,22,10,P);px(c,14,20,18,1,Y);px(c,14,22,12,1,Y);
+  for(let k=0;k<6;k++)knob(c,40+k*8,21,k%2?Y:LG);
+  box(c,10,30,76,20,W,1);for(let k=0;k<12;k++)px(c,16+k*6,30,1,20,INK);
+  for(const k of [0,1,3,4,5,7,8,10,11])px(c,14+k*6,30,4,11,INK);},
+ // 3. Step sequencer: a long row of 16 step buttons, four lit, and four track rows of lights
+ sequenciador(c){table(c);box(c,8,12,80,40,'#2B2A30');
+  const lit=[0,4,8,12];for(let t=0;t<4;t++){const col=[RED,Y,B,P][t];for(let s=0;s<16;s++){const on=(s+t*2)%(4+t)===0;px(c,12+s*4+((s/4)|0),15+t*5,3,3,on?col:'#4A4950');}}
+  for(let s=0;s<16;s++){box(c,12+s*4+((s/4)|0),38,4,6,s===5?Y:LG,1);}px(c,12+5*4+1,35,2,2,Y);
+  box(c,74,14,10,8,P,1);knob(c,79,30);},
+ // 4. Pad controller between two speakers
+ caixas(c){table(c);
+  for(const x of [8,66]){box(c,x,12,22,38,G);c.fillStyle=INK;c.beginPath();c.arc(x+11,25,7,0,7);c.fill();c.fillStyle=DG;c.beginPath();c.arc(x+11,25,5,0,7);c.fill();c.fillStyle=INK;c.beginPath();c.arc(x+11,25,2,0,7);c.fill();
+   c.fillStyle=INK;c.beginPath();c.arc(x+11,41,4,0,7);c.fill();c.fillStyle=DG;c.beginPath();c.arc(x+11,41,2.5,0,7);c.fill();}
+  box(c,32,18,32,28,DG);const cols=[RED,Y,B,P];for(let r=0;r<3;r++)for(let k=0;k<3;k++)box(c,35+k*9,21+r*8,8,7,cols[(r*3+k)%4],1);
+  px(c,32,48,32,2,P);},
+};
+const OPTIONS=[
+ {n:'1',k:'pads',title:'Bateria eletrônica de pads',text:'Uma caixa cinza sobre a mesa com 16 pads coloridos (vermelho, amarelo, azul e roxo), botões giratórios e uma tela roxa com barrinhas de som.'},
+ {n:'2',k:'teclado',title:'Teclado sintetizador',text:'Um teclado com teclas brancas e pretas na frente e, atrás, uma tela roxa e uma fileira de botões giratórios.'},
+ {n:'3',k:'sequenciador',title:'Sequenciador de passos',text:'Uma caixa escura com quatro trilhas de luzinhas coloridas e uma fileira de 16 botões de passo, o jeito clássico de montar uma batida.'},
+ {n:'4',k:'caixas',title:'Pads entre duas caixas de som',text:'Um controlador de 9 pads coloridos no meio da mesa, entre duas caixas de som. Lembra um canto de DJ.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=21,Y0=7,C=13,R=10,S=0.98,AT=[22,14];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=96;art.height=64;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const row=document.createElement('div');row.className='row';
+  const big=document.createElement('canvas');big.width=240;big.height=160;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#E7E0F4';bc.fillRect(0,0,240,160);bc.drawImage(art,0,0,240,160);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  ctx.fillStyle=Y;ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(880-X0*32,400-Y0*32,7,0,7);ctx.fill();ctx.stroke();
+  row.append(big,room);d.appendChild(row);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>gerador de batidas — instruções</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}
+body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1600px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}
+.lead{font-size:18px;margin-bottom:28px;max-width:1500px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px}
+.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:84px;font-size:15px}
+.screen{width:450px;height:300px;border:3px solid #0D0E12;position:relative;overflow:hidden}
+.screen .inner{width:900px;height:600px;transform:scale(.5);transform-origin:0 0;position:relative}
+iframe{width:900px;height:600px;border:0;display:block}
+.ov{position:absolute;inset:0;font-family:Montserrat}
+.card{position:absolute;background:#fff;border:3px solid #0D0E12;box-shadow:6px 6px 0 #0D0E12;padding:18px 22px;color:#3E3C44;font-size:17px}
+.card h3{font:700 22px Montserrat;color:#0D0E12;margin-bottom:10px}
+.card ol{padding-left:24px;display:grid;gap:8px}.card b{color:#0D0E12}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:3px solid #0D0E12;background:#FAD01D;font:700 16px Montserrat;color:#0D0E12;padding:8px 16px;box-shadow:4px 4px 0 #0D0E12}
+.q{position:absolute;top:10px;width:44px;height:44px;border:3px solid #0D0E12;background:#fff;box-shadow:4px 4px 0 #0D0E12;font:700 22px Montserrat;color:#0D0E12;display:flex;align-items:center;justify-content:center}
+.dim{position:absolute;inset:0;background:rgba(13,14,18,.45)}
+.strip{position:absolute;left:0;right:0;top:69px;background:#fff;border-bottom:3px solid #0D0E12;padding:10px 18px;display:flex;gap:26px;font-size:15px;color:#0D0E12}
+.strip span{display:flex;align-items:center;gap:8px}.strip i{font-style:normal;background:#FAD01D;border:2px solid #0D0E12;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+</style></head><body>
+<h1>Gerador de batidas: como mostrar as instruções?</h1>
+<p class="lead">O texto é o mesmo nas três: <b>1.</b> Cada linha é uma peça da bateria; toque no desenho para ouvir. <b>2.</b> Toque nos quadradinhos para ligar e desligar as batidas. <b>3.</b> Aperte “tocar”: a barrinha roxa passa e toca o que estiver ligado, sem parar. <b>4.</b> Com − e + a batida fica mais devagar ou mais rápida; “limpar” apaga tudo. A batida fica salva neste navegador.</p>
+<div class="grid" id="grid"></div>
+<script>
+const URL='http://127.0.0.1:4321/betakit-instrucional/batidas/';
+const STEPS=`<ol><li>Cada linha é uma peça da bateria. Toque no <b>desenho</b> para ouvir o som.</li><li>Toque nos <b>quadradinhos</b> para ligar e desligar as batidas.</li><li>Aperte <b>tocar</b>: a barrinha roxa passa e toca o que estiver ligado, sem parar.</li><li>Use <b>−</b> e <b>+</b> para ir mais devagar ou mais rápido. <b>limpar</b> apaga tudo.</li></ol>`;
+const OPTIONS=[
+ {n:'1',t:'Cartão na primeira vez',p:'Na primeira vez que abre, um cartão com os passos aparece por cima, e “entendi” fecha. Depois, um botão “?” na barra roxa mostra de novo.',
+  ov:`<div class="q" style="left:412px;background:#fff">?</div><div class="dim"></div><div class="card" style="left:150px;top:110px;width:600px"><h3>Como fazer uma batida</h3>${STEPS}<div style="text-align:right;margin-top:14px"><span class="btn">entendi</span></div></div>`},
+ {n:'2',t:'Faixa sempre à vista',p:'Uma faixa branca embaixo da barra roxa, com os passos bem curtos numerados. Está sempre na tela, sem nada para abrir ou fechar.',
+  ov:`<div class="strip"><span><i>1</i>toque no desenho para ouvir</span><span><i>2</i>toque nos quadradinhos</span><span><i>3</i>aperte tocar</span><span><i>4</i>− e + mudam a velocidade</span></div>`},
+ {n:'3',t:'Botão “como usar”',p:'Só um botão “como usar” na barra roxa. Ao tocar nele, o cartão com os passos abre ao lado; a tela fica livre o resto do tempo.',
+  ov:`<div class="btn" style="position:absolute;left:300px;top:13px;background:#fff;padding:8px 12px">como usar</div><div class="card" style="left:270px;top:80px;width:520px"><h3>Como fazer uma batida</h3>${STEPS}</div>`},
+];
+for(const o of OPTIONS){const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.t}</h2><p>${o.p}</p><div class="screen"><div class="inner"><iframe src="${URL}"></iframe><div class="ov">${o.ov}</div></div></div>`;document.getElementById('grid').appendChild(d);}
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>

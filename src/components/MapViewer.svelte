@@ -13,6 +13,7 @@
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
 	import { COFFEE_MS } from '../map/coffeeStation';
 	import { BENCH_TEST_MESSAGE, BENCH_TEST_PARAM, readBenchTest, type BenchTestMessage } from '../bench/testMessage';
+	import { BEATS_STOP_MESSAGE, type BeatsStopMessage } from '../beats/stopMessage';
 	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
 	import { APPLE_GRID, bitesAt, drawApple } from '../map/bigApple';
 	import { EATING_MS } from '../map/treeStation';
@@ -79,6 +80,12 @@
 	let cabinetLoaded = $state(false);
 	let cabinetDialog: HTMLDialogElement | undefined = $state();
 	let cabinetFrame: HTMLIFrameElement | undefined = $state();
+	/** The beat synthesizer: near it, and the beat maker open; it stays loaded once opened, so the beat is kept. */
+	let beatsNear = $state(false);
+	let beatsOpen = $state(false);
+	let beatsLoaded = $state(false);
+	let beatsDialog: HTMLDialogElement | undefined = $state();
+	let beatsFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -205,7 +212,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || tutorialOpen) {
 				return;
 			}
 
@@ -367,6 +374,14 @@
 				onTutorialChange: (state) => {
 					tutorialNear = state.near;
 					tutorialOpen = state.busy;
+				},
+				onBeatsChange: (state) => {
+					beatsNear = state.near;
+					beatsOpen = state.busy;
+
+					if (state.busy) {
+						beatsLoaded = true;
+					}
 				},
 				onCabinetChange: (state) => {
 					cabinetNear = state.near;
@@ -610,6 +625,33 @@
 		}
 	});
 
+	function useBeats(): void {
+		session?.useBeats();
+	}
+
+	/** The beat maker dialog's close event: the beat stops and the avatar can walk again. */
+	function closeBeats(): void {
+		const message: BeatsStopMessage = { type: BEATS_STOP_MESSAGE };
+		beatsFrame?.contentWindow?.postMessage(message, window.location.origin);
+		session?.closeBeats();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = beatsDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (beatsOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => beatsFrame?.focus());
+		} else if (!beatsOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -752,6 +794,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && beatsNear && !beatsOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useBeats}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 4h18v16H3zM3 10h18M7 10v10M12 10v10M17 10v10M6 7h3" />
+				</svg>
+				fazer batidas
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -843,6 +895,19 @@
 		</header>
 		{#if cabinetLoaded}
 			<iframe class="computer-screen" bind:this={cabinetFrame} src={publicUrl('fichas/')} title="fichas dos módulos"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={beatsDialog} aria-labelledby="beats-title" onclose={closeBeats}>
+		<header class="computer-bar">
+			<h2 id="beats-title">sintetizador de batidas</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => beatsDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if beatsLoaded}
+			<iframe class="computer-screen" bind:this={beatsFrame} src={publicUrl('batidas/')} title="gerador de batidas" allow="autoplay"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>

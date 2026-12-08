@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Criatividade — sintetizador de batidas, sem a mesa</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1520px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:84px;font-size:15px}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12;margin:0 auto 12px}
+</style></head><body>
+<h1>Sintetizador de batidas, sem a mesa</h1>
+<p class="lead">Sem a mesa clara em volta: fica só o aparelho cinza no chão, com uma sombrinha embaixo. Em cima, o desenho ampliado; embaixo, ele na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',P='#6D18FF',Y='#FAD01D',B='#0254FF',W='#FFFFFF',G='#3E3C44',RED='#E2363A',LG='#C9CCD3',DG='#5A5862',TOP='#F4F1E8',LIP='#D9D4C5';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,fill);};
+const dot=(c,x,y,col)=>{px(c,x,y,2,2,col);};
+// a small table seen from above, its front lip along the top edge: the side the avatar plays from
+function table(c){px(c,3,30,60,2,'rgba(13,14,18,.2)');box(c,1,2,62,28,TOP);px(c,2,3,60,2,LIP);px(c,2,5,60,1,'#E6E1D3');}
+// the old option 6, its table taken away
+function combo(c,dx,dy,k){const kx=(x)=>dx+x,ky=(y)=>dy+y;
+ box(c,kx(0),ky(0),54,20,G);
+ box(c,kx(2),ky(1),28,9,W);for(let n=1;n<7;n++)px(c,kx(2+n*4),ky(1),1,9,INK);for(const n of [1,2,4,5])px(c,kx(1+n*4),ky(5),3,5,INK);
+ const cols=[RED,Y,B,P];for(let n=0;n<4;n++)box(c,kx(33+(n%2)*9),ky(2+((n/2)|0)*7),8,6,cols[n]);
+ box(c,kx(3),ky(13),14,5,P);px(c,kx(5),ky(15),9,1,Y);for(let n=0;n<4;n++)dot(c,kx(21+n*5),ky(15),n===1?Y:LG);}
+const DRAW={
+ // 1. Same size as now, just the gray box, a soft shadow below
+ so(c){px(c,6,26,54,2,'rgba(13,14,18,.25)');combo(c,5,6);},
+ // 2. The box a little larger, filling more of the two tiles
+ maior(c){c.save();px(c,3,29,60,2,'rgba(13,14,18,.25)');c.translate(1,2);c.scale(62/54,26/20);combo(c,0,0);c.restore();},
+};
+const OPTIONS=[
+ {n:'1',k:'so',title:'Só o aparelho',text:'O mesmo aparelho de agora, do mesmo tamanho, sem a mesa em volta. Uma sombrinha embaixo para ele não parecer flutuando.'},
+ {n:'2',k:'maior',title:'Aparelho um pouco maior',text:'Sem a mesa, e o aparelho cresce para ocupar o espaço que ela deixava: teclas e pads um pouco maiores.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=21,Y0=10,C=8,R=7,S=2,AT=[23,15];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=32;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=384;big.height=192;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#DCE6F7';bc.fillRect(0,0,384,192);bc.drawImage(art,0,0,384,192);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid||gid===292||gid===293)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+    d.append(big,room);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

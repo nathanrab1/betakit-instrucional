@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>gerador de batidas — bumbo com profundidade</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}
+body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1240px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}
+.lead{font-size:18px;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative;text-align:center}
+.opt.now{background:#F4F1E8;box-shadow:none;border-style:dashed}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 30px/1 Montserrat;color:#0D0E12;width:52px;height:52px;display:flex;align-items:center;justify-content:center}
+h2{font:700 18px Montserrat;color:#0D0E12;margin:4px 0 6px 50px;text-align:left;min-height:44px}
+p{font-size:14px;text-align:left;min-height:60px;margin-bottom:12px}
+.big{background:#EEEADE;border:2px solid #0D0E12;padding:12px;display:inline-block}
+.row{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:14px}
+.cell{width:40px;height:40px;border:2px solid #0D0E12;background:#fff}.cell.on{background:#E2363A;box-shadow:2px 2px 0 #0D0E12}
+</style></head><body>
+<h1>Bumbo com profundidade</h1>
+<p class="lead">O mesmo traço preto grosso e o vermelho do bumbo, agora mostrando o corpo do tambor. Embaixo de cada um, como fica no começo da linha.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',C='#E2363A',D='#A8262A',W='#fff';
+const s=(w=3)=>`stroke="${INK}" stroke-width="${w}" stroke-linejoin="round"`;
+const legs=`<path d="M12 44l4-6M36 44l-4-6" fill="none" ${s()} stroke-linecap="round"/>`;
+const OPTIONS=[
+ ['','Hoje','O desenho atual, de frente, sem profundidade.',
+  `<circle cx="24" cy="25" r="18" fill="${C}" ${s()}/><circle cx="24" cy="25" r="9" fill="#fff" ${s()}/>${legs.replace('M12 44l4-6M36 44l-4-6','M10 44l5-6M38 44l-5-6')}`,'now'],
+ ['1','Visto de lado, inclinado','A pele da frente virada um pouco para o lado e o corpo do tambor aparecendo à direita, em vermelho mais escuro.',
+  `<path d="M18 6h12a10 18 0 0 1 0 36H18z" fill="${D}" ${s()}/><path d="M24 6v36M30 6v36" stroke="${INK}" stroke-width="2" opacity=".5"/><ellipse cx="18" cy="24" rx="12" ry="18" fill="${C}" ${s()}/><ellipse cx="18" cy="24" rx="6" ry="9" fill="#fff" ${s()}/><path d="M10 46l4-6M34 46l-3-6" fill="none" ${s()} stroke-linecap="round"/>`],
+ ['2','De frente, com o fundo atrás','O desenho de hoje com o aro de trás aparecendo em cima e à direita, ligado por linhas: dá a ideia de um tambor fundo.',
+  `<circle cx="29" cy="20" r="16" fill="${D}" ${s()}/><path d="M10.7 15.7L17.7 8.7L40.3 31.3L33.3 38.3z" fill="${D}"/><path d="M10.7 15.7L17.7 8.7M33.3 38.3L40.3 31.3" ${s()} stroke-linecap="round"/><circle cx="22" cy="27" r="16" fill="${C}" ${s()}/><circle cx="22" cy="27" r="8" fill="#fff" ${s()}/><path d="M9 46l4-5M35 46l-4-5" fill="none" ${s()} stroke-linecap="round"/>`],
+ ['3','Deitado, de corpo inteiro','O tambor deitado, de corpo inteiro: as duas peles nas pontas, o corpo vermelho com as varetas de afinação e os pés.',
+  `<ellipse cx="38" cy="24" rx="5" ry="16" fill="#fff" ${s()}/><path d="M10 8h28v32H10z" fill="${C}" ${s()}/><path d="M17 8v32M24 8v32M31 8v32" stroke="${INK}" stroke-width="2"/><path d="M10 8h28M10 40h28" ${s()}/><ellipse cx="10" cy="24" rx="5" ry="16" fill="#fff" ${s()}/><path d="M14 46l3-6M34 46l-3-6" fill="none" ${s()} stroke-linecap="round"/>`],
+];
+for(const [n,t,p,svg,cls] of OPTIONS){const d=document.createElement('div');d.className='opt '+(cls||'');
+ d.innerHTML=`${n?`<div class="num">${n}</div>`:''}<h2>${t}</h2><p>${p}</p><div class="big"><svg width="192" height="192" viewBox="0 0 48 48">${svg}</svg></div>
+ <div class="row"><svg width="40" height="40" viewBox="0 0 48 48">${svg}</svg><span class="cell on"></span><span class="cell"></span><span class="cell"></span><span class="cell on"></span></div>`;
+ document.getElementById('grid').appendChild(d);}
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>

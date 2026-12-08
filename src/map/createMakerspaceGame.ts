@@ -81,6 +81,7 @@ type MapHooks = {
 	onEaselChange?: (state: StationState) => void;
 	onBenchChange?: (state: StationState) => void;
 	onCabinetChange?: (state: StationState) => void;
+	onBeatsChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -105,6 +106,9 @@ const ELECTRONICS_BENCH_TILES = { columns: 4, rows: 2 };
 /** Value of the `item` tile property of the module cabinet in the Eletrônica room (2 × 2 tiles, against the north wall). */
 const MODULE_CABINET_ITEM = 'module_cabinet';
 const MODULE_CABINET_TILES = { columns: 2, rows: 2 };
+/** Value of the `item` tile property of the beat synthesizer in the Criatividade room (2 × 1 tiles, facing up). */
+const BEAT_SYNTH_ITEM = 'beat_synth';
+const BEAT_SYNTH_TILES = { columns: 2, rows: 1 };
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -149,6 +153,10 @@ export type MakerspaceSession = {
 	useCabinet: () => void;
 	/** Ends a module cards session and lets the avatar walk again. */
 	closeCabinet: () => void;
+	/** At the beat synthesizer: opens the beat maker, reported as `busy` through `onBeatsChange`. */
+	useBeats: () => void;
+	/** Ends a beat maker session and lets the avatar walk again. */
+	closeBeats: () => void;
 	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
 	useTutorial: () => void;
 	/** Ends the tutorial and lets the avatar walk again. */
@@ -1207,6 +1215,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private easel: EaselStation | undefined;
 	private bench: Station | undefined;
 	private cabinet: Station | undefined;
+	private beats: Station | undefined;
 	private tutorial: Station | undefined;
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
@@ -1484,6 +1493,35 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet = cabinet;
 			}
 
+			const synthTile = findItemTile(mapData, BEAT_SYNTH_ITEM);
+
+			if (synthTile) {
+				const avatar = this.avatar;
+				// The synthesizer faces up, its keys and pads on the top edge, but it opens from anywhere close to it.
+				const area = {
+					x: synthTile.x,
+					y: synthTile.y,
+					width: synthTile.width * BEAT_SYNTH_TILES.columns,
+					height: synthTile.height * BEAT_SYNTH_TILES.rows,
+				};
+				const synthGlow = new StationHighlight(this, map, area, highlightDepth, 'beat-synth');
+				this.highlights.push(synthGlow);
+				const beats: Station = new Station(
+					avatar,
+					area,
+					() => {
+						beats.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						synthGlow.setActive(state.near && !state.busy);
+						this.hooks.onBeatsChange?.(state);
+					},
+					'around',
+				);
+				this.beats = beats;
+			}
+
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
 
 			if (totemTile) {
@@ -1552,7 +1590,7 @@ class MakerspaceScene extends Phaser.Scene {
 			}
 
 			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.tutorial, this.tree?.station, this.birds?.station].filter(
+				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.beats, this.tutorial, this.tree?.station, this.birds?.station].filter(
 					(station) => station !== undefined,
 				);
 
@@ -1616,6 +1654,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.computer?.destroy();
 				this.bench?.destroy();
 				this.cabinet?.destroy();
+				this.beats?.destroy();
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
@@ -1638,6 +1677,7 @@ class MakerspaceScene extends Phaser.Scene {
 		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
+		this.beats?.update();
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -1712,6 +1752,20 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useCabinet(): void {
 		this.cabinet?.start();
+	}
+
+	useBeats(): void {
+		this.beats?.start();
+	}
+
+	/** Ends a beat maker session: the avatar can walk again. */
+	closeBeats(): void {
+		if (!this.beats?.isBusy) {
+			return;
+		}
+
+		this.beats.setBusy(false);
+		this.avatar?.resume();
 	}
 
 	useTree(): void {
@@ -2042,6 +2096,8 @@ export function createMakerspaceGame(
 		goToBench: () => scene.goToBench(),
 		useCabinet: () => scene.useCabinet(),
 		closeCabinet: () => scene.closeCabinet(),
+		useBeats: () => scene.useBeats(),
+		closeBeats: () => scene.closeBeats(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
