@@ -87,12 +87,12 @@ function hiss(context: OfflineAudioContext, noise: AudioBuffer, filter: BiquadFi
 }
 
 const RENDERS: Record<DrumId, { seconds: number; render: Render }> = {
-	// A round kick: a falling sine with a soft beater click.
+	// The bumbo and tom sounds were swapped at the owner's request: the bumbo is the longer, warmer, higher bend.
 	bumbo: {
-		seconds: 0.45,
+		seconds: 0.5,
 		render: (context, noise) => {
-			body(context, 'sine', 120, 48, 0.08, 1, 0.4);
-			hiss(context, noise, 'lowpass', 1800, 0.5, 0.012);
+			body(context, 'sine', 155, 98, 0.25, 1, 0.45);
+			hiss(context, noise, 'lowpass', 1200, 0.4, 0.02);
 		},
 	},
 	// A snare: a tuned body and a burst of noise.
@@ -115,12 +115,12 @@ const RENDERS: Record<DrumId, { seconds: number; render: Render }> = {
 			hiss(context, noise, 'highpass', 2500, 0.9, 1.5, 0.004);
 		},
 	},
-	// A warm tom that bends down a little.
+	// The tom: a short, deep falling sine with a soft beater click.
 	tom: {
-		seconds: 0.5,
+		seconds: 0.45,
 		render: (context, noise) => {
-			body(context, 'sine', 155, 98, 0.25, 1, 0.45);
-			hiss(context, noise, 'lowpass', 1200, 0.4, 0.02);
+			body(context, 'sine', 120, 48, 0.08, 1, 0.4);
+			hiss(context, noise, 'lowpass', 1800, 0.5, 0.012);
 		},
 	},
 };
