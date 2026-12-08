@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Laser — centralizar a cortadora</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1620px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:20px}
+h2{font:700 22px Montserrat;color:#0D0E12;margin-bottom:12px}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12;margin:0 auto}
+</style></head><body>
+<h1>Cortadora a laser no centro da sala</h1>
+<p class="lead">A cortadora, o duto e o exaustor andam 2 tiles para a direita e ficam no meio da largura da sala. A distância da parede de cima continua igual, e a mesa do computador não muda de lugar.</p>
+<div class="grid"><div class="opt"><h2>Hoje</h2><canvas id="a"></canvas></div><div class="opt"><h2>Proposta</h2><canvas id="b"></canvas></div></div>
+<script>
+(async()=>{const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+const X0=18,Y0=0,C=11,R=9,S=1.9;const MOVE=new Set([[21,1],[20,3],[21,3],[22,3],[20,4],[21,4],[22,4],[21,2]].map(p=>p.join()));
+function draw(cv,shift){cv.width=C*32*S;cv.height=R*32*S;const ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+for(const l of map.layers){if(l.type!=='tilelayer')continue;const moving=['Furniture','Foreground'].includes(l.name);
+ const g=(x,y)=>l.data[y*map.width+x]&0x1fffffff;
+ for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){let gid=g(x,y);if(moving&&shift&&MOVE.has([x,y].join()))gid=0;if(moving&&shift&&MOVE.has([x-2,y].join()))gid=g(x-2,y);if(!gid)continue;
+  const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,c=ts.columns;ctx.drawImage(imgs[ts.name],(id%c)*32,Math.floor(id/c)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}}
+ ctx.setLineDash([4,3]);ctx.strokeStyle='#6D18FF';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo((608+144-X0*32),64);ctx.lineTo((608+144-X0*32),256);ctx.stroke();}
+draw(document.getElementById('a'),false);draw(document.getElementById('b'),true);document.body.dataset.ready=1;})();
+</script></body></html>

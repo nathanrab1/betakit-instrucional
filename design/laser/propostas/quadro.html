@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Laser — quadro do laser</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1620px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1500px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:20px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 36px/1 Montserrat;color:#0D0E12;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+h2{font:700 22px Montserrat;color:#0D0E12;margin:0 0 4px 76px}.opt p{margin:0 0 14px 76px;min-height:40px}
+.row{display:flex;gap:20px;align-items:flex-end;justify-content:center}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Quadro do laser</h1>
+<p class="lead">Parede cinza curta, moldura e rodapé iguais aos do quadro do LED na Eletrônica. A pintura é o símbolo do laser, mais delicado: uma linha fina descendo de cima, uma bolinha pequena e raios finos em volta. Fica no canto de cima à esquerda da sala Laser, em 2 × 2 tiles. À esquerda, o quadro ampliado; à direita, ele na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',RED='#E2363A',Y='#FAD01D',W='#FFFFFF';
+const OPTIONS=[
+ {n:'1',title:'Preto no branco',text:'Igual ao símbolo da imagem: feixe e explosão pretos sobre a tela branca.',bg:W,beam:INK,core:INK,rays:INK},
+ {n:'2',title:'Vermelho no branco',text:'Feixe e explosão vermelhos, o vermelho do LED do outro quadro.',bg:W,beam:RED,core:RED,rays:RED},
+ {n:'3',title:'Vermelho com brilho amarelo',text:'Feixe vermelho, explosão vermelha com raios amarelos, como os raios do quadro do LED.',bg:W,beam:RED,core:RED,rays:Y},
+ {n:'4',title:'Fundo escuro',text:'Tela preta, feixe vermelho e explosão com miolo amarelo e raios vermelhos: parece um laser aceso no escuro.',bg:INK,beam:RED,core:Y,rays:RED},
+];
+// The painting's canvas inside the LED frame, in the 64 × 64 item: x 23–40, y 10–33.
+const CV={x:23,y:10,w:18,h:24};
+function paint(c,o){
+ const px=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+ px(CV.x,CV.y,CV.w,CV.h,o.bg);
+ const cx=31,cy=25; // the burst's centre: one pixel column, so the beam is 1 px wide
+ px(cx,CV.y,1,cy-3-CV.y+1,o.beam);             // thin beam from the top down to the dot
+ // a small round dot, 5 px across
+ px(cx-1,cy-2,3,1,o.core);px(cx-2,cy-1,5,3,o.core);px(cx-1,cy+2,3,1,o.core);
+ // fine rays, 1 px, with a 1 px gap from the dot: straight ones 3 px long, diagonal ones 2 px
+ const ray=(dx,dy,from,to)=>{for(let k=from;k<=to;k++)px(cx+dx*k,cy+dy*k,1,1,o.rays);};
+ ray(-1,0,4,6);ray(1,0,4,6);ray(0,1,4,6);
+ ray(-1,-1,3,4);ray(1,-1,3,4);ray(-1,1,3,4);ray(1,1,3,4);
+}
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const furn=map.tilesets.find(t=>t.name==='furniture');const fc=document.createElement('canvas');fc.width=imgs.furniture.width;fc.height=imgs.furniture.height;fc.getContext('2d').drawImage(imgs.furniture,0,0);
+ const X0=18,Y0=1,C=11,R=8,S=1.3,AT=[19,2];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=64;const ac=art.getContext('2d');
+  [218,219,220,221].forEach((t,k)=>ac.drawImage(fc,(t%16)*32,Math.floor(t/16)*32,32,32,(k%2)*32,Math.floor(k/2)*32,32,32));
+  paint(ac,o);o.art=art;
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const row=document.createElement('div');row.className='row';
+  const big=document.createElement('canvas');big.width=224;big.height=224;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#C9C9C4';bc.fillRect(0,0,224,224);bc.drawImage(art,0,0,224,224);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  row.append(big,room);d.appendChild(row);document.getElementById('grid').appendChild(d);
+ }
+ window.ART=OPTIONS;document.body.dataset.ready=1;
+})();
+</script></body></html>
