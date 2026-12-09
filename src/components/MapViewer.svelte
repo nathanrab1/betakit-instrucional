@@ -72,6 +72,9 @@
 	/** The garden birds: near them, and throwing them seeds. */
 	let birdsNear = $state(false);
 	let birdsFeeding = $state(false);
+	/** The house cat: near it, and petting it. */
+	let catNear = $state(false);
+	let catPetting = $state(false);
 	/** The tutorial totem left of the entrance: near it, and the tutorial opens. */
 	let tutorialNear = $state(false);
 	let tutorialOpen = $state(false);
@@ -371,6 +374,10 @@
 					birdsNear = state.near;
 					birdsFeeding = state.busy;
 				},
+				onCatChange: (state) => {
+					catNear = state.near;
+					catPetting = state.busy;
+				},
 				onTutorialChange: (state) => {
 					tutorialNear = state.near;
 					tutorialOpen = state.busy;
@@ -586,6 +593,10 @@
 		session?.feedBirds();
 	}
 
+	function petCat(): void {
+		session?.petCat();
+	}
+
 	function useTree(): void {
 		session?.useTree();
 	}
@@ -719,6 +730,9 @@
 	{#if birdsFeeding}
 		<p class="visually-hidden" role="status">dando comida aos passarinhos</p>
 	{/if}
+	{#if catPetting}
+		<p class="visually-hidden" role="status">fazendo carinho no gato</p>
+	{/if}
 	{#if treeBusy && !treeEating}
 		<p class="visually-hidden" role="status">regando a árvore</p>
 	{/if}
@@ -838,6 +852,16 @@
 					<path d="M16 10a3 3 0 0 0-6 0c-4 0-6 3-6 6v1h8a6 6 0 0 0 4-7zM16 9l3 1-3 1M4 15l-2-1M9 17v3M13 17v3M7 13c1.5 1.5 3.5 1.5 5 0" />
 				</svg>
 				dar comida
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && catNear && !catPetting && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={petCat}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+				</svg>
+				fazer carinho
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>

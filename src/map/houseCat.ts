@@ -1,0 +1,500 @@
+import Phaser from 'phaser';
+import type { AvatarPresence } from './avatarPresence';
+import type { NavigationGrid, RoutePoint } from './pathfinding';
+import type { IndoorRoom } from './rooms';
+import { Station, type StationRect, type StationState } from './station';
+
+/**
+ * A calico cat that lives in the house (`design/gato/propostas/1-gatinho.png`, option 5): white with orange
+ * and black patches. It goes about on its own, room to room: it sleeps curled up, sits a while, walks
+ * somewhere, and now and then runs off to another room. Its routes come from the avatar's navigation grid,
+ * so it goes round furniture and through doors, never out to the garden.
+ *
+ * The cat is a station used from any side, and petting it is its only action: near it, the cat lightens and the
+ * yellow marker bobs above its head; "fazer carinho" stops it, it sits up and shows a heart balloon, and stays
+ * a while before going on. It has no collision and is drawn under the avatar or over it by
+ * where its feet are. Under reduced motion it does not walk: it sleeps and sits where it is.
+ */
+
+/** How long the avatar stays still while petting. */
+export const PETTING_MS = 1400;
+
+const TEXTURE = 'house-cat';
+const BALLOON_TEXTURE = 'house-cat-heart';
+const SNORE_TEXTURE = 'house-cat-z';
+type Pose = 'sit' | 'walk1' | 'walk2' | 'sleep';
+type Mode = 'sleep' | 'sit' | 'walk' | 'run' | 'petted';
+
+/**
+ * A ink, C white fur, O orange patch, B black patch, E eye, N nose and inner ear. `walk` and `sleep` face
+ * right and left respectively and are flipped for the other side; `sit` faces the viewer.
+ */
+const ART: Record<Pose, readonly string[]> = {
+	sit: [
+		'...A........A.....',
+		'..AOA......ABA....',
+		'..AOOAAAAAABBA....',
+		'.AOOOOCCCCBBBBA...',
+		'.AOOOOCCCCBBBBA...',
+		'.ACCCECCCCECCCA...',
+		'.ACCCECCCCECCCA...',
+		'.ACCCCCNNCCCCCA...',
+		'..ACCCCAACCCCA....',
+		'...AACCCCCCAA.....',
+		'...ACCCCCCCCA..AA.',
+		'..ACCCCCCCOOOA.AOA',
+		'..ABBCCCCCOOOA.AOA',
+		'.ABBBCCCCCOOOOAAOA',
+		'.ABBBACCCCACCCAOA.',
+		'.ABBBACCCCACCCCA..',
+		'..AAAAAAAAAAAAA...',
+	],
+	walk1: [
+		'.A..............A..A..',
+		'ABA............AOAABA.',
+		'ABA...........AOOOBBBA',
+		'.ABA..........AOOCCECA',
+		'..ABA.........ACCCCCCN',
+		'..ABAAAAAAAAAAACCCCAA.',
+		'..ABBBBCCCOOOOCCCCA...',
+		'..ABBBCCCOOOOOCCCCA...',
+		'..ABBCCCCCOOOCCCCCA...',
+		'...ACAACAAAAACAACA....',
+		'...ACAACA...ACAACA....',
+		'...ACAACA...ACAACA....',
+		'...AAAAAA...AAAAAA....',
+	],
+	walk2: [
+		'.A..............A..A..',
+		'ABA............AOAABA.',
+		'ABA...........AOOOBBBA',
+		'.ABA..........AOOCCECA',
+		'..ABA.........ACCCCCCN',
+		'..ABAAAAAAAAAAACCCCAA.',
+		'..ABBBBCCCOOOOCCCCA...',
+		'..ABBBCCCOOOOOCCCCA...',
+		'..ABBCCCCCOOOCCCCCA...',
+		'...ACAACAAAAACAACA....',
+		'...ACAACA...ACAACA....',
+		'..ACA..ACA.ACA..ACA...',
+		'..AAA..AAA.AAA..AAA...',
+	],
+	sleep: [
+		'..A...A............',
+		'.AOA.ABA...........',
+		'.AOOABBAAAAAAAAA...',
+		'AOOOBBBBBBBOOOOOA..',
+		'ACAACAACCCOOOOOOA..',
+		'ACCCNCCCCCCOOOOOA..',
+		'ACCCCCCCCCCCCOOOOA.',
+		'.ACCCCCCCCCCCCCBBA.',
+		'ABBBBBBBBBBBBBBAA..',
+		'.AAAAAAAAAAAAAA....',
+	],
+};
+/** A speech balloon with a red heart, its tail pointing down at the cat. */
+const BALLOON_ART = [
+	'.AAAAAAAAA.',
+	'AWWWWWWWWWA',
+	'AWWRRWRRWWA',
+	'AWRRRRRRRWA',
+	'AWRHRRRRRWA',
+	'AWWRRRRRWWA',
+	'AWWWRRRWWWA',
+	'AWWWWRWWWWA',
+	'.AAAWWWAAA.',
+	'....AWA....',
+	'.....A.....',
+];
+/** A small "z" that floats up from the sleeping cat. */
+const SNORE_ART = ['AAAA', '..A.', '.A..', 'AAAA'];
+const PALETTE: Record<string, string> = {
+	A: '#0D0E12',
+	C: '#FFFFFF',
+	O: '#F29422',
+	B: '#2E2F38',
+	E: '#0D0E12',
+	N: '#F4A3B4',
+	W: '#FFFFFF',
+	R: '#E2363A',
+	H: '#FF9A9A',
+};
+const POSES: readonly Pose[] = ['sit', 'walk1', 'walk2', 'sleep'];
+/** Near the cat its colours move this far toward white, outline kept, as the station highlight does. */
+const LIGHTEN = 0.2;
+const INK_LEVEL = 40;
+
+/** Speeds in world pixels per second, and how far the cat goes between two walking frames. */
+const WALK_SPEED = 26;
+const RUN_SPEED = 96;
+const WALK_STRIDE = 5;
+const RUN_STRIDE = 7;
+/** A running cat bobs this high, once per stride. */
+const RUN_BOB = 1;
+/** How long it sleeps and sits, in milliseconds. */
+const SLEEP_MS: readonly [number, number] = [9000, 20000];
+const SIT_MS: readonly [number, number] = [2000, 5500];
+/** After petting it stays sitting this long before going on. */
+const PETTED_MS = 4500;
+const BALLOON_MS = 2600;
+const SNORE_EVERY_MS = 1500;
+/** On arrival, the share of times it lies down to sleep instead of sitting. */
+const SLEEP_CHANCE = 0.35;
+/** When it sets off, the share of times it runs, and the share of walks that go to another room. */
+const RUN_CHANCE = 0.18;
+const OTHER_ROOM_CHANCE = 0.4;
+/** Destinations keep this far from a room's walls, and the top margin leaves room for the cat's height. */
+const ROOM_INSET_X = 16;
+const ROOM_INSET_TOP = 22;
+const ROOM_INSET_BOTTOM = 8;
+/** The station's area round the cat's feet: wide enough to tap the cat, and the reach ring is measured from it. */
+const AREA_WIDTH = 20;
+const AREA_HEIGHT = 14;
+/** The cat is drawn this far above or below the avatar's depth, by whether it stands in front of it or behind. */
+const DEPTH_STEP = 0.1;
+/** A place off the map, so the shared highlight finds no furniture tiles to lighten: the cat lightens itself. */
+export const CAT_HIGHLIGHT_RECT: StationRect = { x: -64, y: -64, width: 16, height: 16 };
+
+function paint(scene: Phaser.Scene, key: string, art: readonly string[], lighten = 0): void {
+	if (scene.textures.exists(key)) {
+		return;
+	}
+
+	const texture = scene.textures.createCanvas(key, art[0].length, art.length);
+
+	if (!texture) {
+		return;
+	}
+
+	const context = texture.getContext();
+	art.forEach((row, y) => {
+		[...row].forEach((cell, x) => {
+			const color = PALETTE[cell];
+
+			if (!color) {
+				return;
+			}
+
+			const rgb = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+			const ink = rgb.every((channel) => channel <= INK_LEVEL);
+			const [r, g, b] = ink ? rgb : rgb.map((channel) => Math.round(channel + (255 - channel) * lighten));
+			context.fillStyle = `rgb(${r}, ${g}, ${b})`;
+			context.fillRect(x, y, 1, 1);
+		});
+	});
+	texture.refresh();
+}
+
+function createTextures(scene: Phaser.Scene): void {
+	for (const pose of POSES) {
+		paint(scene, `${TEXTURE}-${pose}`, ART[pose]);
+		paint(scene, `${TEXTURE}-${pose}-lit`, ART[pose], LIGHTEN);
+	}
+
+	paint(scene, BALLOON_TEXTURE, BALLOON_ART);
+	paint(scene, SNORE_TEXTURE, SNORE_ART);
+}
+
+function reducedMotion(): boolean {
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function between([low, high]: readonly [number, number]): number {
+	return Phaser.Math.Between(low, high);
+}
+
+export class HouseCat {
+	readonly station: Station;
+	private readonly sprite: Phaser.GameObjects.Image;
+	/** The station's area; moved with the cat each frame. */
+	private readonly area: StationRect;
+	private x: number;
+	private y: number;
+	private pose: Pose = 'sleep';
+	private mode: Mode = 'sleep';
+	/** Which way the cat looks while walking or lying: its art is flipped for the other side. */
+	private facing: 'left' | 'right' = 'right';
+	private route: RoutePoint[] = [];
+	private stride = 0;
+	private timer: Phaser.Time.TimerEvent | null = null;
+	private snoring: Phaser.Time.TimerEvent | null = null;
+	private petting: Phaser.Time.TimerEvent | null = null;
+	private balloon: Phaser.GameObjects.Image | null = null;
+	private lit = false;
+	private removed = false;
+	private readonly still = reducedMotion();
+
+	constructor(
+		private readonly scene: Phaser.Scene,
+		private readonly rooms: readonly IndoorRoom[],
+		private readonly navigation: NavigationGrid,
+		/** The avatar's depth: the cat in front of the avatar is drawn over it, behind it under it. */
+		private readonly depth: number,
+		private readonly avatar: AvatarPresence,
+		onChange: (state: StationState) => void,
+	) {
+		createTextures(scene);
+		// It wakes up in the Copa, the room in the middle of the house, when there is one.
+		const home = rooms.find((room) => room.room === 'copa') ?? rooms[0];
+		const spot = this.spotIn(home) ?? { x: home.bounds.x + home.bounds.width / 2, y: home.bounds.y + home.bounds.height / 2 };
+		this.x = spot.x;
+		this.y = spot.y;
+		this.sprite = scene.add.image(spot.x, spot.y, this.textureFor('sleep'));
+		this.sprite.setOrigin(0.5, 1);
+		this.sprite.setDepth(depth);
+		this.area = { x: 0, y: 0, width: AREA_WIDTH, height: AREA_HEIGHT };
+		this.placeArea();
+		this.station = new Station(avatar, this.area, () => this.pet(), onChange, 'around');
+		this.sleep();
+		scene.events.once('shutdown', () => {
+			this.destroy();
+		});
+	}
+
+	/** Near the cat: it lightens. */
+	setLit(lit: boolean): void {
+		if (this.removed || lit === this.lit) {
+			return;
+		}
+
+		this.lit = lit;
+		this.setPose(this.pose);
+	}
+
+	/** Where the marker goes: above the cat's head. */
+	markerSpot(): { x: number; top: number } {
+		return { x: this.sprite.x, top: this.sprite.y - ART[this.pose].length - 1 };
+	}
+
+	/**
+	 * `delta` moves a walking or running cat along its route. `others` are the furniture stations: where any of
+	 * them reaches the avatar, the cat does not answer, so one place never offers two actions.
+	 */
+	update(delta: number, others: readonly Station[]): void {
+		if (this.removed) {
+			return;
+		}
+
+		if (this.mode === 'walk' || this.mode === 'run') {
+			this.move(delta);
+		}
+
+		const front = this.y > this.avatar.pose().y;
+		this.sprite.setDepth(this.depth + (front ? DEPTH_STEP : -DEPTH_STEP));
+		this.balloon?.setPosition(this.sprite.x, this.sprite.y - ART[this.pose].length - 1);
+		this.balloon?.setDepth(this.depth + DEPTH_STEP * 2);
+		this.placeArea();
+		this.station.update([], !others.some((station) => station.reaches()));
+	}
+
+	destroy(): void {
+		if (this.removed) {
+			return;
+		}
+
+		this.removed = true;
+		this.station.destroy();
+		this.stopClocks();
+		this.petting?.remove(false);
+		this.balloon?.destroy();
+		this.sprite.destroy();
+	}
+
+	private textureFor(pose: Pose): string {
+		return `${TEXTURE}-${pose}${this.lit ? '-lit' : ''}`;
+	}
+
+	private setPose(pose: Pose): void {
+		this.pose = pose;
+		this.sprite.setTexture(this.textureFor(pose));
+		// The walking art looks right and the sleeping art left; sitting faces the viewer.
+		this.sprite.setFlipX(pose === 'sleep' ? this.facing === 'right' : pose !== 'sit' && this.facing === 'left');
+	}
+
+	private placeArea(): void {
+		this.area.x = Math.round(this.x - AREA_WIDTH / 2);
+		this.area.y = Math.round(this.y - AREA_HEIGHT);
+	}
+
+	private stopClocks(): void {
+		this.timer?.remove(false);
+		this.timer = null;
+		this.snoring?.remove(false);
+		this.snoring = null;
+	}
+
+	/** Lies down curled up; small z's float up now and then. */
+	private sleep(): void {
+		this.stopClocks();
+		this.mode = 'sleep';
+		this.route = [];
+		this.sprite.setY(this.y);
+		this.setPose('sleep');
+
+		if (!this.still) {
+			this.snoring = this.scene.time.addEvent({ delay: SNORE_EVERY_MS, loop: true, callback: () => this.snore() });
+		}
+
+		this.timer = this.scene.time.delayedCall(between(SLEEP_MS), () => this.sit(between(SIT_MS)));
+	}
+
+	private snore(): void {
+		const headX = this.facing === 'right' ? this.x + 4 : this.x - 4;
+		const z = this.scene.add.image(Math.round(headX), Math.round(this.y - ART.sleep.length - 2), SNORE_TEXTURE);
+		z.setOrigin(0.5, 1);
+		z.setDepth(this.depth + DEPTH_STEP * 2);
+		this.scene.tweens.add({
+			targets: z,
+			y: z.y - 10,
+			x: z.x + (this.facing === 'right' ? 4 : -4),
+			alpha: 0,
+			duration: 1400,
+			onComplete: () => z.destroy(),
+		});
+	}
+
+	/** Sits facing the viewer for `ms`, then sets off, or under reduced motion lies down again. */
+	private sit(ms: number): void {
+		this.stopClocks();
+		this.mode = 'sit';
+		this.route = [];
+		this.sprite.setY(this.y);
+		this.setPose('sit');
+		this.timer = this.scene.time.delayedCall(ms, () => (this.still ? this.sleep() : this.setOff()));
+	}
+
+	/** Picks a place and goes: sometimes a run to another room, more often a walk in this room or the next. */
+	private setOff(): void {
+		const running = Math.random() < RUN_CHANCE;
+		const here = this.roomAt(this.x, this.y);
+		const elsewhere = this.rooms.filter((room) => room !== here);
+		const away = running || Math.random() < OTHER_ROOM_CHANCE;
+		const choices = away && elsewhere.length > 0 ? elsewhere : here ? [here] : this.rooms;
+		const room = choices[Phaser.Math.Between(0, choices.length - 1)];
+		const spot = this.spotIn(room);
+		const route = spot ? this.navigation.findRoute(this.x, this.y, spot.x, spot.y) : null;
+
+		if (!route?.ok || route.waypoints.length === 0) {
+			this.sit(between(SIT_MS));
+			return;
+		}
+
+		this.route = route.waypoints.map((point) => ({ x: point.x, y: point.y }));
+		this.mode = running ? 'run' : 'walk';
+		this.stride = 0;
+		this.setPose('walk1');
+	}
+
+	private move(delta: number): void {
+		const running = this.mode === 'run';
+		let budget = ((running ? RUN_SPEED : WALK_SPEED) * delta) / 1000;
+
+		while (budget > 0 && this.route.length > 0) {
+			const target = this.route[0];
+			const dx = target.x - this.x;
+			const dy = target.y - this.y;
+			const distance = Math.hypot(dx, dy);
+
+			if (Math.abs(dx) > 0.5) {
+				this.facing = dx < 0 ? 'left' : 'right';
+			}
+
+			if (distance <= budget) {
+				this.x = target.x;
+				this.y = target.y;
+				budget -= distance;
+				this.stride += distance;
+				this.route.shift();
+				continue;
+			}
+
+			this.x += (dx / distance) * budget;
+			this.y += (dy / distance) * budget;
+			this.stride += budget;
+			budget = 0;
+		}
+
+		const length = running ? RUN_STRIDE : WALK_STRIDE;
+		const step = Math.floor(this.stride / length) % 2;
+		this.setPose(step === 0 ? 'walk1' : 'walk2');
+		const bob = running && step === 1 ? RUN_BOB : 0;
+		this.sprite.setPosition(Math.round(this.x), Math.round(this.y) - bob);
+
+		if (this.route.length === 0) {
+			this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+
+			if (Math.random() < SLEEP_CHANCE) {
+				this.sleep();
+			} else {
+				this.sit(between(SIT_MS));
+			}
+		}
+	}
+
+	/** The avatar pets the cat: it stops, sits up with a heart, and stays a while. */
+	private pet(): void {
+		this.station.setBusy(true);
+		this.avatar.suspend();
+		this.sit(PETTED_MS);
+		this.mode = 'petted';
+		this.showBalloon();
+		this.petting?.remove(false);
+		this.petting = this.scene.time.delayedCall(PETTING_MS, () => {
+			this.petting = null;
+			this.avatar.resume();
+			this.station.setBusy(false);
+		});
+	}
+
+	private showBalloon(): void {
+		this.balloon?.destroy();
+		const balloon = this.scene.add.image(this.sprite.x, this.sprite.y - ART[this.pose].length - 1, BALLOON_TEXTURE);
+		balloon.setOrigin(0.5, 1);
+		balloon.setDepth(this.depth + DEPTH_STEP * 2);
+		this.balloon = balloon;
+
+		if (!this.still) {
+			balloon.setScale(0);
+			this.scene.tweens.add({ targets: balloon, scale: 1, duration: 220, ease: 'Back.easeOut' });
+		}
+
+		this.scene.time.delayedCall(BALLOON_MS, () => {
+			if (this.balloon !== balloon) {
+				return;
+			}
+
+			this.balloon = null;
+
+			if (this.still) {
+				balloon.destroy();
+				return;
+			}
+
+			this.scene.tweens.add({ targets: balloon, scale: 0, duration: 160, onComplete: () => balloon.destroy() });
+		});
+	}
+
+	private roomAt(x: number, y: number): IndoorRoom | undefined {
+		return this.rooms.find(
+			({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height,
+		);
+	}
+
+	/** A free place inside `room`, away from its walls, or null when none was found. */
+	private spotIn(room: IndoorRoom): RoutePoint | null {
+		const { bounds } = room;
+
+		for (let attempt = 0; attempt < 20; attempt += 1) {
+			const x = Math.round(bounds.x + ROOM_INSET_X + Math.random() * Math.max(0, bounds.width - ROOM_INSET_X * 2));
+			const y = Math.round(
+				bounds.y + ROOM_INSET_TOP + Math.random() * Math.max(0, bounds.height - ROOM_INSET_TOP - ROOM_INSET_BOTTOM),
+			);
+
+			if (!this.navigation.blocked(x, y)) {
+				return { x, y };
+			}
+		}
+
+		return null;
+	}
+}

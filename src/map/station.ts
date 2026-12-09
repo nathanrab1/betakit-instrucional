@@ -277,15 +277,17 @@ export class Station {
 
 	/**
 	 * `rivals` are stations whose reach can overlap this one's: where both reach the avatar, only the closer one
-	 * counts as near, so one place never lights up two pieces of furniture or starts both with E.
+	 * counts as near, so one place never lights up two pieces of furniture or starts both with E. With `enabled`
+	 * false it does not count as near at all, as for the house cat beside a piece of furniture.
 	 */
-	update(rivals: readonly Station[] = []): void {
+	update(rivals: readonly Station[] = [], enabled = true): void {
 		if (this.removed) {
 			return;
 		}
 
 		const distance = this.distance();
 		this.near =
+			enabled &&
 			this.inReach() &&
 			!rivals.some((rival, index) => {
 				if (rival === this || rival.removed || !rival.inReach()) {
@@ -303,6 +305,11 @@ export class Station {
 		}
 
 		this.publish();
+	}
+
+	/** Whether the avatar stands where this station could be used, whether or not a rival answers there. */
+	reaches(): boolean {
+		return !this.removed && this.inReach();
 	}
 
 	/** Whether the avatar's feet are in the ring of places around the tile from which it can be used. */

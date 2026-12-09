@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { CAT_HIGHLIGHT_RECT, HouseCat } from './houseCat';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
 import { Station, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
@@ -85,6 +86,7 @@ type MapHooks = {
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
+	onCatChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -165,6 +167,8 @@ export type MakerspaceSession = {
 	useTree: () => void;
 	/** Throws seeds to the garden birds, when the avatar stands by them. */
 	feedBirds: () => void;
+	/** Pets the house cat, when the avatar stands by it. */
+	petCat: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
 	destroy: () => void;
@@ -1222,6 +1226,8 @@ class MakerspaceScene extends Phaser.Scene {
 	private tree: TreeStation | undefined;
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
+	private cat: HouseCat | undefined;
+	private catGlow: StationHighlight | undefined;
 	private laser: LaserCutter | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
@@ -1589,10 +1595,21 @@ class MakerspaceScene extends Phaser.Scene {
 				this.birdsGlow = birdsGlow;
 			}
 
-			const stations = (): Station[] =>
-				[this.coffee?.station, this.computer, this.tv?.station, this.easel?.station, this.bench, this.cabinet, this.beats, this.tutorial, this.tree?.station, this.birds?.station].filter(
-					(station) => station !== undefined,
-				);
+			if (catalog.indoor.length > 0) {
+				// The calico cat goes about the whole house on its own; petting it is a station that moves with it.
+				const catGlow = new StationHighlight(this, map, CAT_HIGHLIGHT_RECT, highlightDepth, 'house-cat');
+				this.highlights.push(catGlow);
+				const cat = new HouseCat(this, catalog.indoor, navigation, avatarDepth, this.avatar, (state) => {
+					catGlow.setActive(state.near && !state.busy);
+					cat.setLit(state.near && !state.busy);
+					this.hooks.onCatChange?.(state);
+				});
+				this.cat = cat;
+				this.catGlow = catGlow;
+			}
+
+			// The cat comes first: a tap on it where it lies beside furniture goes to the cat.
+			const stations = (): Station[] => [this.cat?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -1658,6 +1675,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
+				this.cat?.destroy();
 				this.avatar?.destroy();
 			});
 			this.hooks.onReady();
@@ -1694,6 +1712,12 @@ class MakerspaceScene extends Phaser.Scene {
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
 			this.birdsGlow.placeMarker(spot.x, spot.top);
+		}
+
+		if (this.cat && this.catGlow) {
+			this.cat.update(delta, this.furnitureStations());
+			const spot = this.cat.markerSpot();
+			this.catGlow.placeMarker(spot.x, spot.top);
 		}
 		this.laser?.update(time);
 
@@ -1810,6 +1834,26 @@ class MakerspaceScene extends Phaser.Scene {
 
 	feedBirds(): void {
 		this.birds?.station.start();
+	}
+
+	petCat(): void {
+		this.cat?.station.start();
+	}
+
+	/** Every station on a piece of furniture or in the garden; the cat is not one of them. */
+	private furnitureStations(): Station[] {
+		return [
+			this.coffee?.station,
+			this.computer,
+			this.tv?.station,
+			this.easel?.station,
+			this.bench,
+			this.cabinet,
+			this.beats,
+			this.tutorial,
+			this.tree?.station,
+			this.birds?.station,
+		].filter((station) => station !== undefined);
 	}
 
 	/** Ends a module cards session: the avatar can walk again. */
@@ -2102,6 +2146,7 @@ export function createMakerspaceGame(
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
 		feedBirds: () => scene.feedBirds(),
+		petCat: () => scene.petCat(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		closeTv: () => scene.closeTv(),
