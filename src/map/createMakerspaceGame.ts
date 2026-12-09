@@ -110,6 +110,8 @@ const MODULE_CABINET_ITEM = 'module_cabinet';
 const MODULE_CABINET_TILES = { columns: 2, rows: 2 };
 /** Value of the `item` tile property of the beat synthesizer in the Criatividade room (2 × 1 tiles, facing up). */
 const BEAT_SYNTH_ITEM = 'beat_synth';
+/** The cardboard box in the Papelão room that the house cat gets into. */
+const CAT_BOX_ITEM = 'cat_box';
 const BEAT_SYNTH_TILES = { columns: 2, rows: 1 };
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
@@ -1599,11 +1601,29 @@ class MakerspaceScene extends Phaser.Scene {
 				// The calico cat goes about the whole house on its own; petting it is a station that moves with it.
 				const catGlow = new StationHighlight(this, map, CAT_HIGHLIGHT_RECT, highlightDepth, 'house-cat');
 				this.highlights.push(catGlow);
-				const cat = new HouseCat(this, catalog.indoor, navigation, avatarDepth, this.avatar, (state) => {
-					catGlow.setActive(state.near && !state.busy);
-					cat.setLit(state.near && !state.busy);
-					this.hooks.onCatChange?.(state);
-				});
+				// While the avatar is in the box's room, the cat sits in the cardboard box.
+				const boxTile = findItemTile(mapData, CAT_BOX_ITEM);
+				const boxRoom = boxTile
+					? catalog.indoor.find(({ bounds }) => {
+							const x = boxTile.x + boxTile.width / 2;
+							const y = boxTile.y + boxTile.height / 2;
+							return x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height;
+						})
+					: undefined;
+				const box = boxTile && boxRoom ? { tile: boxTile, room: boxRoom } : null;
+				const cat = new HouseCat(
+					this,
+					catalog.indoor,
+					navigation,
+					avatarDepth,
+					this.avatar,
+					(state) => {
+						catGlow.setActive(state.near && !state.busy);
+						cat.setLit(state.near && !state.busy);
+						this.hooks.onCatChange?.(state);
+					},
+					box,
+				);
 				this.cat = cat;
 				this.catGlow = catGlow;
 			}

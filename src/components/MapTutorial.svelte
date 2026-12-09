@@ -85,7 +85,7 @@
 			desk: [
 				'É a sala do meio da casa: todas as outras salas têm porta para ela.',
 				'<b>Máquina de café:</b> “tomar um café” serve uma xícara. <b>Televisão:</b> “jogar videogame” senta você no sofá para jogar.',
-				'<b>O gatinho:</b> ele anda pela casa toda, dorme e às vezes sai correndo. Perto dele, “fazer carinho”.',
+				'<b>O gatinho:</b> ele anda pela casa toda, dorme e às vezes sai correndo. Quando você está na sala Papelão, ele entra na caixa de papelão. Perto dele, “fazer carinho”.',
 			],
 			example: 'Entre pela porta da casa e tome um café no balcão.',
 		},

@@ -16,6 +16,12 @@ import { Station, type StationRect, type StationState } from './station';
  * avatar, the hand strokes it and a heart balloon shows; then the avatar gets up and the cat sits a while before
  * going on. It has no collision and is drawn under the avatar or over it by
  * where its feet are. Under reduced motion it does not walk: it sleeps and sits where it is.
+ *
+ * A cardboard box stands in the Papelão room (`cat_box`, drawn like the room's painting). While the avatar is
+ * in that room, the cat goes to the box, hops in and stays there, only its head showing above the box's front rim;
+ * when the avatar leaves the room it hops out and goes about again. It can be petted in the box: it hops out to
+ * the hand, and after petting, if the avatar is still in the room, it goes back in. Under reduced motion it is in
+ * the box at once, without walking or hopping.
  */
 
 /** How long the hand strokes the cat once it has come; the avatar then gets up. */
@@ -24,14 +30,34 @@ export const PETTING_MS = 2600;
 const TEXTURE = 'house-cat';
 const BALLOON_TEXTURE = 'house-cat-heart';
 const SNORE_TEXTURE = 'house-cat-z';
-type Pose = 'sit' | 'walk1' | 'walk2' | 'sleep';
-type Mode = 'sleep' | 'sit' | 'walk' | 'run' | 'come' | 'petted';
+type Pose = 'sit' | 'walk1' | 'walk2' | 'sleep' | 'box';
+type Mode = 'sleep' | 'sit' | 'walk' | 'run' | 'come' | 'petted' | 'toBox' | 'hop' | 'boxed';
+
+/** The cardboard box the cat gets into: its tile on the map and the room it stands in. */
+export type CatBox = { tile: StationRect; room: IndoorRoom };
+
+/**
+ * The box tile's front rim, the ink line from its left corner down to its front corner and up to its right
+ * corner: the row of the rim in each column from `BOX_RIM_LEFT` on, as `design/papelao/caixa.py` prints it.
+ * In the box, the cat's head is drawn only above this line, so it seems to rise out of the box.
+ */
+const BOX_RIM_LEFT = 3;
+const BOX_RIM = [15, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 20, 20, 19, 19, 18, 18, 17, 17, 16, 16, 15, 15];
+/** Where the head stands in the box tile: the sitting art's top-left corner, and the rows of it that are used. */
+const BOX_HEAD_X = 7;
+const BOX_HEAD_TOP = 8;
+const BOX_HEAD_ROWS = 11;
+/** How high the cat arcs as it hops into or out of the box, and how long the hop takes. */
+const HOP_HEIGHT = 10;
+const HOP_MS = 360;
+/** The cat waits for the hop this far in front of the box's bottom edge. */
+const BOX_FRONT_GAP = 6;
 
 /**
  * A ink, C white fur, O orange patch, B black patch, E eye, N nose and inner ear. `walk` and `sleep` face
  * right and left respectively and are flipped for the other side; `sit` faces the viewer.
  */
-const ART: Record<Pose, readonly string[]> = {
+const POSE_ART: Record<Exclude<Pose, 'box'>, readonly string[]> = {
 	sit: [
 		'...A........A.....',
 		'..AOA......ABA....',
@@ -94,6 +120,24 @@ const ART: Record<Pose, readonly string[]> = {
 		'.AAAAAAAAAAAAAA....',
 	],
 };
+/**
+ * In the box: the sitting cat's head (its tail tip left out), placed in the 32 × 32 box tile and cut at the
+ * box's front rim.
+ */
+function boxArt(): string[] {
+	const head = POSE_ART.sit.slice(0, BOX_HEAD_ROWS).map((row, index) => (index === BOX_HEAD_ROWS - 1 ? row.slice(0, 13) : row));
+
+	return Array.from({ length: 32 }, (_, y) =>
+		Array.from({ length: 32 }, (_, x) => {
+			const cell = head[y - BOX_HEAD_TOP]?.[x - BOX_HEAD_X] ?? '.';
+			const rim = BOX_RIM[x - BOX_RIM_LEFT];
+			return rim !== undefined && y < rim ? cell : '.';
+		}).join(''),
+	);
+}
+
+const ART: Record<Pose, readonly string[]> = { ...POSE_ART, box: boxArt() };
+
 /** A speech balloon with a red heart, its tail pointing down at the cat. */
 const BALLOON_ART = [
 	'.AAAAAAAAA.',
@@ -121,7 +165,7 @@ const PALETTE: Record<string, string> = {
 	R: '#E2363A',
 	H: '#FF9A9A',
 };
-const POSES: readonly Pose[] = ['sit', 'walk1', 'walk2', 'sleep'];
+const POSES: readonly Pose[] = ['sit', 'walk1', 'walk2', 'sleep', 'box'];
 /** Near the cat its colours move this far toward white, outline kept, as the station highlight does. */
 const LIGHTEN = 0.2;
 const INK_LEVEL = 40;
@@ -231,6 +275,11 @@ export class HouseCat {
 	private balloon: Phaser.GameObjects.Image | null = null;
 	/** While being petted, the side of the avatar the cat stands at. */
 	private petSide: 'left' | 'right' = 'right';
+	/** After petting, it sits its while before anything else, the box included. */
+	private resting = false;
+	/** The box's floor spot, where the cat stands in it, and the spot in front of it, where it hops from. */
+	private readonly boxSpot: RoutePoint | null;
+	private readonly boxFront: RoutePoint | null;
 	private lit = false;
 	private removed = false;
 	private readonly still = reducedMotion();
@@ -243,8 +292,11 @@ export class HouseCat {
 		private readonly depth: number,
 		private readonly avatar: AvatarPresence,
 		onChange: (state: StationState) => void,
+		private readonly box: CatBox | null = null,
 	) {
 		createTextures(scene);
+		this.boxSpot = box ? { x: box.tile.x + box.tile.width / 2, y: box.tile.y + box.tile.height } : null;
+		this.boxFront = box && this.boxSpot ? this.frontOf(this.boxSpot) : null;
 		// It wakes up in the Copa, the room in the middle of the house, when there is one.
 		const home = rooms.find((room) => room.room === 'copa') ?? rooms[0];
 		const spot = this.spotIn(home) ?? { x: home.bounds.x + home.bounds.width / 2, y: home.bounds.y + home.bounds.height / 2 };
@@ -274,7 +326,8 @@ export class HouseCat {
 
 	/** Where the marker goes: above the cat's head. */
 	markerSpot(): { x: number; top: number } {
-		return { x: this.sprite.x, top: this.sprite.y - ART[this.pose].length - 1 };
+		const height = this.pose === 'box' ? ART.box.length - BOX_HEAD_TOP : ART[this.pose].length;
+		return { x: this.sprite.x, top: this.sprite.y - height - 1 };
 	}
 
 	/**
@@ -286,8 +339,18 @@ export class HouseCat {
 			return;
 		}
 
-		if (this.mode === 'walk' || this.mode === 'run' || this.mode === 'come') {
+		if (this.mode === 'walk' || this.mode === 'run' || this.mode === 'come' || this.mode === 'toBox') {
 			this.move(delta);
+		}
+
+		const wanted = this.boxWanted();
+
+		if (wanted && !this.resting && (this.mode === 'sleep' || this.mode === 'sit' || this.mode === 'walk' || this.mode === 'run')) {
+			this.goToBox();
+		} else if (!wanted && this.mode === 'boxed') {
+			this.leaveBox();
+		} else if (!wanted && this.mode === 'toBox') {
+			this.sit(between(SIT_MS));
 		}
 
 		const front = this.y > this.avatar.pose().y;
@@ -307,6 +370,7 @@ export class HouseCat {
 		this.station.destroy();
 		this.stopClocks();
 		this.petting?.remove(false);
+		this.scene.tweens.killTweensOf(this.sprite);
 		this.balloon?.destroy();
 		this.sprite.destroy();
 	}
@@ -318,8 +382,8 @@ export class HouseCat {
 	private setPose(pose: Pose): void {
 		this.pose = pose;
 		this.sprite.setTexture(this.textureFor(pose));
-		// The walking art looks right and the sleeping art left; sitting faces the viewer.
-		this.sprite.setFlipX(pose === 'sleep' ? this.facing === 'right' : pose !== 'sit' && this.facing === 'left');
+		// The walking art looks right and the sleeping art left; sitting, and the head in the box, face the viewer.
+		this.sprite.setFlipX(pose === 'sleep' ? this.facing === 'right' : pose !== 'sit' && pose !== 'box' && this.facing === 'left');
 	}
 
 	private placeArea(): void {
@@ -376,6 +440,13 @@ export class HouseCat {
 
 	/** Picks a place and goes: sometimes a run to another room, more often a walk in this room or the next. */
 	private setOff(): void {
+		this.resting = false;
+
+		if (this.boxWanted()) {
+			this.goToBox();
+			return;
+		}
+
 		const running = Math.random() < RUN_CHANCE;
 		const here = this.roomAt(this.x, this.y);
 		const elsewhere = this.rooms.filter((room) => room !== here);
@@ -398,7 +469,7 @@ export class HouseCat {
 
 	private move(delta: number): void {
 		const running = this.mode === 'run';
-		const speed = running ? RUN_SPEED : this.mode === 'come' ? COME_SPEED : WALK_SPEED;
+		const speed = running ? RUN_SPEED : this.mode === 'come' || this.mode === 'toBox' ? COME_SPEED : WALK_SPEED;
 		let budget = (speed * delta) / 1000;
 
 		while (budget > 0 && this.route.length > 0) {
@@ -437,6 +508,8 @@ export class HouseCat {
 
 			if (this.mode === 'come') {
 				this.stroke();
+			} else if (this.mode === 'toBox') {
+				this.hopIn();
 			} else if (Math.random() < SLEEP_CHANCE) {
 				this.sleep();
 			} else {
@@ -454,6 +527,15 @@ export class HouseCat {
 		this.avatar.suspend();
 		this.stopClocks();
 		this.petting?.remove(false);
+		this.scene.tweens.killTweensOf(this.sprite);
+
+		// In the box, or hopping, it is out in front of the box at once, then comes to the hand from there.
+		if ((this.mode === 'boxed' || this.mode === 'hop') && this.boxFront) {
+			this.x = this.boxFront.x;
+			this.y = this.boxFront.y;
+			this.sprite.setPosition(this.x, this.y);
+		}
+
 		const pose = this.avatar.pose();
 		this.petSide = this.x < pose.x ? 'left' : 'right';
 		this.avatar.kneel(this.petSide, false);
@@ -491,6 +573,7 @@ export class HouseCat {
 			this.avatar.resume();
 			this.station.setBusy(false);
 			this.sit(PETTED_MS);
+			this.resting = true;
 		});
 	}
 
@@ -520,6 +603,140 @@ export class HouseCat {
 
 			this.scene.tweens.add({ targets: balloon, scale: 0, duration: 160, onComplete: () => balloon.destroy() });
 		});
+	}
+
+	/** Whether the cat should be in its box: there is one, and the avatar is in the box's room. */
+	private boxWanted(): boolean {
+		if (!this.box || !this.boxFront) {
+			return false;
+		}
+
+		const { x, y } = this.avatar.pose();
+		const { bounds } = this.box.room;
+		return x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height;
+	}
+
+	/** Trots to the front of the box, or under reduced motion is in it at once. */
+	private goToBox(): void {
+		const front = this.boxFront;
+
+		if (!front) {
+			return;
+		}
+
+		this.stopClocks();
+
+		if (this.still) {
+			this.enterBox();
+			return;
+		}
+
+		const route = this.navigation.findRoute(this.x, this.y, front.x, front.y);
+
+		if (!route.ok) {
+			this.sit(between(SIT_MS));
+			this.resting = true;
+			return;
+		}
+
+		this.route = route.waypoints.map((point) => ({ x: point.x, y: point.y }));
+		this.mode = 'toBox';
+		this.stride = 0;
+		this.setPose('walk1');
+
+		if (this.route.length === 0) {
+			this.hopIn();
+		}
+	}
+
+	private hopIn(): void {
+		const spot = this.boxSpot;
+
+		if (!spot) {
+			return;
+		}
+
+		this.route = [];
+		this.hop(spot, () => this.enterBox());
+	}
+
+	/** In the box: only its head shows. */
+	private enterBox(): void {
+		if (!this.boxSpot) {
+			return;
+		}
+
+		this.stopClocks();
+		this.route = [];
+		this.mode = 'boxed';
+		this.x = this.boxSpot.x;
+		this.y = this.boxSpot.y;
+		this.sprite.setPosition(this.x, this.y);
+		this.setPose('box');
+	}
+
+	/** Hops out in front of the box and sits a while before going about. */
+	private leaveBox(): void {
+		const front = this.boxFront;
+
+		if (!front) {
+			return;
+		}
+
+		const out = (): void => {
+			this.x = front.x;
+			this.y = front.y;
+			this.sprite.setPosition(this.x, this.y);
+			this.sit(between(SIT_MS));
+		};
+
+		if (this.still) {
+			out();
+			return;
+		}
+
+		this.hop(front, out);
+	}
+
+	/** A short arcing jump from where the cat is to `to`, in its walking pose. */
+	private hop(to: RoutePoint, done: () => void): void {
+		this.stopClocks();
+		this.mode = 'hop';
+		const from = { x: this.x, y: this.y };
+
+		if (Math.abs(to.x - from.x) > 0.5) {
+			this.facing = to.x < from.x ? 'left' : 'right';
+		}
+
+		this.setPose('walk2');
+		const progress = { t: 0 };
+		this.scene.tweens.add({
+			targets: progress,
+			t: 1,
+			duration: HOP_MS,
+			onUpdate: () => {
+				const { t } = progress;
+				this.x = from.x + (to.x - from.x) * t;
+				this.y = from.y + (to.y - from.y) * t;
+				this.sprite.setPosition(Math.round(this.x), Math.round(this.y - Math.sin(Math.PI * t) * HOP_HEIGHT));
+			},
+			onComplete: () => {
+				if (this.mode === 'hop' && !this.removed) {
+					done();
+				}
+			},
+		});
+	}
+
+	/** A free spot in front of the box's bottom edge, or beside it, for the cat to hop from. */
+	private frontOf(spot: RoutePoint): RoutePoint | null {
+		const candidates = [
+			{ x: spot.x, y: spot.y + BOX_FRONT_GAP },
+			{ x: spot.x, y: spot.y + BOX_FRONT_GAP * 2 },
+			{ x: spot.x - 24, y: spot.y - 4 },
+			{ x: spot.x + 24, y: spot.y - 4 },
+		];
+		return candidates.find((point) => !this.navigation.blocked(point.x, point.y)) ?? null;
 	}
 
 	private roomAt(x: number, y: number): IndoorRoom | undefined {

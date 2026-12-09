@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Papelão — quadro da caixa</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1700px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1500px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:20px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 36px/1 Montserrat;color:#0D0E12;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+h2{font:700 19px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:58px;font-size:14px}
+.row{display:flex;flex-direction:column;gap:12px;align-items:center}.pair{display:flex;gap:12px;align-items:flex-end}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Quadro da caixa</h1>
+<p class="lead">Parede cinza curta, moldura e rodapé iguais aos dos quadros do LED e do laser. Tela branca com uma caixa de papelão desenhada. Fica no canto de cima à esquerda da sala Papelão, em 2 × 2 tiles. Em cima, a pintura ampliada; embaixo, o quadro e ele no canto da sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const W='#FFFFFF';
+// Open cardboard box from hand-placed screen points (2:1 pixel-art slopes): fill faces, then 1 px ink edges.
+function drawPolys(polys, W, H, ink, extra = []) {
+  const g = Array.from({ length: H }, () => Array(W).fill(null));
+  const inside = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const put = (x, y, c) => { if (y >= 0 && y < H && x >= 0 && x < W) g[y][x] = c; };
+  const line = ([x0, y0], [x1, y1]) => { // Bresenham
+    let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+    for (;;) { put(x0, y0, ink); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } };
+  for (const p of polys) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inside(p.pts.map(([a, b]) => [a + 0.5, b + 0.5]), x + 0.5, y + 0.5)) g[y][x] = p.col;
+    p.pts.forEach((a, i) => line(a, p.pts[(i + 1) % p.pts.length]));
+  }
+  for (const [x, y, c] of extra) put(x, y, c || ink);
+  return g;
+}
+function openBox(pal, v = {}) {
+  const dx = v.dx || 0, dy = v.dy || 0, sh = (p) => [p[0] + dx, p[1] + dy];
+  const L = [3, 9], B = [9, 6], R = [15, 9], F = [9, 12], Lb = [3, 15], Fb = [9, 18], Rb = [15, 15];
+  const up = v.backUp ?? 5, out = v.frontOut ?? 3, drop = v.frontDrop ?? 1, lean = v.lean ?? 1;
+  const back = v.back !== false, front = v.front !== false;
+  const polys = [
+    ...(back ? [{ pts: [L, B, [B[0] - lean, B[1] - up], [L[0] - lean, L[1] - up]], col: pal.backL },
+      { pts: [B, R, [R[0] + lean, R[1] - up], [B[0] + lean, B[1] - up]], col: pal.backR }] : []),
+    { pts: [L, B, R, F], col: pal.inside },
+    { pts: [L, F, Fb, Lb], col: pal.left },
+    { pts: [F, R, Rb, Fb], col: pal.right },
+    ...(front ? [{ pts: [L, F, [F[0] - out, F[1] + drop], [L[0] - out, L[1] + drop]], col: pal.flapL },
+      { pts: [F, R, [R[0] + out, R[1] + drop], [F[0] + out, F[1] + drop]], col: pal.flapR }] : []),
+  ].map((p) => ({ ...p, pts: p.pts.map(sh) }));
+  return polys;
+}
+
+const PAL={ink:'#0D0E12',right:'#E3B57A',left:'#A8743F',inside:'#5A3420',backL:'#7A4A2B',backR:'#C8955A',flapL:'#E3B57A',flapR:'#D9A55B'};
+const DARK={...PAL,left:'#8B5A2B',backL:'#5E3A20',backR:'#B07A40',inside:'#3E2414'};
+const SHAPE={frontOut:2,frontDrop:2,backUp:4};
+const BACK={...SHAPE,front:false,backUp:5}, FRONT={...SHAPE,back:false,frontOut:3};
+const OPTIONS=[
+ {n:'1',title:'Abas de trás em pé',text:'As duas abas de trás bem em pé; dá para ver o fundo escuro.',polys:openBox(PAL,BACK),extra:[],dy:0},
+ {n:'2',title:'Abas de trás abertas',text:'As abas de trás abertas para os lados, em V.',polys:openBox(PAL,{...BACK,backUp:4,lean:2}),extra:[],dy:-1},
+ {n:'3',title:'Abas da frente, asas',text:'As abas da frente abertas para os lados, como asas.',polys:openBox(PAL,FRONT),extra:[],dy:-3},
+ {n:'4',title:'Abas da frente caídas',text:'As abas da frente caídas para baixo, rente aos lados da caixa.',polys:openBox(PAL,{...FRONT,frontOut:2,frontDrop:3}),extra:[],dy:-3},
+ {n:'5',title:'Abas de trás, contraste',text:'A opção 1 com o lado esquerdo e as abas mais escuros, como na referência.',polys:openBox(DARK,BACK),extra:[],dy:0},
+ {n:'6',title:'Abas da frente, contraste',text:'A opção 3 com o lado esquerdo e o fundo mais escuros.',polys:openBox(DARK,FRONT),extra:[],dy:-3},
+ {n:'7',title:'Abas de trás e etiqueta',text:'A opção 1 com uma etiqueta amarela no lado claro, como uma caixa do beta kit.',polys:[...openBox(PAL,BACK),{pts:[[11,14],[14,12],[14,15],[11,17]],col:'#FAD01D'}],extra:[],dy:0},
+ {n:'8',title:'Abas de trás, fundo claro',text:'A opção 1 com o fundo da caixa num marrom mais claro, mais leve.',polys:openBox({...PAL,inside:'#8B5E34'},BACK),extra:[],dy:0},
+];
+// The painting's canvas inside the frame, in the 64 × 64 item: x 23–40, y 10–33.
+const CV={x:23,y:10,w:18,h:24};
+function paint(c,o){
+ c.fillStyle=W;c.fillRect(CV.x,CV.y,CV.w,CV.h);
+ const g=drawPolys(o.polys,18,22,PAL.ink,o.extra);
+ const oy=CV.y+1+(o.dy||0);
+ g.forEach((r,j)=>r.forEach((col,i)=>{if(col){c.fillStyle=col;c.fillRect(CV.x+i,oy+j,1,1);}}));
+}
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const furn=map.tilesets.find(t=>t.name==='furniture');const fc=document.createElement('canvas');fc.width=imgs.furniture.width;fc.height=imgs.furniture.height;fc.getContext('2d').drawImage(imgs.furniture,0,0);
+ const X0=1,Y0=1,C=5,R=4,S=1,AT=[2,2];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=64;const ac=art.getContext('2d');
+  [218,219,220,221].forEach((t,k)=>ac.drawImage(fc,(t%16)*32,Math.floor(t/16)*32,32,32,(k%2)*32,Math.floor(k/2)*32,32,32));
+  paint(ac,o);o.art=art;
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const row=document.createElement('div');row.className='row';
+  const big=document.createElement('canvas');big.width=18*10;big.height=24*10;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.drawImage(art,CV.x,CV.y,CV.w,CV.h,0,0,180,240);
+  const item=document.createElement('canvas');item.width=128;item.height=128;const ic=item.getContext('2d');ic.imageSmoothingEnabled=false;ic.drawImage(art,0,0,128,128);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const pair=document.createElement('div');pair.className='pair';pair.append(item,room);row.append(big,pair);d.appendChild(row);document.getElementById('grid').appendChild(d);
+ }
+ window.ART=OPTIONS;document.body.dataset.ready=1;
+})();
+</script></body></html>
