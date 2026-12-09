@@ -7,7 +7,7 @@
       "detail": ""
     },
     {
-      "check": "manifest geometry matches contract (32x48, 5x4, 160x192, anchor 16,44)",
+      "check": "manifest geometry matches contract (32x48, 7x4, 224x192, anchor 16,44)",
       "pass": true,
       "detail": ""
     },
@@ -42,7 +42,7 @@
       "detail": ""
     },
     {
-      "check": "all spritesheets are 160x192 RGBA PNG",
+      "check": "all spritesheets are 224x192 RGBA PNG",
       "pass": true,
       "detail": ""
     },

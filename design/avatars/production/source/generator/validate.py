@@ -32,13 +32,15 @@ except Exception as e:  # noqa
     raise
 
 FW, FH, C, R = M["frameWidth"], M["frameHeight"], M["columns"], M["rows"]
-check("manifest geometry matches contract (32x48, 5x4, 160x192, anchor 16,44)",
+check("manifest geometry matches contract (32x48, 7x4, 224x192, anchor 16,44)",
       (FW, FH, C, R, M["sheetWidth"], M["sheetHeight"], M["anchor"]["x"], M["anchor"]["y"]) ==
-      (32, 48, 5, 4, 160, 192, 16, 44))
+      (32, 48, 7, 4, 224, 192, 16, 44))
+N = C * R
 check("direction order is down, left, right, up", M["directionOrder"] == ["down", "left", "right", "up"])
-exp = {"down": (0, [1, 2, 3, 4]), "left": (5, [6, 7, 8, 9]), "right": (10, [11, 12, 13, 14]), "up": (15, [16, 17, 18, 19])}
+exp = {d: (r * C, [r * C + k for k in range(1, 5)], [r * C + 5, r * C + 6]) for r, d in enumerate(["down", "left", "right", "up"])}
 check("frame index convention matches spec",
-      all(M["animations"]["frames"][d]["idle"] == i and M["animations"]["frames"][d]["walk"] == w for d, (i, w) in exp.items()))
+      all(M["animations"]["frames"][d]["idle"] == i and M["animations"]["frames"][d]["walk"] == w
+          and M["animations"]["frames"][d]["pet"] == pt for d, (i, w, pt) in exp.items()))
 
 # 2. paths ----------------------------------------------------------------------
 paths = set()
@@ -71,7 +73,7 @@ sheets = {p: Image.open(os.path.join(ROOT, p)) for p in sorted(paths)}
 fmt_bad, alpha_bad, stray, edge_bad, anchor_bad, mirror_bad, static_bad, isolated = [], [], {}, [], [], [], [], {}
 ref_seen = {g: set() for g in refs}
 for p, im in sheets.items():
-    if im.size != (160, 192) or im.mode != "RGBA":
+    if im.size != (FW * C, FH * R) or im.mode != "RGBA":
         fmt_bad.append(f"{p} {im.size} {im.mode}")
     px = im.load()
     alphas = set(im.getchannel("A").get_flattened_data())
@@ -80,8 +82,8 @@ for p, im in sheets.items():
     g = layer_group[p]
     allowed = fixed | (refs[g] if g else set())
     bad = set()
-    for y in range(192):
-        for x in range(160):
+    for y in range(FH * R):
+        for x in range(FW * C):
             r, gg, b, a = px[x, y]
             if a:
                 if (r, gg, b) not in allowed:
@@ -90,7 +92,7 @@ for p, im in sheets.items():
                     ref_seen[g].add((r, gg, b))
     if bad:
         stray[p] = sorted(bad)
-    for i in range(20):
+    for i in range(N):
         f = frame(im, i)
         bb = f.getbbox()
         if bb and (bb[0] < 1 or bb[1] < 1 or bb[2] > FW - 1 or bb[3] > FH - 1):
@@ -103,10 +105,10 @@ for p, im in sheets.items():
                                            for dx, dy in itertools.product((-1, 0, 1), repeat=2) if dx or dy):
                     isolated.setdefault(p, []).append((i, x, y))
     # left row == mirror(right row)
-    for k in range(5):
-        if ImageChops.difference(frame(im, 5 + k), ImageOps.mirror(frame(im, 10 + k))).getbbox():
-            mirror_bad.append(f"{p}#{5 + k}")
-check("all spritesheets are 160x192 RGBA PNG", not fmt_bad, "; ".join(fmt_bad))
+    for k in range(C):
+        if ImageChops.difference(frame(im, C + k), ImageOps.mirror(frame(im, 2 * C + k))).getbbox():
+            mirror_bad.append(f"{p}#{C + k}")
+check("all spritesheets are 224x192 RGBA PNG", not fmt_bad, "; ".join(fmt_bad))
 check("transparent background, alpha strictly 0/255 (no antialiasing)", not alpha_bad, "; ".join(alpha_bad))
 check("every opaque pixel is a reference colour of the layer's palette group or a fixed colour",
       not stray, json.dumps(stray)[:400])
@@ -115,28 +117,28 @@ check("every reference colour actually occurs in the sprites",
 check("no part touches/exceeds the frame border (1px safety margin)", not edge_bad, "; ".join(edge_bad[:5]))
 check("left frames are exact mirrors of right frames", not mirror_bad, "; ".join(mirror_bad[:5]))
 # glasses 'up' frames intentionally contain 1px temple tips
-iso_real = {p: v for p, v in isolated.items() if not (p.endswith("glasses.png") and all(i >= 15 for i, _, _ in v))}
+iso_real = {p: v for p, v in isolated.items() if not (p.endswith("glasses.png") and all(i >= 3 * C for i, _, _ in v))}
 check("no floating isolated pixels (except designed glasses temple tips in 'up' view)", not iso_real,
       json.dumps({k: v[:4] for k, v in iso_real.items()}))
 
 # 4. anchor / alignment ---------------------------------------------------------
 body = sheets["sprites/body/base.png"]
-for i in range(20):
-    f = body.crop(((i % 5) * FW, (i // 5) * FH, (i % 5 + 1) * FW, (i // 5 + 1) * FH))
+for i in range(N):
+    f = body.crop(((i % C) * FW, (i // C) * FH, (i % C + 1) * FW, (i // C + 1) * FH))
     bb = f.getbbox()
     feet_bottom = bb[3] - 1
     cols = [x for x in range(FW) for y in range(40, FH) if f.getpixel((x, y))[3]]
     cx = (min(cols) + max(cols) + 1) / 2
     if not (42 <= feet_bottom <= 45 and abs(cx - 16) <= 2.5):
         anchor_bad.append(f"frame {i}: bottom={feet_bottom} centre={cx}")
-idle_ok = all(body.crop(((i % 5) * FW, (i // 5) * FH, (i % 5 + 1) * FW, (i // 5 + 1) * FH)).getbbox()[3] - 1 == 44
-              for i in (0, 5, 10, 15))
+idle_ok = all(body.crop(((i % C) * FW, (i // C) * FH, (i % C + 1) * FW, (i // C + 1) * FH)).getbbox()[3] - 1 == 44
+              for i in (0, C, 2 * C, 3 * C))
 check("anchor: idle feet touch y=44 and feet centre on x=16 in every direction", idle_ok and not anchor_bad,
       "; ".join(anchor_bad))
 for p, im in sheets.items():
     for d in range(4):
-        fr = [frame(im, d * 5 + k).tobytes() for k in range(1, 5)]
-        if len(set(fr)) < 2 and any(frame(im, d * 5 + k).getbbox() for k in range(1, 5)):
+        fr = [frame(im, d * C + k).tobytes() for k in range(1, 5)]
+        if len(set(fr)) < 2 and any(frame(im, d * C + k).getbbox() for k in range(1, 5)):
             static_bad.append(f"{p} dir{d}")
 check("walk frames are animated (not a repeated drawing) for every drawn layer/direction", not static_bad,
       "; ".join(static_bad[:6]))
@@ -169,7 +171,7 @@ for hair, top, bottom, shoes, gl in itertools.product(
     img = compose(c, M, P)
     n += 1
     base = compose(dict(D, hair="bald", glasses="none"), M, P) if False else None
-    for i in range(20):
+    for i in range(N):
         f = frame(img, i)
         if f.getbbox() is None:
             comp_bad.append(str(c))

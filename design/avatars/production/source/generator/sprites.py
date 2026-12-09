@@ -2,7 +2,8 @@
 
 All art is authored here, pixel by pixel, at native resolution (32x48 frames).
 Each layer is drawn from one shared pose model, so every part follows exactly
-the same anchor, bob and limb positions in all 20 frames.
+the same anchor, bob and limb positions in all 28 frames: per direction, idle,
+four walk frames and two petting frames (kneeling, side views only).
 
 Coordinates are local to a frame. Anchor = (16, 44): ground contact between
 the feet (pixel columns 15|16, bottom row 44).
@@ -10,7 +11,8 @@ the feet (pixel columns 15|16, bottom row 44).
 from palettes import FIXED, reference_ramp, TONE_KEYS
 
 FW, FH = 32, 48
-COLS, ROWS = 5, 4
+COLS, ROWS = 7, 4
+WALK_COLS = 5            # idle + 4 walk frames; columns 5 and 6 are the petting frames
 DIRS = ["down", "left", "right", "up"]
 ANCHOR = (16, 44)
 
@@ -51,6 +53,18 @@ def limb(x_top, y_top, x_bot, y_bot, x0off, x1off):
         cx = round(x_top + (x_bot - x_top) * t)
         for x in range(cx + x0off, cx + x1off + 1):
             m.add((x, y))
+    return m
+
+
+def path(points, x0, x1, y0, y1):
+    """A thick polyline: a (x0..x1, y0..y1) brush stamped along each segment."""
+    m = set()
+    for a, b in zip(points, points[1:]):
+        n = max(abs(b[0] - a[0]), abs(b[1] - a[1]), 1)
+        for i in range(n + 1):
+            cx = round(a[0] + (b[0] - a[0]) * i / n)
+            cy = round(a[1] + (b[1] - a[1]) * i / n)
+            m |= rect(cx + x0, cy + y0, cx + x1, cy + y1)
     return m
 
 
@@ -163,6 +177,8 @@ class Pose:
             self.legNear = limb(16, self.hip, near_x, near_bot, -2, 1)
             self.front_arms = set(self.armNear)
 
+    kneel = False
+
     # shoe masks -------------------------------------------------------------
     def shoes(self, h):
         """List of (mask, is_far) for shoe/foot of height h rows."""
@@ -178,6 +194,54 @@ class Pose:
                 m -= {(fx + 3, bot - h + 1)}
                 out.append((m, far))
         return out
+
+
+class KneelPose(Pose):
+    """Petting pose, side view facing right ('left' is mirrored): down on the far
+    knee, the near knee bent in front, the near arm reaching forward and down to
+    stroke something small on the floor in front (the house cat). Everything above
+    the hips is the idle pose lowered by DROP rows, so hair, tops and glasses follow
+    through `b`. `stroke` 0/1 moves the hand 3 px forward and 1 px up."""
+    DROP = 6
+    NEAR = [(22, 40), (22, 44)]          # knee, foot (from the hip at x 16)
+    FAR = [(15, 44), (9, 44)]            # knee on the floor, foot lying behind
+    HANDS = [(25, 37), (28, 36)]
+    FAR_HAND = (20, 40)                  # far hand rests on the near knee
+
+    kneel = True
+
+    def __init__(self, stroke):
+        super().__init__("right", 0)
+        self.f = WALK_COLS + stroke
+        self.b = b = self.DROP
+        self.hy = 10 + b
+        self.shoulder = 25 + b
+        self.hip = 34 + b
+        self.head = spans(self.hy, [(11, 20), (10, 21)] + [(9, 22)] * 11 + [(10, 22), (12, 20)])
+        self.torso = spans(24 + b, [(13, 18)] + [(12, 19)] * 10)
+        self.near_path = [(16, self.hip)] + self.NEAR
+        self.far_path = [(16, self.hip)] + self.FAR
+        self.near_fx, near_bot = self.NEAR[-1]
+        self.far_fx, far_bot = self.FAR[-1]
+        self.feet = [far_bot, near_bot]
+        below_hip = rect(0, self.hip, FW - 1, ANCHOR[1])
+        self.legNear = path(self.near_path, -2, 1, -1, 1) & below_hip
+        self.legFar = path(self.far_path, -2, 1, -1, 1) & below_hip
+        hx, hy = self.HANDS[stroke]
+        self.armNear = (path([(16, self.shoulder), (hx, hy)], -1, 1, 0, 2) | rect(hx - 1, hy, hx + 2, hy + 2)) & rect(0, self.shoulder, FW - 1, ANCHOR[1])
+        self.armFar = path([(15, self.shoulder), self.FAR_HAND], -1, 1, 0, 1)
+        self.handNear = rect(hx - 1, hy, hx + 2, hy + 2)
+        self.front_arms = set(self.armNear)
+
+
+def frame_pose(d, f):
+    """Pose for column f of direction d. Petting frames exist for side views only;
+    front and back views repeat the idle pose there."""
+    if f < WALK_COLS:
+        return Pose(d, f)
+    if d in ("left", "right"):
+        return KneelPose(f - WALK_COLS)
+    return Pose(d, 0)
 
 
 # ---------------------------------------------------------------- layers
@@ -221,7 +285,18 @@ def pant_legs(p, length, stop_above=None):
     """Pant leg masks. length: rows below hip (None = full). Returns list of
     (mask, far)."""
     out = []
-    if not p.side:
+    if p.kneel:
+        for pts, bot, far in ((p.far_path, p.feet[0], True), (p.near_path, p.feet[1], False)):
+            end = bot - 2 if stop_above is None else bot - stop_above
+            m = path(pts, -3, 1, -1, 1) & rect(0, p.hip, FW - 1, ANCHOR[1])
+            # leave the shoe free at the foot end of the leg
+            m = {q for q in m if not (q[1] > end and abs(q[0] - pts[-1][0]) <= 3)}
+            if length is not None:
+                # shorts: only the thigh, `length` rows from the hip
+                m = path(pts[:2], -3, 1, -1, 1) & rect(0, p.hip, FW - 1, ANCHOR[1])
+                m = {q for q in m if abs(q[0] - pts[0][0]) <= length + 1 and q[1] <= p.hip + length}
+            out.append((m, far))
+    elif not p.side:
         for (x0, x1), bot in (((10, 15), p.feet[0]), ((16, 21), p.feet[1])):
             end = bot - 2 if stop_above is None else bot - stop_above
             if length is not None:
@@ -269,7 +344,7 @@ def draw_bottoms(p, style, group="bottoms", canvas=None, stop_above=None):
             pass
     elif style == "skirt":
         # A-line skirt, hem 6 rows below hip, swings 1px with the walk
-        sw = {0: 0, 1: 1, 2: 0, 3: -1, 4: 0}[p.f]
+        sw = {1: 1, 3: -1}.get(p.f, 0)
         if not p.side:
             rows = [(10, 21), (10, 21), (10, 21), (9, 22), (9, 22), (9, 22), (8, 23)]
         else:
@@ -327,6 +402,10 @@ def draw_shoes(p, style):
 def sleeves(p, rows):
     """Sleeve masks covering the top `rows` rows of each arm. Returns (front, far)."""
     y1 = p.shoulder + rows - 1
+    if p.kneel:
+        # the near arm reaches forward: the sleeve covers its first `rows` px from the shoulder
+        near = {q for q in p.armNear if (q[0] - 16) ** 2 + (q[1] - p.shoulder) ** 2 <= (rows + 1) ** 2}
+        return [near], [rows_of(p.armFar, 0, y1)]
     if not p.side:
         return [rows_of(p.armA, 0, y1), rows_of(p.armB, 0, y1)], []
     return [rows_of(p.armNear, 0, y1)], [rows_of(p.armFar, 0, y1)]
@@ -667,12 +746,12 @@ def draw_glasses(p):
 # ---------------------------------------------------------------- sheets
 
 def frame_canvases(draw_fn):
-    """Run draw_fn(pose) for all 20 frames. 'left' frames are mirrored 'right'."""
+    """Run draw_fn(pose) for all 28 frames. 'left' frames are mirrored 'right'."""
     out = []
     for d in DIRS:
-        for f in range(5):
+        for f in range(COLS):
             src = "right" if d == "left" else d
-            res = draw_fn(Pose(src, f))
+            res = draw_fn(frame_pose(src, f))
             if d == "left":
                 res = _mirror_res(res)
             out.append(res)

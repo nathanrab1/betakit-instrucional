@@ -50,15 +50,21 @@ beta-kit-avatars-v1/
 | Property | Value |
 |---|---|
 | Frame | 32 × 48 px |
-| Sheet | 160 × 192 px (5 columns × 4 rows, 20 frames, no padding) |
+| Sheet | 224 × 192 px (7 columns × 4 rows, 28 frames, no padding) |
 | Format | PNG RGBA, alpha strictly 0 or 255, transparent background |
 | Anchor | **x = 16, y = 44**, local to each frame. This is the ground contact between the feet. In Phaser: `setOrigin(16/32, 44/48)` = `(0.5, 0.9167)` |
 | Visible avatar | body 16 × 35 px (bald); 18–24 px wide and 37–42 px tall with hair (afro is the largest) |
 | Rows | 0 down · 1 left · 2 right · 3 up |
-| Columns | 0 idle · 1–4 walk |
+| Columns | 0 idle · 1–4 walk · 5–6 pet |
 | Walk | 8 fps, 4 frames, 500 ms loop |
+| Pet | 4 fps, 2 frames, looped: kneeling, the hand strokes the house cat (side views only) |
 
-Frame indices (0-based): down 0 / 1-4 · left 5 / 6-9 · right 10 / 11-14 · up 15 / 16-19.
+Frame indices (0-based): down 0 / 1-4 / 5-6 · left 7 / 8-11 / 12-13 · right 14 / 15-18 / 19-20 · up 21 / 22-25 / 26-27 (idle / walk / pet).
+
+The petting frames (added 2026-12-09) kneel on the far knee with the near knee bent in front;
+everything above the hips is the idle pose 6 px lower, and the near arm reaches forward and
+down, the hand 3 px further out in the second frame. They are drawn for the side views only:
+the front and back rows repeat idle in columns 5–6.
 
 The walk cycle goes contact → passing → contact → passing. The body rises 1 px on
 passing frames. Legs alternate with the opposite arm swinging. In front and back

@@ -66,6 +66,8 @@ export class AvatarPresence {
 	private moving = false;
 	private hadInput = false;
 	private suspended = false;
+	/** Kneeling to pet the house cat: the petting frames play instead of idle. */
+	private kneeling = false;
 	private removed = false;
 	private readonly marker: Phaser.GameObjects.Graphics;
 	private readonly markerFill: number;
@@ -242,6 +244,46 @@ export class AvatarPresence {
 		this.play(false);
 	}
 
+	/**
+	 * Kneels facing `direction` ('left' or 'right'), the near hand reaching forward and down. With `stroking` the
+	 * hand moves back and forth (the petting animation); otherwise it stays on its first frame. Call while suspended.
+	 */
+	kneel(direction: 'left' | 'right', stroking: boolean): void {
+		if (this.removed) {
+			return;
+		}
+
+		this.kneeling = true;
+		this.facing = direction;
+		this.moving = false;
+		const key = `avatar-pet-${direction}`;
+
+		if (!this.scene.anims.exists(key)) {
+			this.kneeling = false;
+			this.play(false);
+			return;
+		}
+
+		if (stroking) {
+			if (this.sprite.anims.currentAnim?.key !== key || !this.sprite.anims.isPlaying) {
+				this.sprite.anims.play(key, true);
+			}
+		} else {
+			this.sprite.anims.play(key);
+			this.sprite.anims.pause();
+		}
+	}
+
+	/** Gets up from kneeling, standing idle the same way. */
+	standUp(): void {
+		if (this.removed || !this.kneeling) {
+			return;
+		}
+
+		this.kneeling = false;
+		this.play(false);
+	}
+
 	pose(): AvatarPose {
 		return {
 			x: this.sprite.x,
@@ -345,6 +387,10 @@ export class AvatarPresence {
 	}
 
 	private play(walking: boolean): void {
+		if (this.kneeling) {
+			return;
+		}
+
 		const key = `avatar-${walking ? 'walk' : 'idle'}-${this.facing}`;
 
 		if (this.sprite.anims.currentAnim?.key !== key) {

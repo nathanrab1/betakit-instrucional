@@ -4,11 +4,11 @@
   "name": "beta kit — modular pixel art avatars",
   "frameWidth": 32,
   "frameHeight": 48,
-  "sheetWidth": 160,
+  "sheetWidth": 224,
   "sheetHeight": 192,
-  "columns": 5,
+  "columns": 7,
   "rows": 4,
-  "frameCount": 20,
+  "frameCount": 28,
   "anchor": {
     "x": 16,
     "y": 44,
@@ -30,7 +30,9 @@
     "walk1",
     "walk2",
     "walk3",
-    "walk4"
+    "walk4",
+    "pet1",
+    "pet2"
   ],
   "animations": {
     "frames": {
@@ -41,33 +43,49 @@
           2,
           3,
           4
+        ],
+        "pet": [
+          5,
+          6
         ]
       },
       "left": {
-        "idle": 5,
+        "idle": 7,
         "walk": [
-          6,
-          7,
           8,
-          9
+          9,
+          10,
+          11
+        ],
+        "pet": [
+          12,
+          13
         ]
       },
       "right": {
-        "idle": 10,
+        "idle": 14,
         "walk": [
-          11,
-          12,
-          13,
-          14
+          15,
+          16,
+          17,
+          18
+        ],
+        "pet": [
+          19,
+          20
         ]
       },
       "up": {
-        "idle": 15,
+        "idle": 21,
         "walk": [
-          16,
-          17,
-          18,
-          19
+          22,
+          23,
+          24,
+          25
+        ],
+        "pet": [
+          26,
+          27
         ]
       }
     },
@@ -81,21 +99,21 @@
       },
       "idle-left": {
         "frames": [
-          5
+          7
         ],
         "frameRate": 1,
         "repeat": 0
       },
       "idle-right": {
         "frames": [
-          10
+          14
         ],
         "frameRate": 1,
         "repeat": 0
       },
       "idle-up": {
         "frames": [
-          15
+          21
         ],
         "frameRate": 1,
         "repeat": 0
@@ -113,10 +131,10 @@
       },
       "walk-left": {
         "frames": [
-          6,
-          7,
           8,
-          9
+          9,
+          10,
+          11
         ],
         "frameRate": 8,
         "repeat": -1,
@@ -124,10 +142,10 @@
       },
       "walk-right": {
         "frames": [
-          11,
-          12,
-          13,
-          14
+          15,
+          16,
+          17,
+          18
         ],
         "frameRate": 8,
         "repeat": -1,
@@ -135,17 +153,49 @@
       },
       "walk-up": {
         "frames": [
-          16,
-          17,
-          18,
-          19
+          22,
+          23,
+          24,
+          25
         ],
         "frameRate": 8,
         "repeat": -1,
         "cycleMs": 500
+      },
+      "pet-down": {
+        "frames": [
+          5,
+          6
+        ],
+        "frameRate": 4,
+        "repeat": -1
+      },
+      "pet-left": {
+        "frames": [
+          12,
+          13
+        ],
+        "frameRate": 4,
+        "repeat": -1
+      },
+      "pet-right": {
+        "frames": [
+          19,
+          20
+        ],
+        "frameRate": 4,
+        "repeat": -1
+      },
+      "pet-up": {
+        "frames": [
+          26,
+          27
+        ],
+        "frameRate": 4,
+        "repeat": -1
       }
     },
-    "notes": "left frames are an exact horizontal mirror of right frames (already baked into the sheets; do not flip at runtime)."
+    "notes": "left frames are an exact horizontal mirror of right frames (already baked into the sheets; do not flip at runtime). pet1/pet2: kneeling on one knee, the near hand reaching forward and down to stroke the house cat; drawn for the side views only, the front and back rows repeat idle there."
   },
   "layers": [
     {

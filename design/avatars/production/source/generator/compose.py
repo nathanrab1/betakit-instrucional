@@ -71,6 +71,7 @@ def compose(config, manifest, palette):
     return img
 
 
-def frame(img, idx, fw=32, fh=48, cols=5):
+def frame(img, idx, fw=32, fh=48, cols=None):
+    cols = cols or img.width // fw
     x, y = (idx % cols) * fw, (idx // cols) * fh
     return img.crop((x, y, x + fw, y + fh))

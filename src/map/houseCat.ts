@@ -11,19 +11,21 @@ import { Station, type StationRect, type StationState } from './station';
  * so it goes round furniture and through doors, never out to the garden.
  *
  * The cat is a station used from any side, and petting it is its only action: near it, the cat lightens and the
- * yellow marker bobs above its head; "fazer carinho" stops it, it sits up and shows a heart balloon, and stays
- * a while before going on. It has no collision and is drawn under the avatar or over it by
+ * yellow marker bobs above its head. "fazer carinho" kneels the avatar on one knee, its hand held out
+ * (`design/gato/propostas/2-carinho-agachado.png`, option 2); the cat comes to stand under the hand, facing the
+ * avatar, the hand strokes it and a heart balloon shows; then the avatar gets up and the cat sits a while before
+ * going on. It has no collision and is drawn under the avatar or over it by
  * where its feet are. Under reduced motion it does not walk: it sleeps and sits where it is.
  */
 
-/** How long the avatar stays still while petting. */
-export const PETTING_MS = 1400;
+/** How long the hand strokes the cat once it has come; the avatar then gets up. */
+export const PETTING_MS = 2600;
 
 const TEXTURE = 'house-cat';
 const BALLOON_TEXTURE = 'house-cat-heart';
 const SNORE_TEXTURE = 'house-cat-z';
 type Pose = 'sit' | 'walk1' | 'walk2' | 'sleep';
-type Mode = 'sleep' | 'sit' | 'walk' | 'run' | 'petted';
+type Mode = 'sleep' | 'sit' | 'walk' | 'run' | 'come' | 'petted';
 
 /**
  * A ink, C white fur, O orange patch, B black patch, E eye, N nose and inner ear. `walk` and `sleep` face
@@ -129,6 +131,13 @@ const WALK_SPEED = 26;
 const RUN_SPEED = 96;
 const WALK_STRIDE = 5;
 const RUN_STRIDE = 7;
+/** Called to be petted, the cat trots this fast to the avatar's hand. */
+const COME_SPEED = 60;
+/**
+ * Where the cat stands to be petted: this far beside the kneeling avatar's feet, toward its hand, and 1 px
+ * behind it, so the hand is drawn over the cat's back (the avatar's petting frames hold the hand 9–12 px out).
+ */
+const HAND_REACH = 14;
 /** A running cat bobs this high, once per stride. */
 const RUN_BOB = 1;
 /** How long it sleeps and sits, in milliseconds. */
@@ -220,6 +229,8 @@ export class HouseCat {
 	private snoring: Phaser.Time.TimerEvent | null = null;
 	private petting: Phaser.Time.TimerEvent | null = null;
 	private balloon: Phaser.GameObjects.Image | null = null;
+	/** While being petted, the side of the avatar the cat stands at. */
+	private petSide: 'left' | 'right' = 'right';
 	private lit = false;
 	private removed = false;
 	private readonly still = reducedMotion();
@@ -275,7 +286,7 @@ export class HouseCat {
 			return;
 		}
 
-		if (this.mode === 'walk' || this.mode === 'run') {
+		if (this.mode === 'walk' || this.mode === 'run' || this.mode === 'come') {
 			this.move(delta);
 		}
 
@@ -387,7 +398,8 @@ export class HouseCat {
 
 	private move(delta: number): void {
 		const running = this.mode === 'run';
-		let budget = ((running ? RUN_SPEED : WALK_SPEED) * delta) / 1000;
+		const speed = running ? RUN_SPEED : this.mode === 'come' ? COME_SPEED : WALK_SPEED;
+		let budget = (speed * delta) / 1000;
 
 		while (budget > 0 && this.route.length > 0) {
 			const target = this.route[0];
@@ -423,7 +435,9 @@ export class HouseCat {
 		if (this.route.length === 0) {
 			this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
 
-			if (Math.random() < SLEEP_CHANCE) {
+			if (this.mode === 'come') {
+				this.stroke();
+			} else if (Math.random() < SLEEP_CHANCE) {
 				this.sleep();
 			} else {
 				this.sit(between(SIT_MS));
@@ -431,18 +445,52 @@ export class HouseCat {
 		}
 	}
 
-	/** The avatar pets the cat: it stops, sits up with a heart, and stays a while. */
+	/**
+	 * The avatar kneels toward the cat, its hand held out; the cat stops what it was doing and comes to stand
+	 * under the hand. Under reduced motion it is there at once.
+	 */
 	private pet(): void {
 		this.station.setBusy(true);
 		this.avatar.suspend();
-		this.sit(PETTED_MS);
-		this.mode = 'petted';
-		this.showBalloon();
+		this.stopClocks();
 		this.petting?.remove(false);
+		const pose = this.avatar.pose();
+		this.petSide = this.x < pose.x ? 'left' : 'right';
+		this.avatar.kneel(this.petSide, false);
+		const spot = {
+			x: Math.round(pose.x + (this.petSide === 'right' ? HAND_REACH : -HAND_REACH)),
+			y: Math.round(pose.y) - 1,
+		};
+
+		if (this.still || Math.hypot(spot.x - this.x, spot.y - this.y) < 1) {
+			this.x = spot.x;
+			this.y = spot.y;
+			this.sprite.setPosition(spot.x, spot.y);
+			this.stroke();
+			return;
+		}
+
+		this.route = [spot];
+		this.mode = 'come';
+		this.stride = 0;
+		this.setPose('walk1');
+	}
+
+	/** The cat stands under the hand, facing the avatar; the hand strokes it and a heart shows. */
+	private stroke(): void {
+		this.route = [];
+		this.mode = 'petted';
+		this.facing = this.petSide === 'right' ? 'left' : 'right';
+		this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+		this.setPose('walk1');
+		this.avatar.kneel(this.petSide, !this.still);
+		this.showBalloon();
 		this.petting = this.scene.time.delayedCall(PETTING_MS, () => {
 			this.petting = null;
+			this.avatar.standUp();
 			this.avatar.resume();
 			this.station.setBusy(false);
+			this.sit(PETTED_MS);
 		});
 	}
 
