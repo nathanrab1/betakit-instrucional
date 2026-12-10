@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Criatividade — máquina de costura</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1240px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:64px;font-size:15px}
+.pair{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Máquina de costura</h1>
+<p class="lead">Todas ocupam 2 × 1 tiles no canto de baixo à direita da sala Criatividade, encostadas na parede de baixo e na da direita (a porta para o jardim já está fechada). À esquerda, o desenho ampliado; à direita, ela na sala. Nenhuma é roxa: roxo fica para móveis com que o avatar interage.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',Y='#FAD01D',B='#0254FF',LB='#8FB3FF',PB='#DCE6F7',W='#FFFFFF',RED='#E2363A',LG='#C9CCD3',MG='#9A98A2',DG='#5A5862',NAVY='#0B2560',TOP='#F4F1E8',LIP='#D9D4C5';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,fill);};
+const shadow=(c,x,y,w)=>px(c,x,y,w,2,'rgba(13,14,18,.22)');
+// A sewing machine seen from the front, as one outlined shape: base plate, the arm on top,
+// the head with the needle at the left, the pillar and the handwheel at the right.
+// w is its width; it is 18 px tall from dy to the bottom of the plate.
+function machine(c,dx,dy,w,body,accent,wheel=LG){
+ const parts=[[0,14,w,4],[w-10,2,8,13],[2,2,w-8,6],[2,2,8,11]];
+ for(const [x,y,pw,ph] of parts)px(c,dx+x,dy+y,pw,ph,INK);
+ for(const [x,y,pw,ph] of parts)px(c,dx+x+1,dy+y+1,pw-2,ph-2,body);
+ px(c,dx+1,dy+16,w-2,1,LIP); // the plate's front edge, a shade darker
+ box(c,dx+w-3,dy+4,3,9,wheel); // handwheel
+ px(c,dx+12,dy+4,w-23,1,accent); // stripe along the arm
+ px(c,dx+w-8,dy+7,3,3,accent); // dial on the pillar
+ px(c,dx+5,dy+13,1,2,INK); px(c,dx+4,dy+15,4,1,DG); // needle and presser foot
+ px(c,dx+16,dy-2,1,4,INK); box(c,dx+14,dy-3,5,4,RED); // thread spool on its pin
+ px(c,dx+9,dy+3,6,1,RED);
+}
+const fabric=(c,x,y,w,cols)=>{cols.forEach((col,i)=>box(c,x,y-i*3,w,4,col));};
+const DRAW={
+ // 1. White machine with blue details on a small cream table, a blue fabric under the needle
+ mesa(c){shadow(c,3,30,58);
+  box(c,1,21,62,4,TOP);px(c,2,23,60,1,LIP);box(c,4,24,4,7,MG);box(c,56,24,4,7,MG);
+  machine(c,12,3,36,W,B);
+  box(c,3,19,14,3,LB);px(c,4,20,12,1,PB);
+  box(c,51,17,8,4,'#F4C9A8');px(c,52,18,6,1,W);px(c,53,15,1,2,INK);px(c,56,14,1,3,INK);px(c,53,14,1,1,RED);px(c,56,13,1,1,Y);},
+ // 2. Blue machine on the floor, no table, folded fabrics at its side
+ chao(c){shadow(c,4,30,56);
+  machine(c,4,12,38,B,W,PB);
+  fabric(c,46,26,16,[LB,W,PB,B]);},
+ // 3. Old treadle machine: dark blue with yellow decoration, on a wooden table with iron legs and the pedal
+ pedal(c){shadow(c,2,30,60);
+  box(c,1,21,62,4,'#C79A62');px(c,2,23,60,1,'#A87C48');
+  for(const lx of [4,53]){box(c,lx,24,7,7,DG);px(c,lx+2,26,3,3,MG);}
+  box(c,22,27,20,3,DG);px(c,24,28,16,1,MG);
+  machine(c,12,3,36,NAVY,Y,Y);
+  px(c,15,7,1,4,Y);px(c,41,7,1,4,Y);},
+ // 4. A sewing bench: white machine, scissors, a tape measure and a spool rack on a wider cream table
+ bancada(c){shadow(c,2,30,60);
+  box(c,0,21,64,4,TOP);px(c,1,23,62,1,LIP);box(c,2,24,4,7,MG);box(c,58,24,4,7,MG);box(c,24,24,16,5,PB);px(c,30,26,4,1,MG);
+  machine(c,2,3,32,W,B);
+  px(c,40,17,8,1,DG);px(c,40,19,8,1,DG);px(c,44,18,5,1,DG);box(c,36,16,4,3,RED);box(c,36,19,4,3,RED);
+  box(c,52,16,7,5,Y);px(c,54,18,3,1,INK);px(c,49,20,4,1,Y);
+  px(c,40,9,21,2,INK);px(c,41,9,19,1,MG);
+  [[42,B],[48,RED],[54,Y]].forEach(([x,col])=>box(c,x,4,5,5,col));},
+};
+const OPTIONS=[
+ {n:'1',k:'mesa',title:'Máquina branca na mesinha',text:'Máquina branca com detalhes em azul sobre uma mesinha creme de pernas cinzas. Um pedaço de tecido azul sob a agulha e uma almofadinha de alfinetes.'},
+ {n:'2',k:'chao',title:'Máquina azul no chão',text:'Sem mesa, como o sintetizador: a máquina em azul da marca, direto no chão, e uma pilha de tecidos dobrados ao lado.'},
+ {n:'3',k:'pedal',title:'Máquina antiga de pedal',text:'A máquina de costura da avó: azul-escuro com enfeites amarelos, sobre uma mesa de madeira com pés de ferro e o pedal embaixo.'},
+ {n:'4',k:'bancada',title:'Bancada de costura',text:'Uma mesa um pouco mais larga, com gaveta: a máquina branca, uma tesoura, uma fita métrica amarela e um suporte com três carretéis.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=28,Y0=12,C=6,R=5,S=2,AT=[31,15];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=32;const ac=art.getContext('2d');ac.translate(0,0);DRAW[o.k](ac);
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=256;big.height=128;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle=PB;bc.fillRect(0,0,256,128);bc.drawImage(art,0,0,256,128);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;room.style.width=(C*32*S*0.8)+'px';const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const pair=document.createElement('div');pair.className='pair';pair.append(big,room);d.append(pair);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

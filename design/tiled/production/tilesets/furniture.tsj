@@ -6254,6 +6254,58 @@
    ]
   },
   {
+   "id": 245,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "sewing_bench"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "left,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 246,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "sewing_bench"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "right,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
    "id": 247,
    "type": "furniture",
    "properties": [
@@ -6354,6 +6406,58 @@
      "name": "layer_hint",
      "type": "string",
      "value": "Foreground"
+    }
+   ]
+  },
+  {
+   "id": 251,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "mannequin"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 252,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "mannequin"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
     }
    ]
   },

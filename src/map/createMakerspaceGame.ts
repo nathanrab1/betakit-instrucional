@@ -12,6 +12,7 @@ import { LaserCutter } from './laserCutter';
 import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
+import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -83,6 +84,7 @@ type MapHooks = {
 	onBenchChange?: (state: StationState) => void;
 	onCabinetChange?: (state: StationState) => void;
 	onBeatsChange?: (state: StationState) => void;
+	onEmbroideryChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -113,6 +115,20 @@ const BEAT_SYNTH_ITEM = 'beat_synth';
 /** The cardboard box in the Papelão room that the house cat gets into. */
 const CAT_BOX_ITEM = 'cat_box';
 const BEAT_SYNTH_TILES = { columns: 2, rows: 1 };
+/** Value of the `item` tile property of the sewing bench in the Criatividade room (2 × 1 tiles, against the east wall). */
+const SEWING_BENCH_ITEM = 'sewing_bench';
+const SEWING_BENCH_TILES = { columns: 2, rows: 1 };
+/** Value of the `item` tile property of the mannequin left of the sewing bench (its top tile; it stands two tiles tall). */
+const MANNEQUIN_ITEM = 'mannequin';
+/** In pixels from the mannequin's top, the line of its base: an avatar whose feet are above it walks behind it. */
+const MANNEQUIN_BASE = 58;
+/**
+ * Beside and above the sewing bench, how far (world px) the feet still reach it: closer than other furniture, so
+ * standing between it and the easel does not light both.
+ */
+const SEWING_BENCH_REACH = 12;
+/** In pixels from the sewing bench's top, the line of its tabletop's front: an avatar whose feet are above it walks behind the bench. */
+const SEWING_BENCH_BASE = 24;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -161,6 +177,10 @@ export type MakerspaceSession = {
 	useBeats: () => void;
 	/** Ends a beat maker session and lets the avatar walk again. */
 	closeBeats: () => void;
+	/** At the sewing bench: opens the cross-stitch embroidery, reported as `busy` through `onEmbroideryChange`. */
+	useEmbroidery: () => void;
+	/** Ends an embroidery session and lets the avatar walk again. */
+	closeEmbroidery: () => void;
 	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
 	useTutorial: () => void;
 	/** Ends the tutorial and lets the avatar walk again. */
@@ -173,6 +193,8 @@ export type MakerspaceSession = {
 	petCat: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
+	/** Dresses the mannequin beside the sewing bench in a knit top from the embroidery (a PNG data URL). */
+	dressMannequin: (image: string) => void;
 	destroy: () => void;
 };
 
@@ -204,6 +226,8 @@ const COMPACT_SCREEN = 500;
 const COMPACT_VIEW_HEIGHT = 300;
 /** On a larger screen, the garden view shows this many world pixels of height, about twelve tiles. */
 const GARDEN_VIEW_HEIGHT = 400;
+/** The visit opens on the whole house; the avatar's first step brings the view in to the garden view over this long. */
+const INTRO_ZOOM_MS = 3000;
 /** On a phone-sized screen the avatar sits two 32 px tiles below the centre (world pixels), so more of the map above it shows. */
 const COMPACT_AVATAR_DROP = 64;
 /**
@@ -253,6 +277,8 @@ type CameraAnim = {
 	to: CameraFrame;
 	started: number;
 	duration: number;
+	/** Recomputes the destination every frame, so the move ends on a target that is still moving, such as the walking avatar. */
+	track?: () => CameraFrame;
 };
 
 /** The touch joystick, in CSS px on the screen: where the finger first touched, and the knob's offset from it. */
@@ -318,6 +344,8 @@ class MapCamera {
 	 */
 	private roomFollows = false;
 	private anim: CameraAnim | null = null;
+	/** The visit opened on the whole house and the avatar has not walked yet: its first step starts `beginIntroZoom`. */
+	private introPending = false;
 	private pointerHooks: PointerHooks | null = null;
 	private tapPointerId = -1;
 	private multiTouch = false;
@@ -419,6 +447,7 @@ class MapCamera {
 	}
 
 	walkToRoom(bounds: RoomBounds): void {
+		this.introPending = false;
 		const fromGarden = this.mode === 'overview';
 		this.mode = 'room';
 		this.userAdjusted = false;
@@ -437,7 +466,7 @@ class MapCamera {
 		const garden = compactScreen() ? null : this.composeGardenFrame();
 
 		if (garden && frame.zoom < garden.zoom) {
-			this.anim = null;
+			this.stopAnimExceptIntro();
 			this.roomFollows = true;
 			this.followSuspended = false;
 
@@ -451,7 +480,7 @@ class MapCamera {
 		// On a phone-sized screen the zoom is the same everywhere: walking through a door keeps the current view
 		// and goes on following the avatar, without a camera move.
 		if (compactScreen()) {
-			this.anim = null;
+			this.stopAnimExceptIntro();
 			return;
 		}
 
@@ -476,12 +505,23 @@ class MapCamera {
 		this.roomBounds = null;
 		this.roomCeiling = 0;
 		this.refreshMax();
-		this.anim = null;
+		this.stopAnimExceptIntro();
 		this.followSuspended = false;
+	}
+
+	/**
+	 * Stops a camera move, but lets the opening move in from the whole house (`beginIntroZoom`) run to its end when the
+	 * avatar walks through a door that keeps the garden's zoom: that move already ends on the garden view.
+	 */
+	private stopAnimExceptIntro(): void {
+		if (this.anim?.key !== 'intro') {
+			this.anim = null;
+		}
 	}
 
 	/** The avatar is in the garden: a closer view around the avatar that follows it (`composeGardenFrame`). */
 	showGarden(): void {
+		this.introPending = false;
 		this.roomFollows = false;
 		this.mode = 'overview';
 		this.userAdjusted = false;
@@ -495,6 +535,7 @@ class MapCamera {
 	}
 
 	showRoom(bounds: RoomBounds): void {
+		this.introPending = false;
 		this.roomFollows = false;
 		this.anim = null;
 		this.mode = 'room';
@@ -510,6 +551,7 @@ class MapCamera {
 	}
 
 	showOverview(): void {
+		this.introPending = false;
 		this.roomFollows = false;
 		this.mode = 'overview';
 		this.userAdjusted = false;
@@ -520,11 +562,51 @@ class MapCamera {
 		this.fitMap();
 	}
 
+	/** The visit opens on the whole house, the fitted overview, until the avatar's first step (`beginIntroZoom`). */
+	showIntro(): void {
+		this.showOverview();
+		this.followSuspended = false;
+		this.introPending = true;
+	}
+
+	/**
+	 * The avatar's first step after `showIntro`: the view comes in slowly, over `INTRO_ZOOM_MS`, from the whole house
+	 * to the garden view, keeping the walking avatar as its destination; the garden view's follow then takes over.
+	 */
+	beginIntroZoom(): void {
+		if (!this.introPending) {
+			return;
+		}
+
+		this.introPending = false;
+		const duration = reducedMotion() ? 0 : INTRO_ZOOM_MS;
+		const to = this.composeGardenFrame();
+
+		if (duration === 0) {
+			this.applyFrame(to);
+			this.refreshMax();
+			return;
+		}
+
+		this.anim = {
+			key: 'intro',
+			from: this.currentFrame(),
+			to,
+			started: performance.now(),
+			duration,
+			track: () => this.composeGardenFrame(),
+		};
+	}
+
 	updateFrame(): void {
 		const anim = this.anim;
 
 		if (!anim) {
 			return;
+		}
+
+		if (anim.track) {
+			anim.to = anim.track();
 		}
 
 		const t = anim.duration <= 0 ? 1 : Math.min(1, (performance.now() - anim.started) / anim.duration);
@@ -1222,6 +1304,14 @@ class MakerspaceScene extends Phaser.Scene {
 	private bench: Station | undefined;
 	private cabinet: Station | undefined;
 	private beats: Station | undefined;
+	private sewing: Station | undefined;
+	/** The mannequin's top tile, and the knit top it wears, drawn by the game over the tile art. */
+	private mannequin: StationRect | null = null;
+	private garment: Phaser.GameObjects.Image | null = null;
+	private garmentDepth = 0;
+	private garmentTextures = 0;
+	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
+	private mannequinSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private tutorial: Station | undefined;
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
@@ -1530,6 +1620,79 @@ class MakerspaceScene extends Phaser.Scene {
 				this.beats = beats;
 			}
 
+			const sewingTile = findItemTile(mapData, SEWING_BENCH_ITEM);
+
+			if (sewingTile) {
+				const avatar = this.avatar;
+				// The bench stands against the east wall; it opens from above, beside or below it.
+				const area = {
+					x: sewingTile.x,
+					y: sewingTile.y,
+					width: sewingTile.width * SEWING_BENCH_TILES.columns,
+					height: sewingTile.height * SEWING_BENCH_TILES.rows,
+				};
+				const sewingGlow = new StationHighlight(this, map, area, highlightDepth, 'sewing-bench');
+				this.highlights.push(sewingGlow);
+				// The avatar can stand above the bench to sew: like the totem, the bench leaves its tile layer for an
+				// image sorted against the avatar each frame, so it hides the avatar behind it and not the one in front.
+				const sewingImage = this.itemImage(map, area, 'sewing-bench');
+
+				if (sewingImage) {
+					map.removeTileAtWorldXY(area.x + 1, area.y + 1, true, false, undefined, 'Furniture');
+					map.removeTileAtWorldXY(area.x + area.width / 2 + 1, area.y + 1, true, false, undefined, 'Furniture');
+					this.sewingSort = {
+						image: sewingImage,
+						glow: sewingGlow,
+						baseY: area.y + SEWING_BENCH_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+				const sewing: Station = new Station(
+					avatar,
+					area,
+					() => {
+						sewing.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						sewingGlow.setActive(state.near && !state.busy);
+						this.hooks.onEmbroideryChange?.(state);
+					},
+					'around',
+					SEWING_BENCH_REACH,
+				);
+				this.sewing = sewing;
+			}
+
+			// The mannequin left of the sewing bench wears the knit top dressed from the embroidery, kept from earlier visits.
+			// Like the totem, it leaves its tile layer for an image sorted against the avatar each frame, so the avatar
+			// walking above it passes behind it; the knit top is drawn just over it.
+			this.mannequin = findItemTile(mapData, MANNEQUIN_ITEM);
+			this.garmentDepth = highlightDepth + 0.05;
+
+			if (this.mannequin) {
+				const spot = this.mannequin;
+				const area = { x: spot.x, y: spot.y, width: spot.width, height: spot.height * 2 };
+				const mannequinImage = this.itemImage(map, area, 'mannequin');
+
+				if (mannequinImage) {
+					map.removeTileAtWorldXY(area.x + 1, area.y + 1, true, false, undefined, 'Furniture');
+					map.removeTileAtWorldXY(area.x + 1, area.y + area.height / 2 + 1, true, false, undefined, 'Furniture');
+					this.mannequinSort = {
+						image: mannequinImage,
+						baseY: area.y + MANNEQUIN_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+			}
+			const worn = loadMannequin();
+
+			if (worn) {
+				this.dressMannequin(worn);
+			}
+
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
 
 			if (totemTile) {
@@ -1692,6 +1855,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.bench?.destroy();
 				this.cabinet?.destroy();
 				this.beats?.destroy();
+				this.sewing?.destroy();
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
@@ -1710,12 +1874,15 @@ class MakerspaceScene extends Phaser.Scene {
 		this.coffee?.update();
 		this.computer?.update();
 		this.tv?.update();
-		this.easel?.update();
+		// The easel and the sewing bench stand close: where both reach the avatar, only the closer one answers.
+		const criatividade = [this.easel?.station, this.sewing].filter((station) => station !== undefined);
+		this.easel?.update(criatividade);
 		// The cabinet stands close to the bench, so their reaches overlap: only the closer one answers.
 		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
 		this.beats?.update();
+		this.sewing?.update(criatividade);
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -1723,6 +1890,21 @@ class MakerspaceScene extends Phaser.Scene {
 			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
 			sort.image.setDepth(depth);
 			sort.glow.setDepth(depth + 0.005);
+		}
+
+		if (this.sewingSort && this.avatar) {
+			const sort = this.sewingSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.005);
+		}
+
+		if (this.mannequinSort && this.avatar) {
+			const sort = this.mannequinSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			this.garmentDepth = depth + 0.005;
+			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
 		const garden = [this.tree?.station, this.birds?.station].filter((station) => station !== undefined);
@@ -1812,6 +1994,20 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.resume();
 	}
 
+	useEmbroidery(): void {
+		this.sewing?.start();
+	}
+
+	/** Ends an embroidery session: the avatar can walk again. */
+	closeEmbroidery(): void {
+		if (!this.sewing?.isBusy) {
+			return;
+		}
+
+		this.sewing.setBusy(false);
+		this.avatar?.resume();
+	}
+
 	useTree(): void {
 		this.tree?.station.start();
 	}
@@ -1870,6 +2066,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.bench,
 			this.cabinet,
 			this.beats,
+			this.sewing,
 			this.tutorial,
 			this.tree?.station,
 			this.birds?.station,
@@ -1898,6 +2095,40 @@ class MakerspaceScene extends Phaser.Scene {
 	hangPainting(slot: number, image: string): void {
 		saveWallPainting(slot, image);
 		this.easel?.hang(slot, image);
+	}
+
+	/** Puts a knit top on the mannequin, replacing the one it wore. The editor has already kept it in the browser. */
+	dressMannequin(image: string): void {
+		const spot = this.mannequin;
+
+		if (!spot) {
+			return;
+		}
+
+		this.garmentTextures += 1;
+		const key = `mannequin-garment-${this.garmentTextures}`;
+		this.textures.once(`addtexture-${key}`, () => {
+			if (!this.sys.isActive()) {
+				return;
+			}
+
+			const old = this.garment?.texture.key;
+
+			if (!this.garment) {
+				this.garment = this.add.image(spot.x + GARMENT_ON_MANNEQUIN.x, spot.y + GARMENT_ON_MANNEQUIN.y, key);
+				this.garment.setOrigin(0, 0);
+				this.garment.setDepth(this.garmentDepth);
+			} else {
+				this.garment.setTexture(key);
+			}
+
+			this.garment.setDisplaySize(GARMENT.width, GARMENT.height);
+
+			if (old && old !== key && this.textures.exists(old)) {
+				this.textures.remove(old);
+			}
+		});
+		this.textures.addBase64(key, image);
 	}
 
 	useTv(): void {
@@ -2162,6 +2393,8 @@ export function createMakerspaceGame(
 		closeCabinet: () => scene.closeCabinet(),
 		useBeats: () => scene.useBeats(),
 		closeBeats: () => scene.closeBeats(),
+		useEmbroidery: () => scene.useEmbroidery(),
+		closeEmbroidery: () => scene.closeEmbroidery(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
@@ -2169,6 +2402,7 @@ export function createMakerspaceGame(
 		petCat: () => scene.petCat(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
+		dressMannequin: (image) => scene.dressMannequin(image),
 		closeTv: () => scene.closeTv(),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {

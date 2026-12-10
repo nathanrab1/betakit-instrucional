@@ -37,6 +37,10 @@ export type SpatialCamera = {
 	showOverview: () => void;
 	/** Shows the garden: a closer view that follows the avatar. */
 	showGarden: () => void;
+	/** The visit's opening view: the whole house, until the avatar's first step. */
+	showIntro: () => void;
+	/** The avatar's first step: the slow move in from the whole house to the garden view. */
+	beginIntroZoom: () => void;
 	fitMap: () => void;
 	holdFollow: () => void;
 };
@@ -62,6 +66,8 @@ export class SpatialNavigator {
 	private pending: Membership = null;
 	private pendingAt = 0;
 	private seeded = false;
+	/** Where the avatar stood when the visit opened on the whole house; null once it has moved. */
+	private introFrom: { x: number; y: number } | null = null;
 	private locked = false;
 	private disposed = false;
 
@@ -89,7 +95,8 @@ export class SpatialNavigator {
 		if (indoor) {
 			this.suppressedRoom = indoor.room;
 		} else {
-			this.camera.showGarden();
+			this.camera.showIntro();
+			this.introFrom = { x, y };
 		}
 
 		this.emit();
@@ -98,6 +105,11 @@ export class SpatialNavigator {
 	update(x: number, y: number, now: number): void {
 		if (!this.seeded || this.locked || this.disposed || portraitViewport()) {
 			return;
+		}
+
+		if (this.introFrom && (Math.abs(x - this.introFrom.x) > 0.5 || Math.abs(y - this.introFrom.y) > 0.5)) {
+			this.introFrom = null;
+			this.camera.beginIntroZoom();
 		}
 
 		const membership = this.membershipAt(x, y, this.physical);

@@ -77,9 +77,10 @@ export class EaselStation {
 		});
 	}
 
-	update(): void {
+	/** `rivals`: stations whose reach can overlap the easel's; only the closer one answers (see `Station.update`). */
+	update(rivals: readonly Station[] = []): void {
 		if (!this.removed) {
-			this.station.update();
+			this.station.update(rivals);
 		}
 	}
 

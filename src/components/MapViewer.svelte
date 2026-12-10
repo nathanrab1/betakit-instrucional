@@ -11,6 +11,7 @@
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
 	import { readLaserCut } from '../laser/cutMessage';
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
+	import { readDressMessage } from '../embroidery/garment';
 	import { COFFEE_MS } from '../map/coffeeStation';
 	import { BENCH_TEST_MESSAGE, BENCH_TEST_PARAM, readBenchTest, type BenchTestMessage } from '../bench/testMessage';
 	import { BEATS_STOP_MESSAGE, type BeatsStopMessage } from '../beats/stopMessage';
@@ -89,6 +90,12 @@
 	let beatsLoaded = $state(false);
 	let beatsDialog: HTMLDialogElement | undefined = $state();
 	let beatsFrame: HTMLIFrameElement | undefined = $state();
+	/** The sewing bench: near it, and the embroidery open; it stays loaded once opened. */
+	let embroideryNear = $state(false);
+	let embroideryOpen = $state(false);
+	let embroideryLoaded = $state(false);
+	let embroideryDialog: HTMLDialogElement | undefined = $state();
+	let embroideryFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -215,7 +222,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || tutorialOpen) {
 				return;
 			}
 
@@ -248,6 +255,18 @@
 					benchTest = module;
 					session?.closeCabinet();
 					session?.goToBench();
+				}
+
+				return;
+			}
+
+			// The embroidery: a knit top dressed from it goes on the mannequin, and the screen closes so it shows there.
+			if (embroideryFrame && event.source === embroideryFrame.contentWindow) {
+				const dress = readDressMessage(event.data);
+
+				if (dress) {
+					session?.dressMannequin(dress.image);
+					embroideryDialog?.close();
 				}
 
 				return;
@@ -381,6 +400,14 @@
 				onTutorialChange: (state) => {
 					tutorialNear = state.near;
 					tutorialOpen = state.busy;
+				},
+				onEmbroideryChange: (state) => {
+					embroideryNear = state.near;
+					embroideryOpen = state.busy;
+
+					if (state.busy) {
+						embroideryLoaded = true;
+					}
 				},
 				onBeatsChange: (state) => {
 					beatsNear = state.near;
@@ -663,6 +690,31 @@
 		}
 	});
 
+	function useEmbroidery(): void {
+		session?.useEmbroidery();
+	}
+
+	/** The embroidery dialog's close event: the avatar can walk again. */
+	function closeEmbroidery(): void {
+		session?.closeEmbroidery();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = embroideryDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (embroideryOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => embroideryFrame?.focus());
+		} else if (!embroideryOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -818,6 +870,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && embroideryNear && !embroideryOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useEmbroidery}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M19 3L5 17M16 3h5v5M4 20l3-3M9 13l2 2M12 10l2 2" />
+				</svg>
+				bordar
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -932,6 +994,19 @@
 		</header>
 		{#if beatsLoaded}
 			<iframe class="computer-screen" bind:this={beatsFrame} src={publicUrl('batidas/')} title="gerador de batidas" allow="autoplay"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={embroideryDialog} aria-labelledby="embroidery-title" onclose={closeEmbroidery}>
+		<header class="computer-bar">
+			<h2 id="embroidery-title">máquina de costura</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => embroideryDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if embroideryLoaded}
+			<iframe class="computer-screen" bind:this={embroideryFrame} src={publicUrl('bordado/')} title="bordado em ponto-cruz"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>

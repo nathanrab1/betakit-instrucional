@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 289,
+ "nextobjectid": 291,
  "layers": [
   {
    "id": 1,
@@ -3033,8 +3033,8 @@
     35,
     39,
     35,
-    43,
-    43,
+    35,
+    35,
     35,
     34,
     0,
@@ -4054,6 +4054,7 @@
     0,
     0,
     0,
+    308,
     0,
     0,
     0,
@@ -4089,10 +4090,9 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
+    309,
+    302,
+    303,
     0,
     0,
     0,
@@ -6526,7 +6526,7 @@
      "type": "wall",
      "x": 864,
      "y": 512,
-     "width": 96,
+     "width": 160,
      "height": 6,
      "rotation": 0,
      "visible": true,
@@ -7011,6 +7011,52 @@
      "y": 75,
      "width": 24,
      "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 289,
+     "name": "obstacle_018",
+     "type": "obstacle",
+     "x": 992,
+     "y": 400,
+     "width": 64,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 290,
+     "name": "obstacle_019",
+     "type": "obstacle",
+     "x": 966,
+     "y": 402,
+     "width": 20,
+     "height": 12,
      "rotation": 0,
      "visible": true,
      "properties": [
@@ -7566,59 +7612,6 @@
        "name": "connects",
        "type": "string",
        "value": "criatividade,pedagogia"
-      }
-     ]
-    },
-    {
-     "id": 210,
-     "name": "door_criatividade_jardim",
-     "type": "door",
-     "x": 960,
-     "y": 480,
-     "width": 64,
-     "height": 96,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "id",
-       "type": "string",
-       "value": "door_criatividade_jardim"
-      },
-      {
-       "name": "room",
-       "type": "string",
-       "value": "criatividade"
-      },
-      {
-       "name": "interaction",
-       "type": "string",
-       "value": "door"
-      },
-      {
-       "name": "content",
-       "type": "string",
-       "value": "navigation/door_criatividade_jardim"
-      },
-      {
-       "name": "title",
-       "type": "string",
-       "value": "Porta Criatividade ↔ Jardim"
-      },
-      {
-       "name": "badge",
-       "type": "string",
-       "value": "navegação"
-      },
-      {
-       "name": "state",
-       "type": "string",
-       "value": "open"
-      },
-      {
-       "name": "connects",
-       "type": "string",
-       "value": "criatividade,jardim"
       }
      ]
     },

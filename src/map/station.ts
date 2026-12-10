@@ -224,6 +224,8 @@ export class Station {
 		private readonly act: () => void,
 		private readonly onChange: (state: StationState) => void,
 		private readonly reach: StationReach = 'front',
+		/** For an `around` station: how far beside and above its tile the feet still reach it. */
+		private readonly aroundDistance: number = REACH_AROUND,
 	) {
 		window.addEventListener('keydown', this.onKeyDown);
 	}
@@ -318,8 +320,8 @@ export class Station {
 		const { rect } = this;
 		// Collisions keep the feet out of the tile itself, so the box around it is the ring of places beside it.
 		const around = this.reach === 'around';
-		const side = around ? REACH_AROUND : REACH_SIDE;
-		const top = around ? rect.y - REACH_AROUND : rect.y + rect.height;
+		const side = around ? this.aroundDistance : REACH_SIDE;
+		const top = around ? rect.y - this.aroundDistance : rect.y + rect.height;
 		return (
 			pose.x >= rect.x - side &&
 			pose.x <= rect.x + rect.width + side &&

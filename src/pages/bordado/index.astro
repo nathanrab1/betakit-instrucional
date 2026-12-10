@@ -1,0 +1,22 @@
+---
+import "../../styles/global.css";
+import EmbroideryEditor from "../../components/EmbroideryEditor.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — bordado em ponto-cruz</title>
+	</head>
+	<body>
+		<EmbroideryEditor client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+	}
+</style>
