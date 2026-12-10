@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MARBLE_RADIUS, STEP, buildWorld, dropMarble, inCup, step, type Marble, type World } from '../marble/marblePhysics';
+	import { playArrival, playSound, wakeSound } from '../marble/marbleSound';
 	import { COLUMNS, MAX_ITEMS, PIECES, ROWS, readRun, sampleRun, writeRun, type Hole, type PieceKind } from '../marble/marbleStore';
 
 	const INK = '#0D0E12';
@@ -40,6 +42,7 @@
 	let drag = $state<
 		| { type: 'new'; kind: PieceKind; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean }
 		| { type: 'move'; index: number; pointer: number; startX: number; startY: number; moved: boolean; outside: boolean }
+		| { type: 'start'; pointer: number }
 		| null
 	>(null);
 	/** A tap on the board's background or a rail, waiting for the pointer to come up where it went down. */
@@ -48,6 +51,98 @@
 	let dropped = false;
 
 	const full = $derived(run.rails.length + run.pieces.length >= MAX_ITEMS);
+
+	/** The marble: where it is, while it runs and after it stops, until the board is touched again. */
+	let marble = $state<{ x: number; y: number } | null>(null);
+	let running = $state(false);
+	/** Seconds since the marble was dropped, and how the last run ended. */
+	let elapsed = $state(0);
+	let ending = $state<'copinho' | 'chao' | 'parou' | null>(null);
+	let frame = 0;
+	const ENDINGS = { copinho: 'Chegou ao copinho', chao: 'Caiu no chão', parou: 'Parou' };
+
+	function seconds(value: number): string {
+		return `${value.toFixed(1).replace('.', ',')} s`;
+	}
+
+	/** Drops the marble above the start column and runs it until it rests in a cup, falls off or stops for good. */
+	function drop(): void {
+		wakeSound();
+		selected = null;
+		railStart = null;
+		pointer = null;
+		const world: World = buildWorld($state.snapshot(run));
+		const ball: Marble = dropMarble(run.start);
+		let last = performance.now();
+		let pending = 0;
+		let resting = 0;
+		let still = 0;
+		elapsed = 0;
+		ending = null;
+		running = true;
+		marble = { x: ball.x, y: ball.y };
+
+		const tick = (now: number): void => {
+			// At most a twentieth of a second per frame, so a tab left in the background does not jump.
+			pending += Math.min(0.05, (now - last) / 1000);
+			last = now;
+
+			while (pending >= STEP) {
+				pending -= STEP;
+				elapsed += STEP;
+
+				for (const sound of step(ball, world)) {
+					playSound(sound);
+				}
+
+				const speed = Math.hypot(ball.vx, ball.vy);
+				resting = inCup(ball, world) && speed < 0.6 ? resting + STEP : 0;
+				still = speed < 0.08 ? still + STEP : 0;
+
+				if (resting > 0.4) {
+					playArrival();
+					stop('copinho');
+					break;
+				}
+
+				if (ball.y > ROWS + 2) {
+					stop('chao');
+					break;
+				}
+
+				if (still > 1.5 || elapsed > 60) {
+					stop('parou');
+					break;
+				}
+			}
+
+			marble = { x: ball.x, y: ball.y };
+
+			if (running) {
+				frame = requestAnimationFrame(tick);
+			}
+		};
+
+		frame = requestAnimationFrame(tick);
+	}
+
+	function stop(end: 'copinho' | 'chao' | 'parou' | null): void {
+		cancelAnimationFrame(frame);
+		running = false;
+		ending = end;
+
+		if (!end) {
+			marble = null;
+		}
+	}
+
+	/** Back to building: the marble and the last result go away. */
+	function settle(): void {
+		if (!running && marble) {
+			marble = null;
+			ending = null;
+		}
+	}
 	const width = $derived((COLUMNS + 1) * spacing);
 	const height = $derived((ROWS + 1) * spacing);
 
@@ -128,16 +223,19 @@
 	}
 
 	function clear(): void {
-		run = { rails: [], pieces: [] };
+		run = { rails: [], pieces: [], start: run.start };
+		settle();
 		selected = null;
 		railStart = null;
 	}
 
 	// From the box: a drag puts the piece on the hole it is dropped on; a tap, or Enter, puts it on the keyboard's hole.
 	function onBoxDown(event: PointerEvent, kind: PieceKind): void {
-		if (event.button !== 0 || drag || full) {
+		if (event.button !== 0 || drag || full || running) {
 			return;
 		}
+
+		settle();
 
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		drag = { type: 'new', kind, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false };
@@ -176,17 +274,32 @@
 			return;
 		}
 
+		if (running) {
+			return;
+		}
+
+		settle();
+
 		addPiece(kind, cursor);
 	}
 
 	// On the board: a piece is dragged from hole to hole, and off the board to take it away; a tap picks a piece or a
 	// rail, or taps a hole.
 	function onBoardDown(event: PointerEvent): void {
-		if (event.button !== 0 || drag) {
+		// While the marble runs the board is only watched.
+		if (event.button !== 0 || drag || running) {
 			return;
 		}
 
+		settle();
 		const target = event.target as Element;
+
+		if (target.closest('[data-start]')) {
+			board?.setPointerCapture(event.pointerId);
+			drag = { type: 'start', pointer: event.pointerId };
+			return;
+		}
+
 		const piece = target.closest('[data-piece]');
 
 		if (piece) {
@@ -204,6 +317,11 @@
 
 		if (railStart) {
 			pointer = { x: spot.x, y: spot.y };
+		}
+
+		if (drag?.type === 'start' && event.pointerId === drag.pointer) {
+			run.start = spot.hole.column;
+			return;
 		}
 
 		if (drag?.type !== 'move' || event.pointerId !== drag.pointer) {
@@ -226,6 +344,11 @@
 	}
 
 	function onBoardUp(event: PointerEvent): void {
+		if (drag?.type === 'start' && event.pointerId === drag.pointer) {
+			drag = null;
+			return;
+		}
+
 		if (drag?.type === 'move' && event.pointerId === drag.pointer) {
 			const { index, moved, outside } = drag;
 			drag = null;
@@ -266,6 +389,11 @@
 	}
 
 	function onBoardKey(event: KeyboardEvent): void {
+		if (running) {
+			return;
+		}
+
+		settle();
 		const moves: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 		const move = moves[event.key];
 
@@ -340,7 +468,10 @@
 		}
 
 		fit();
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			cancelAnimationFrame(frame);
+		};
 	});
 </script>
 
@@ -349,7 +480,7 @@
 <!-- A piece drawn around its hole, in hole spacings: 1 is the space between two holes. -->
 {#snippet art(kind: PieceKind, ink: number)}
 	{#if kind === 'funil'}
-		<path d="M-1.2 -0.9H1.2L0.25 0.15V0.9H-0.25V0.15Z" fill="#E2363A" stroke={INK} stroke-width={ink} stroke-linejoin="round" />
+		<path d="M-1.2 -0.9H1.2L0.32 0.15V0.9H-0.32V0.15Z" fill="#E2363A" stroke={INK} stroke-width={ink} stroke-linejoin="round" />
 		<path d="M-1.2 -0.9H1.2" stroke="#F28A8C" stroke-width={ink * 1.5} />
 	{:else if kind === 'copinho'}
 		<path d="M-0.75 -0.6H0.75L0.55 0.7H-0.55Z" fill="#0254FF" stroke={INK} stroke-width={ink} stroke-linejoin="round" />
@@ -362,7 +493,7 @@
 		<rect x="-1.35" y="-0.42" width="2.7" height="0.16" fill={WOOD} stroke={INK} stroke-width={ink} />
 		<rect x="-1.35" y="0.26" width="2.7" height="0.16" fill={WOOD} stroke={INK} stroke-width={ink} />
 		{#each ['#E2363A', '#FAD01D', '#2A9D4B', '#0254FF'] as color, index (color)}
-			<rect x={-1.15 + index * 0.6} y={-0.68 + index * 0.08} width="0.45" height={1.36 - index * 0.16} rx="0.06" fill={color} stroke={INK} stroke-width={ink} />
+			<rect x={-1.15 + index * 0.6} y={-0.68 + index * 0.15} width="0.5" height={1.36 - index * 0.15} rx="0.06" fill={color} stroke={INK} stroke-width={ink} />
 		{/each}
 	{:else if kind === 'trampolim'}
 		<rect x="-1.5" y="-0.08" width="3" height="0.16" fill="#E2363A" stroke={INK} stroke-width={ink} />
@@ -387,7 +518,13 @@
 		>
 			como usar
 		</button>
-		{#if selected?.type === 'piece'}
+		<button type="button" class="primary" onclick={() => (running ? stop(null) : drop())}>
+			{running ? 'parar' : 'soltar bolinha'}
+		</button>
+		{#if running || ending}
+			<p class="time" role="status">{ending ? `${ENDINGS[ending]} em ${seconds(elapsed)}` : seconds(elapsed)}</p>
+		{/if}
+		{#if selected?.type === 'piece' && !running}
 			<button type="button" class="small" aria-label="Girar para a esquerda" onclick={() => turn(-1)}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.5 10A8 8 0 1 1 6 16.5" /></svg>
 			</button>
@@ -395,10 +532,10 @@
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M19.5 10A8 8 0 1 0 18 16.5" /></svg>
 			</button>
 		{/if}
-		{#if selected}
+		{#if selected && !running}
 			<button type="button" onclick={remove}>tirar</button>
 		{/if}
-		<button type="button" onclick={clear}>limpar</button>
+		<button type="button" disabled={running} onclick={clear}>limpar</button>
 	</header>
 
 	<div class="stage" bind:this={stage}>
@@ -413,6 +550,7 @@
 				<li>Para fazer uma <b>calha</b>, toque num furo e depois em outro: a calha vai de um ao outro.</li>
 				<li><b>Arraste</b> uma peça da caixa até o painel: ela se prende no furo mais perto.</li>
 				<li>Toque numa peça para <b>girar</b> ou <b>tirar</b>. Arraste a peça para mudar de lugar, ou para fora do painel para tirar.</li>
+				<li>Arraste a <b>seta amarela</b> do topo para escolher de onde a bolinha cai, e toque em <b>soltar bolinha</b>. Dá para fazer ela descer bem devagar?</li>
 				<li>Toque numa calha para tirar. <b>limpar</b> tira tudo.</li>
 			</ol>
 			<p>A sua engenhoca fica salva neste navegador.</p>
@@ -423,7 +561,7 @@
 				<button
 					type="button"
 					class="piece-button"
-					disabled={full}
+					disabled={full || running}
 					onpointerdown={(event) => onBoxDown(event, piece.kind)}
 					onpointermove={onBoxMove}
 					onpointerup={onBoxUp}
@@ -513,6 +651,19 @@
 					<line x1={sx} y1={sy} x2={pointer.x} y2={pointer.y} stroke={INK} stroke-width={spacing * 0.42} stroke-linecap="round" stroke-dasharray="{spacing * 0.3} {spacing * 0.3}" opacity="0.45" pointer-events="none" />
 				{/if}
 				<circle cx={sx} cy={sy} r={spacing * 0.3} fill="none" stroke="#FAD01D" stroke-width="4" pointer-events="none" />
+			{/if}
+
+			<!-- The drop point: a yellow arrow over the top edge, dragged left and right; the marble falls from under it. -->
+			<g data-start class="start" class:locked={running} transform="translate({holeX(run.start)} 0)">
+				<rect x={-spacing * 0.5} y="0" width={spacing} height={spacing * 0.7} fill="transparent" />
+				<path d="M{-spacing * 0.32} 2H{spacing * 0.32}L0 {spacing * 0.42}Z" fill="#FAD01D" stroke={INK} stroke-width="2" stroke-linejoin="round" />
+			</g>
+
+			{#if marble}
+				<g transform="translate({marble.x * spacing} {marble.y * spacing})" pointer-events="none">
+					<circle r={MARBLE_RADIUS * spacing} fill="#8FB3FF" stroke={INK} stroke-width="2" />
+					<circle cx={-MARBLE_RADIUS * spacing * 0.35} cy={-MARBLE_RADIUS * spacing * 0.35} r={MARBLE_RADIUS * spacing * 0.3} fill="#FFFFFF" />
+				</g>
 			{/if}
 
 			{#if focused}
@@ -624,6 +775,11 @@
 		padding: 0;
 	}
 
+	.primary {
+		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
+	}
+
 	.stage {
 		position: relative;
 		flex: 1;
@@ -691,6 +847,27 @@
 
 	.rail {
 		cursor: pointer;
+	}
+
+	.start {
+		cursor: ew-resize;
+	}
+
+	.start.locked {
+		cursor: default;
+	}
+
+	/* The time and how the run ended, on a white tag in the bar. */
+	.time {
+		margin: 0;
+		padding: var(--space-1) var(--space-3);
+		background: var(--color-white);
+		border: var(--stroke-button) solid var(--color-border);
+		color: var(--color-fg-strong);
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-sm);
+		font-weight: var(--weight-bold);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.piece {
