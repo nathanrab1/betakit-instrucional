@@ -129,6 +129,14 @@ const MANNEQUIN_BASE = 58;
 const SEWING_BENCH_REACH = 12;
 /** In pixels from the sewing bench's top, the line of its tabletop's front: an avatar whose feet are above it walks behind the bench. */
 const SEWING_BENCH_BASE = 24;
+/**
+ * Value of the `item` tile property of the round table with four stools in the Sala / Cozinha (4 × 4 tiles). Its first
+ * tile is the top stool's left half, one column in from the group's left edge.
+ */
+const ROUND_TABLE_ITEM = 'round_table';
+const ROUND_TABLE_TILES = { columns: 4, rows: 4, firstColumn: 1 };
+/** In pixels from the group's top, just below the table's front edge: an avatar whose feet are above it walks behind the group. */
+const ROUND_TABLE_BASE = 90;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -1311,6 +1319,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private garmentDepth = 0;
 	private garmentTextures = 0;
 	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
+	private tableSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private mannequinSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private tutorial: Station | undefined;
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -1693,6 +1702,29 @@ class MakerspaceScene extends Phaser.Scene {
 				this.dressMannequin(worn);
 			}
 
+			// The round table and its stools in the Sala / Cozinha: one image sorted against the avatar, like the totem.
+			const tableTile = findItemTile(mapData, ROUND_TABLE_ITEM);
+
+			if (tableTile) {
+				const area = {
+					x: tableTile.x - tableTile.width * ROUND_TABLE_TILES.firstColumn,
+					y: tableTile.y,
+					width: tableTile.width * ROUND_TABLE_TILES.columns,
+					height: tableTile.height * ROUND_TABLE_TILES.rows,
+				};
+				const tableImage = this.itemImage(map, area, 'round-table');
+
+				if (tableImage) {
+					for (let y = 0; y < area.height; y += tableTile.height) {
+						for (let x = 0; x < area.width; x += tableTile.width) {
+							map.removeTileAtWorldXY(area.x + x + 1, area.y + y + 1, true, false, undefined, 'Furniture');
+						}
+					}
+
+					this.tableSort = { image: tableImage, baseY: area.y + ROUND_TABLE_BASE, front: avatarDepth + 0.2, back: highlightDepth - 0.01 };
+				}
+			}
+
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
 
 			if (totemTile) {
@@ -1897,6 +1929,11 @@ class MakerspaceScene extends Phaser.Scene {
 			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
 			sort.image.setDepth(depth);
 			sort.glow.setDepth(depth + 0.005);
+		}
+
+		if (this.tableSort && this.avatar) {
+			const sort = this.tableSort;
+			sort.image.setDepth(this.avatar.pose().y < sort.baseY ? sort.front : sort.back);
 		}
 
 		if (this.mannequinSort && this.avatar) {

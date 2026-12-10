@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Sala / Cozinha — formas de cadeira</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1240px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:64px;font-size:15px}
+.pair{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Cadeiras: 8 formas</h1>
+<p class="lead">As mesmas 4 cadeiras em volta da mesa redonda, cada opção com uma forma diferente. Todas em cinza neutro, para comparar só a forma: a cor você escolhe depois. À esquerda, ampliado; à direita, na Sala / Cozinha.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',W='#FFFFFF',LG='#C9CCD3',MG='#9A98A2',DG='#5A5862',F='#8E8C95',S='#DEDCE2',SL='#F1F0F4';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+// One outlined shape: every pixel inside gets the fill, the ones at its border get ink.
+const shape=(c,inside,fill,x0,y0,w,h)=>{for(let y=y0-1;y<=y0+h;y++)for(let x=x0-1;x<=x0+w;x++){if(!inside(x,y))continue;const edge=!inside(x-1,y)||!inside(x+1,y)||!inside(x,y-1)||!inside(x,y+1);px(c,x,y,1,1,edge?INK:fill);}};
+const rr=(x,y,w,h,r)=>(a,b)=>{if(a<x||a>=x+w||b<y||b>=y+h)return false;const cx=Math.min(Math.max(a,x+r),x+w-1-r),cy=Math.min(Math.max(b,y+r),y+h-1-r);return (a-cx)**2+(b-cy)**2<=r*r+0.6;};
+const ov=(cx,cy,rx,ry)=>(a,b)=>((a+.5-cx)/rx)**2+((b+.5-cy)/ry)**2<=1;
+const R=(c,x,y,w,h,r,fill)=>shape(c,rr(x,y,w,h,r),fill,x,y,w,h);
+const O=(c,cx,cy,rx,ry,fill)=>shape(c,ov(cx,cy,rx,ry),fill,Math.floor(cx-rx),Math.floor(cy-ry),Math.ceil(rx*2)+1,Math.ceil(ry*2)+1);
+const ring=(c,x,y,w,h,r,t)=>{const o=rr(x,y,w,h,r),i=rr(x+t,y+t,w-2*t,h-t+2,Math.max(0,r-t));shape(c,(a,b)=>o(a,b)&&!i(a,b),F,x,y,w,h);};
+
+// The back seen from the front or from behind, in the box x, y, w, h.
+function backFront(c,k,x,y,w,h){
+ if(k==='spindle'){R(c,x,y,4,h,1,F);R(c,x+w-4,y,4,h,1,F);for(const sx of [x+7,x+11,x+15])R(c,sx,y+3,3,h-4,0,F);R(c,x,y,w,5,2,F);}
+ if(k==='ladder'){R(c,x,y,4,h,1,F);R(c,x+w-4,y,4,h,1,F);for(const ry of [y+1,y+6,y+11])R(c,x+2,ry,w-4,4,1,F);}
+ if(k==='round'){R(c,x-1,y-1,w+2,h+1,6,S);for(const [dx,dy] of [[7,5],[w-8,5],[w/2,9]])px(c,x+dx,y+dy,1,1,MG);}
+ if(k==='arc'){ring(c,x+1,y-1,w-2,h+1,9,2);}
+ if(k==='shell'){R(c,x-1,y-2,w+2,h+6,8,S);px(c,x+4,y+2,w-8,1,SL);}
+ if(k==='solid'){R(c,x,y,w,h,2,F);R(c,x+3,y+3,w-6,h-5,1,S);}
+ if(k==='low'){R(c,x,y+h-6,w,6,2,F);R(c,x,y+h-6,3,6,0,F);}
+}
+// The back seen edge-on, beside a chair seen from the side; out is the side away from the table.
+function backSide(c,k,x,y,h){
+ if(k==='spindle'||k==='ladder'||k==='solid')R(c,x,y,5,h,1,F);
+ if(k==='round')R(c,x-1,y-1,8,h+1,3,S);
+ if(k==='arc')R(c,x+1,y,3,h,1,F);
+ if(k==='shell')R(c,x,y-1,6,h+2,3,S);
+ if(k==='low')R(c,x,y+h-10,5,10,1,F);
+}
+function seatTop(c,k,x,y,w,h){if(k==='round')O(c,x+w/2,y+h/2,w/2+1,h/2+1,S);else if(k==='cushion'){R(c,x-1,y-1,w+2,h+2,4,S);px(c,x+3,y+2,w-6,1,SL);}else R(c,x,y,w,h,2,S);}
+function legs(c,k,x1,x2,y,h){if(k==='none')return;if(k==='tripod'){px(c,(x1+x2)/2,y,2,h,INK);px(c,x1+1,y+h-2,x2-x1,2,INK);return;}const t=k==='metal'?1:2;px(c,x1,y,t,h,INK);px(c,x2,y,t,h,INK);}
+
+function chairs(c,o){
+ const tall=o.legs==='none';
+ // behind the table, facing down
+ if(o.arms){R(c,49,20,5,14,2,F);R(c,74,20,5,14,2,F);}
+ backFront(c,o.back,52,10,24,16);
+ seatTop(c,o.seat,54,26,20,12);
+ // left and right, seen from the side
+ for(const right of [false,true]){
+  const sx=right?92:18,bx=right?108:15;
+  legs(c,o.legs,sx+2,sx+14,66,9);
+  if(tall)R(c,sx,58,18,16,3,S);
+  seatTop(c,o.seat,sx,54,18,12);
+  backSide(c,o.back,bx,36,30);
+  if(o.arms)R(c,right?sx:sx+2,47,16,4,2,F);
+ }
+}
+function chairFront(c,o){
+ // in front of the table, seen from behind: the back covers most of the seat
+ const tall=o.legs==='none';
+ legs(c,o.legs,55,71,110,10);
+ if(tall)R(c,54,96,20,20,3,S);
+ seatTop(c,o.seat,54,88,20,10);
+ if(o.arms){R(c,49,90,5,14,2,F);R(c,74,90,5,14,2,F);}
+ backFront(c,o.back,52,96,24,16);
+}
+function table(c){const sh=ov(64,94,24,4);for(let y=88;y<100;y++)for(let x=38;x<91;x++)if(sh(x,y))px(c,x,y,1,1,'rgba(13,14,18,.15)');R(c,60,72,8,20,1,MG);R(c,50,89,28,5,2,MG);O(c,64,64,33,21,LG);O(c,64,60,33,21,W);}
+const STYLES={
+ ripas:{back:'spindle',seat:'rect',legs:'wood'},
+ escada:{back:'ladder',seat:'rect',legs:'wood'},
+ estofada:{back:'round',seat:'cushion',legs:'wood'},
+ bistro:{back:'arc',seat:'round',legs:'metal'},
+ concha:{back:'shell',seat:'cushion',legs:'metal'},
+ bracos:{back:'solid',seat:'cushion',legs:'wood',arms:true},
+ banqueta:{back:'none',seat:'round',legs:'tripod'},
+ baixo:{back:'low',seat:'rect',legs:'metal'},
+ puff:{back:'none',seat:'cushion',legs:'none'},
+};
+const DRAW={};for(const k in STYLES)DRAW[k]=(c)=>{chairs(c,STYLES[k]);table(c);chairFront(c,STYLES[k]);};
+const OPTIONS=[
+ {n:'1',k:'ripas',title:'Ripas verticais',text:'Cadeira clássica de cozinha: encosto com três ripas finas em pé entre dois montantes e uma travessa em cima.'},
+ {n:'2',k:'escada',title:'Escada',text:'Encosto com três travessas deitadas, como os degraus de uma escada. Cadeira de sítio.'},
+ {n:'3',k:'estofada',title:'Estofada',text:'Encosto alto e arredondado, todo estofado, com botões, e assento de almofada.'},
+ {n:'4',k:'bistro',title:'Bistrô',text:'Assento redondo, encosto em arco vazado e pés finos de metal, como cadeira de café.'},
+ {n:'5',k:'concha',title:'Concha',text:'Assento e encosto numa peça só, curvos, como uma concha, sobre pés finos.'},
+ {n:'6',k:'bracos',title:'Com braços',text:'Encosto inteiriço com almofada, assento estofado e braços dos dois lados.'},
+ {n:'7',k:'banqueta',title:'Banqueta',text:'Sem encosto: um assento redondo sobre três pés.'},
+ {n:'8',k:'puff',title:'Pufe',text:'Sem pés nem encosto: um pufe fofo, quadrado e baixo, encostado à mesa.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=12,Y0=8,C=10,R=9,S=2,AT=[15,10];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=128;art.height=128;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=256;big.height=256;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#E4DDF5';bc.fillRect(0,0,256,256);bc.drawImage(art,0,0,256,256);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;room.style.width=(C*32*S*0.48)+'px';const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const pair=document.createElement('div');pair.className='pair';pair.append(big,room);d.append(pair);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

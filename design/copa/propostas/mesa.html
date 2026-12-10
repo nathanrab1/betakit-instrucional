@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Sala / Cozinha — mesa redonda com 4 cadeiras</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1240px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:64px;font-size:15px}
+.pair{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Mesa redonda com 4 cadeiras</h1>
+<p class="lead">Todas ocupam 4 × 4 tiles na Sala / Cozinha, onde o avatar estava: a mesa redonda (2 × 2) no meio, nas colunas 16–17 e linhas 11–12, e uma cadeira de cada lado, em cima, embaixo, à esquerda e à direita. À esquerda, o desenho ampliado; à direita, ela na sala. Nenhuma é roxa: roxo fica para móveis com que o avatar interage.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',Y='#FAD01D',B='#0254FF',LB='#8FB3FF',PB='#DCE6F7',W='#FFFFFF',RED='#E2363A',LG='#C9CCD3',MG='#9A98A2',DG='#5A5862';
+const WOOD='#C8894A',WOODD='#A87C48',WOODL='#DDA56A',GREEN='#2A9D4B',LGREEN='#5CC46E';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,fill);};
+const ell=(c,cx,cy,rx,ry,col)=>{for(let y=Math.floor(cy-ry);y<=Math.ceil(cy+ry);y++)for(let x=Math.floor(cx-rx);x<=Math.ceil(cx+rx);x++){const dx=(x+0.5-cx)/rx,dy=(y+0.5-cy)/ry;if(dx*dx+dy*dy<=1)px(c,x,y,1,1,col);}};
+const oell=(c,cx,cy,rx,ry,col)=>{ell(c,cx,cy,rx,ry,INK);ell(c,cx,cy,rx-1.5,ry-1.5,col);};
+// chairs: s = seat colour, k = back/frame colour
+function chairTop(c,s,k){box(c,52,12,24,15,k);px(c,56,15,16,1,'rgba(13,14,18,.25)');px(c,56,19,16,1,'rgba(13,14,18,.25)');box(c,54,26,20,12,s);}
+function chairSide(c,s,k,right){const sx=right?92:18,bx=right?109:13;box(c,sx,54,18,14,s);px(c,sx+2,68,2,7,INK);px(c,sx+14,68,2,7,INK);box(c,bx,38,6,32,k);}
+function chairBottom(c,s,k){box(c,54,90,20,10,s);box(c,52,98,24,16,k);px(c,56,102,16,1,'rgba(13,14,18,.25)');px(c,56,106,16,1,'rgba(13,14,18,.25)');px(c,54,114,2,6,INK);px(c,72,114,2,6,INK);}
+function table(c,top,edge,leg){ell(c,64,96,26,5,'rgba(13,14,18,.18)');box(c,60,70,8,22,leg);box(c,50,89,28,5,leg);oell(c,64,64,33,21,edge);oell(c,64,60,33,21,top);}
+function set(c,o){chairTop(c,o.seat,o.frame);chairSide(c,o.seat,o.frame,false);chairSide(c,o.seat,o.frame,true);table(c,o.top,o.edge,o.leg);if(o.extra)o.extra(c);chairBottom(c,o.seat,o.frame);}
+const DRAW={
+ madeira(c){set(c,{seat:WOODL,frame:WOOD,top:WOODL,edge:WOODD,leg:WOOD});},
+ branca(c){set(c,{seat:B,frame:LB,top:W,edge:LG,leg:MG});},
+ toalha(c){set(c,{seat:WOODL,frame:WOOD,top:W,edge:B,leg:WOOD,extra:(c)=>{
+  // blue and white checked cloth over the round top
+  for(let y=40;y<82;y++)for(let x=30;x<99;x++){const dx=(x+0.5-64)/31.5,dy=(y+0.5-60)/19.5;if(dx*dx+dy*dy<=1&&((Math.floor((x-30)/6)+Math.floor((y-40)/6))%2===0))px(c,x,y,1,1,LB);}
+  // fruit bowl in the middle
+  oell(c,64,60,9,5,W);ell(c,61,57,3,3,RED);ell(c,67,57,3,3,Y);ell(c,64,55,3,3,GREEN);}});},
+ vaso(c){set(c,{seat:PB,frame:W,top:LB,edge:B,leg:DG,extra:(c)=>{
+  // a small vase with a flower in the middle
+  box(c,61,54,7,9,W);px(c,64,46,1,8,GREEN);px(c,65,50,3,1,LGREEN);ell(c,64.5,45,3,3,Y);px(c,64,44,1,1,RED);}});},
+};
+const OPTIONS=[
+ {n:'1',k:'madeira',title:'Madeira',text:'Mesa e cadeiras de madeira, no tom do móvel da TV. Simples e quente.'},
+ {n:'2',k:'branca',title:'Branca com cadeiras azuis',text:'Tampo branco com borda cinza e pé cinza; as cadeiras com assento azul da marca e encosto azul-claro.'},
+ {n:'3',k:'toalha',title:'Toalha xadrez e fruteira',text:'Mesa e cadeiras de madeira, com uma toalha xadrez azul e branca e uma fruteira com maçã, banana e uva no meio.'},
+ {n:'4',k:'vaso',title:'Azul-clara com vasinho',text:'Tampo azul-claro com borda azul, cadeiras brancas com assento azul bem claro e um vasinho com uma flor amarela no meio.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=12,Y0=8,C=10,R=9,S=2,AT=[15,10];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=128;art.height=128;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=256;big.height=256;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#E4DDF5';bc.fillRect(0,0,256,256);bc.drawImage(art,0,0,256,256);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;room.style.width=(C*32*S*0.48)+'px';const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const pair=document.createElement('div');pair.className='pair';pair.append(big,room);d.append(pair);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>
