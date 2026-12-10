@@ -16,8 +16,13 @@ export const NOTE_COLORS = [
 export const NOTE_LENGTH = 60;
 export const MAX_NOTES = 10;
 
-/** A post-it's side on the map's board, in map pixels. */
+/**
+ * A post-it's side on the map's board, in map pixels: it follows its text, from the smallest to the largest. Notes kept
+ * before they followed their text are NOTE_SIZE.
+ */
 export const NOTE_SIZE = 9;
+export const NOTE_MIN_SIZE = 5;
+export const NOTE_MAX_SIZE = 18;
 
 /** The cork inside the purple frame, in map pixels: notes are placed on it, from its top-left. */
 export const CORK = { width: 50, height: 44 };
@@ -39,31 +44,31 @@ export const NOTE_SPOTS = [
 	{ x: 26, y: 34 },
 ] as const;
 
-/** A note: its colour index, its text and its top-left on the cork, in whole map pixels. */
-export type Note = { color: number; text: string; x: number; y: number };
+/** A note: its colour index, its text, its top-left on the cork and its side, in whole map pixels. */
+export type Note = { color: number; text: string; x: number; y: number; size: number };
 export type StoredNotes = { version: 1; notes: Note[] };
 
 const NOTES_KEY = 'betakit.notes.v1';
 
-/** The farthest a note's top-left goes, so it stays on the cork. */
-export const NOTE_LIMIT = { x: CORK.width - NOTE_SIZE, y: CORK.height - NOTE_SIZE };
-
-export function clampNote(x: number, y: number): { x: number; y: number } {
+/** Keeps a note of this side on the cork: its top-left goes no farther than the cork's size less its own. */
+export function clampNote(x: number, y: number, size: number = NOTE_SIZE): { x: number; y: number } {
 	return {
-		x: Math.min(NOTE_LIMIT.x, Math.max(0, Math.round(x))),
-		y: Math.min(NOTE_LIMIT.y, Math.max(0, Math.round(y))),
+		x: Math.max(0, Math.min(CORK.width - size, Math.round(x))),
+		y: Math.max(0, Math.min(CORK.height - size, Math.round(y))),
 	};
 }
 
 /** One yellow note the first time, so the board does not open bare. */
 export function sampleNotes(): Note[] {
-	return [{ color: 0, text: 'Bem-vindo! Deixe aqui o seu recado.', ...NOTE_SPOTS[0] }];
+	return [{ color: 0, text: 'Bem-vindo! Deixe aqui o seu recado.', ...NOTE_SPOTS[0], size: 10 }];
 }
 
-/** A place for a new note: the first spot that no note covers. */
-export function freeSpot(notes: readonly Note[]): { x: number; y: number } {
-	const spot = NOTE_SPOTS.find((place) => notes.every((note) => Math.abs(note.x - place.x) >= NOTE_SIZE || Math.abs(note.y - place.y) >= NOTE_SIZE));
-	return spot ? { ...spot } : clampNote(NOTE_LIMIT.x / 2, NOTE_LIMIT.y / 2);
+/** A place for a new note of this side: the first spot where it covers no note, else the middle. */
+export function freeSpot(notes: readonly Note[], size: number): { x: number; y: number } {
+	const clear = (place: { x: number; y: number }): boolean =>
+		notes.every((note) => place.x + size <= note.x || note.x + note.size <= place.x || place.y + size <= note.y || note.y + note.size <= place.y);
+	const spot = NOTE_SPOTS.map((place) => clampNote(place.x, place.y, size)).find(clear);
+	return spot ?? clampNote((CORK.width - size) / 2, (CORK.height - size) / 2, size);
 }
 
 function isText(color: unknown, text: unknown): boolean {
@@ -78,7 +83,11 @@ function isText(color: unknown, text: unknown): boolean {
 }
 
 function isPlace(x: unknown, y: unknown): boolean {
-	return Number.isInteger(x) && Number.isInteger(y) && (x as number) >= 0 && (y as number) >= 0 && (x as number) <= NOTE_LIMIT.x && (y as number) <= NOTE_LIMIT.y;
+	return Number.isInteger(x) && Number.isInteger(y) && (x as number) >= 0 && (y as number) >= 0;
+}
+
+function isSize(size: unknown): boolean {
+	return Number.isInteger(size) && (size as number) >= NOTE_MIN_SIZE && (size as number) <= NOTE_MAX_SIZE;
 }
 
 export function readNotes(): Note[] | null {
@@ -103,14 +112,16 @@ export function readNotes(): Note[] | null {
 				continue;
 			}
 
-			const { color, text, x, y } = entry as Partial<Note>;
+			const { color, text, x, y, size } = entry as Partial<Note>;
 
 			if (!isText(color, text)) {
 				return null;
 			}
 
+			// Notes kept before they followed their text are NOTE_SIZE.
+			const side = isSize(size) ? (size as number) : NOTE_SIZE;
 			const place = isPlace(x, y) ? { x: x as number, y: y as number } : NOTE_SPOTS[index];
-			notes.push({ color: color as number, text: text as string, x: place.x, y: place.y });
+			notes.push({ color: color as number, text: text as string, ...clampNote(place.x, place.y, side), size: side });
 		}
 
 		return notes;

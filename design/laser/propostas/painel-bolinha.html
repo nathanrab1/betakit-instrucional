@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Laser — painel de bolinha de gude</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1240px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:64px;font-size:15px}
+.pair{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Painel de bolinha de gude: 4 jeitos</h1>
+<p class="lead">O painel perfurado em pé, sobre pés de madeira, no canto de cima à direita da sala do Laser, entre a cortadora e a parede. Ele é interativo, então tem roxo. À esquerda, o painel ampliado; à direita, no mapa.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',PU='#6D18FF',PUL='#9B63FF',W='#FFFFFF',LG='#C9CCD3',MG='#9A98A2',DG='#5A5862';
+const KR='#C99A6B',KRD='#7A5634',KRL='#DDB78C',WD='#DDA56A',WDD='#A87C48';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const BX=12,BY=8,BW=72,BH=66;
+function shadow(c){for(let y=80;y<=90;y++)for(let x=6;x<=90;x++)if(((x+.5-48)/42)**2+((y+.5-85)/4)**2<=1)px(c,x,y,1,1,'rgba(13,14,18,.15)');}
+function feet(c,col,dark){for(const [x0,dir] of [[BX-8,1],[BX+BW+7,-1]]){for(let i=0;i<14;i++){const h=Math.round(i*1.3)+6;const x=x0+dir*i;px(c,x,86-h,1,h,col);px(c,x,86-h,1,1,INK);}px(c,Math.min(x0,x0+dir*13),86,14,1,INK);}
+ px(c,BX-1,BY+BH,BW+2,12,INK);px(c,BX,BY+BH,BW,11,dark);}
+function board(c,face,hole,edge){px(c,BX,BY,BW,BH,INK);px(c,BX+1,BY+1,BW-2,BH-2,face);
+ if(edge){px(c,BX+1,BY+1,BW-2,3,edge);px(c,BX+1,BY+1,3,BH-2,edge);px(c,BX+BW-4,BY+1,3,BH-2,edge);px(c,BX+1,BY+BH-4,BW-2,3,edge);}
+ for(let y=BY+7;y<BY+BH-4;y+=5)for(let x=BX+7;x<BX+BW-4;x+=5)px(c,x,y,2,2,hole);}
+function cap(c){px(c,BX-2,BY-3,BW+4,5,INK);px(c,BX-1,BY-2,BW+2,3,PU);px(c,BX-1,BY-2,BW+2,1,PUL);}
+function track(c){
+ const rail=(x,y,len,dy,col)=>{for(let i=0;i<len;i++){const yy=y+Math.round(i*dy);px(c,x+i,yy-1,1,4,INK);px(c,x+i,yy,1,2,col);}};
+ rail(BX+8,BY+14,40,0.22,'#FAD01D');px(c,BX+10,BY+16,2,3,WDD);px(c,BX+44,BY+24,2,3,WDD);
+ rail(BX+26,BY+34,38,-0.2,'#E2363A');px(c,BX+60,BY+30,2,3,WDD);px(c,BX+28,BY+37,2,3,WDD);
+ px(c,BX+16,BY+48,10,8,INK);px(c,BX+17,BY+49,8,6,'#0254FF');
+ for(let y=0;y<5;y++)for(let x=0;x<5;x++)if((x-2)**2+(y-2)**2<=5)px(c,BX+11+x,BY+8+y,1,1,((x-2)**2+(y-2)**2>=4)?INK:'#8FB3FF');}
+const DRAW={
+ kraft(c){shadow(c);feet(c,WD,WDD);board(c,KR,KRD);cap(c);},
+ branco(c){shadow(c);feet(c,LG,MG);board(c,W,MG,null);px(c,BX+1,BY+1,BW-2,2,PU);px(c,BX+1,BY+BH-3,BW-2,2,PU);px(c,BX+1,BY+1,2,BH-2,PU);px(c,BX+BW-3,BY+1,2,BH-2,PU);},
+ roxo(c){shadow(c);feet(c,MG,DG);board(c,PU,'#3B0A8F');px(c,BX+1,BY+1,BW-2,1,PUL);},
+ pista(c){shadow(c);feet(c,WD,WDD);board(c,KR,KRD);cap(c);track(c);},
+};
+const OPTIONS=[
+ {n:'1',k:'kraft',title:'Madeira, como o do guia',text:'Painel de madeira clara com os furos escuros, pés de madeira dos dois lados e uma faixa roxa em cima.'},
+ {n:'2',k:'branco',title:'Branco com moldura roxa',text:'Painel branco com furos cinza, moldura roxa e pés cinza.'},
+ {n:'3',k:'roxo',title:'Todo roxo',text:'O painel inteiro roxo, com os furos escuros, sobre pés cinza.'},
+ {n:'4',k:'pista',title:'Madeira, já com uma pista',text:'Igual à 1, mas com duas calhas, um copinho e uma bolinha, para mostrar de longe o que é.'},
+];
+(async()=>{
+ const map=await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src='../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=20,Y0=1,C=10,R=8,S=2,AT=[25,2];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=96;art.height=96;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=288;big.height=288;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;room.style.width=(C*32*S*0.5)+'px';const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  bc.drawImage(room,(AT[0]-X0)*32*S,(AT[1]-Y0)*32*S,96*S,96*S,0,0,288,288);
+  const pair=document.createElement('div');pair.className='pair';pair.append(big,room);d.append(pair);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

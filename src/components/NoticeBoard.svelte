@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { CORK, MAX_NOTES, NOTE_COLORS, NOTE_LENGTH, NOTE_SIZE, clampNote, freeSpot, readNotes, sampleNotes, writeNotes } from '../notes/noteStore';
+	import { CORK, MAX_NOTES, NOTE_COLORS, NOTE_LENGTH, NOTE_MAX_SIZE, NOTE_MIN_SIZE, clampNote, freeSpot, readNotes, sampleNotes, writeNotes } from '../notes/noteStore';
 
 	/** A small tilt from the note's place, so the post-its look pinned by hand. */
 	function tilt(x: number, y: number): number {
@@ -29,6 +29,100 @@
 	let dragged = false;
 
 	const full = $derived(notes.length >= MAX_NOTES);
+	/** The note's type keeps to the board's scale, so the post-it sized for its text holds it whole on any screen. */
+	const LINE_HEIGHT = 1.2;
+	/**
+	 * On this screen the type is always the same size and each post-it grows around its whole text: a square from
+	 * NOTE_MIN_PX up, its padding and border counted, as the browser wraps the words.
+	 */
+	let measure: CanvasRenderingContext2D | null = null;
+	const NOTE_FONT_PX = 14;
+	const NOTE_MIN_PX = 56;
+	const NOTE_PAD = { top: 14, side: 10, bottom: 10, border: 2 };
+	let fontsReady = $state(false);
+
+	function wrappedLines(context: CanvasRenderingContext2D, text: string, room: number): number {
+		const width = (word: string): number => context.measureText(word).width;
+		let lines = 1;
+		let line = 0;
+
+		for (const word of text.split(/\s+/).filter(Boolean)) {
+			const gap = line > 0 ? width(' ') : 0;
+			let rest = width(word);
+
+			if (line + gap + rest <= room) {
+				line += gap + rest;
+				continue;
+			}
+
+			lines += line > 0 ? 1 : 0;
+			// A word longer than the line breaks anywhere.
+			while (rest > room) {
+				rest -= room;
+				lines += 1;
+			}
+
+			line = rest;
+		}
+
+		return lines;
+	}
+
+	/** The side, in screen px, of the smallest square post-it that holds the text at the fixed type size. */
+	function notePx(text: string): number {
+		measure ??= document.createElement('canvas').getContext('2d');
+
+		if (!measure) {
+			return NOTE_MIN_PX;
+		}
+
+		measure.font = `400 ${NOTE_FONT_PX}px Montserrat, sans-serif`;
+
+		// Wide enough for the longest word, so no word is split: only a word too long for any post-it breaks.
+		const longest = Math.max(0, ...text.split(/\s+/).map((word) => measure?.measureText(word).width ?? 0));
+		const widest = Math.ceil(longest) + 2 * NOTE_PAD.side + 2 * NOTE_PAD.border + 8;
+		const start = Math.min(240, Math.max(NOTE_MIN_PX, widest + (widest % 2)));
+
+		for (let side = start; ; side += 2) {
+			// A few px of slack: the canvas measures a little narrower than the page wraps.
+			const room = side - 2 * NOTE_PAD.side - 2 * NOTE_PAD.border - 8;
+			const height = side - NOTE_PAD.top - NOTE_PAD.bottom - 2 * NOTE_PAD.border;
+
+			if (wrappedLines(measure, text, room) * NOTE_FONT_PX * LINE_HEIGHT <= height || side > 400) {
+				return side;
+			}
+		}
+	}
+
+	/** Each note's side on this screen, measured again once the page's font has loaded. */
+	const sides = $derived.by(() => {
+		void fontsReady;
+		return notes.map((note) => notePx(note.text));
+	});
+
+	/** A note's side in map px, rounded up, to keep it on the cork while it moves. */
+	function span(index: number): number {
+		return Math.ceil((sides[index] ?? NOTE_MIN_PX) / unit);
+	}
+
+	/** A note's side kept for the map: its side here at 12 screen px a map px, the scale of a large screen. */
+	function fitSize(text: string): number {
+		return Math.min(NOTE_MAX_SIZE, Math.max(NOTE_MIN_SIZE, Math.round(notePx(text) / 12)));
+	}
+
+	// Notes kept before they grew with their text get their size once the page has its font.
+	onMount(() => {
+		void document.fonts.ready.then(() => {
+			fontsReady = true;
+			notes.forEach((note, index) => {
+				const size = fitSize(note.text);
+
+				if (size !== note.size) {
+					notes[index] = { ...note, ...clampNote(note.x, note.y, size), size };
+				}
+			});
+		});
+	});
 
 	// Every change is kept at once.
 	$effect(() => {
@@ -58,10 +152,13 @@
 			return;
 		}
 
+		const size = fitSize(text);
+
 		if (editing >= 0) {
-			notes[editing] = { ...notes[editing], color, text };
+			const note = notes[editing];
+			notes[editing] = { color, text, ...clampNote(note.x, note.y, size), size };
 		} else if (!full) {
-			notes.push({ color, text, ...freeSpot(notes) });
+			notes.push({ color, text, ...freeSpot(notes, size), size });
 		}
 
 		editing = null;
@@ -111,8 +208,8 @@
 		}
 
 		drag.moved = true;
-		const place = clampNote(drag.x + dx / unit, drag.y + dy / unit);
 		const note = notes[drag.index];
+		const place = clampNote(drag.x + dx / unit, drag.y + dy / unit, span(drag.index));
 
 		if (note.x !== place.x || note.y !== place.y) {
 			notes[drag.index] = { ...note, ...place };
@@ -153,7 +250,7 @@
 		event.preventDefault();
 		const step = event.shiftKey ? 4 : 1;
 		const note = notes[index];
-		notes[index] = { ...note, ...clampNote(note.x + move[0] * step, note.y + move[1] * step) };
+		notes[index] = { ...note, ...clampNote(note.x + move[0] * step, note.y + move[1] * step, span(index)) };
 	}
 
 	function closeHelp(): void {
@@ -189,12 +286,10 @@
 			}
 
 			const style = getComputedStyle(stage);
-			const gap = parseFloat(style.rowGap || '0');
-			const below = (newButton?.offsetHeight ?? 44) + gap;
-			// The frame adds 4 map px on each side of the cork.
 			const width = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 12;
-			const height = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 12 - below;
-			unit = Math.max(5, Math.min(18, width / (CORK.width + 4), height / (CORK.height + 4)));
+			const height = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 12;
+			// The frame adds 4 map px on each side of the cork.
+			unit = Math.max(4, Math.min(18, width / (CORK.width + 8), height / (CORK.height + 8)));
 		};
 
 		const observer = new ResizeObserver(fit);
@@ -225,6 +320,9 @@
 			}}
 		>
 			como usar
+		</button>
+		<button type="button" class="primary" bind:this={newButton} disabled={full} onclick={(event) => open(-1, event.currentTarget)}>
+			{full ? 'quadro cheio' : 'novo recado'}
 		</button>
 	</header>
 
@@ -292,8 +390,8 @@
 						style:--note={NOTE_COLORS[note.color].color}
 						style:left="{note.x * unit}px"
 						style:top="{note.y * unit}px"
-						style:width="{NOTE_SIZE * unit}px"
-						style:height="{NOTE_SIZE * unit}px"
+						style:width="{sides[index]}px"
+						style:height="{sides[index]}px"
 						style:rotate="{tilt(note.x, note.y)}deg"
 						aria-label="Recado {NOTE_COLORS[note.color].name}: {note.text}. Setas movem o recado."
 						onpointerdown={(event) => onNoteDown(event, index)}
@@ -308,9 +406,6 @@
 				{/each}
 			</div>
 		</div>
-		<button type="button" class="primary" bind:this={newButton} disabled={full} onclick={(event) => open(-1, event.currentTarget)}>
-			{full ? 'quadro cheio' : 'novo recado'}
-		</button>
 	</div>
 </main>
 
@@ -455,16 +550,17 @@
 		align-items: flex-start;
 		justify-content: flex-start;
 		min-height: 0;
-		padding: calc(var(--unit) * 0.9) calc(var(--unit) * 0.6) calc(var(--unit) * 0.5);
+		padding: 14px 10px 10px;
 		background: var(--note);
 		border-width: 2px;
 		box-shadow: 3px 3px 0 rgb(13 14 18 / 0.35);
 		color: var(--color-fg-strong);
 		font-family: var(--font-body);
-		font-size: max(10px, calc(var(--unit) * 1.05));
+		font-size: 14px;
 		font-weight: var(--weight-regular, 400);
 		line-height: 1.2;
 		text-align: left;
+		white-space: normal;
 		overflow: hidden;
 		touch-action: none;
 		cursor: grab;
@@ -481,10 +577,10 @@
 	.note::before {
 		content: '';
 		position: absolute;
-		top: calc(var(--unit) * 0.2);
+		top: 3px;
 		left: 50%;
-		width: max(6px, calc(var(--unit) * 0.6));
-		height: max(6px, calc(var(--unit) * 0.6));
+		width: 9px;
+		height: 9px;
 		background: #6D18FF;
 		border: 1px solid var(--color-border);
 		border-radius: 50%;
@@ -492,12 +588,10 @@
 	}
 
 	.note span {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 6;
-		line-clamp: 6;
+		display: block;
 		overflow: hidden;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
+		hyphens: none;
 	}
 
 	.note:hover {
@@ -627,6 +721,11 @@
 	}
 
 	@media (max-height: 500px) {
+		.note {
+			border-width: 1px;
+			box-shadow: 2px 2px 0 rgb(13 14 18 / 0.35);
+		}
+
 		.bar {
 			gap: var(--space-2);
 			padding: var(--space-2) var(--space-3);
@@ -650,9 +749,39 @@
 			padding: var(--space-3);
 		}
 
+		/* The note card fits a phone held sideways: tighter, so “pregar” stays in sight. */
 		.card {
-			padding: var(--space-3) var(--space-4);
+			top: var(--space-2);
+			max-height: calc(100% - 2 * var(--space-2));
+			padding: var(--space-2) var(--space-3);
 			font-size: var(--text-body-sm);
+		}
+
+		.card-head {
+			margin-bottom: var(--space-1);
+		}
+
+		.card h2 {
+			font-size: var(--text-body-md);
+		}
+
+		.field textarea {
+			height: 3.4em;
+			padding: var(--space-1) var(--space-2);
+			font-size: var(--text-body-sm);
+		}
+
+		.card .count {
+			margin: 2px 0 var(--space-2);
+		}
+
+		.color {
+			min-height: 28px;
+			padding: 2px var(--space-2);
+		}
+
+		.actions {
+			margin-top: var(--space-2);
 		}
 	}
 

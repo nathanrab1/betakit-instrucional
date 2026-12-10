@@ -13,7 +13,7 @@ import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
-import { CORK_ON_BOARD, NOTE_COLORS, NOTE_SIZE, readNotes, sampleNotes } from '../notes/noteStore';
+import { CORK_ON_BOARD, NOTE_COLORS, readNotes, sampleNotes } from '../notes/noteStore';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -87,6 +87,7 @@ type MapHooks = {
 	onBeatsChange?: (state: StationState) => void;
 	onEmbroideryChange?: (state: StationState) => void;
 	onNoticeBoardChange?: (state: StationState) => void;
+	onMarbleChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -145,6 +146,8 @@ const NOTICE_BOARD_ITEM = 'notice_board';
 const NOTICE_BOARD_BODY = { x: 10, y: 8, width: 58, height: 70 };
 /** In pixels from the board's top tile row, the line of its feet: an avatar whose feet are above it walks behind the board. */
 const NOTICE_BOARD_BASE = 60;
+/** Value of the `item` tile property of the marble run pegboard in the laser room's top-right corner (3 × 3 tiles). */
+const MARBLE_PEGBOARD_ITEM = 'marble_pegboard';
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -201,6 +204,10 @@ export type MakerspaceSession = {
 	useNoticeBoard: () => void;
 	/** Ends a notes session, shows the notes kept in the browser on the board and lets the avatar walk again. */
 	closeNoticeBoard: () => void;
+	/** At the marble pegboard: opens the marble run builder, reported as `busy` through `onMarbleChange`. */
+	useMarble: () => void;
+	/** Ends a marble run session and lets the avatar walk again. */
+	closeMarble: () => void;
 	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
 	useTutorial: () => void;
 	/** Ends the tutorial and lets the avatar walk again. */
@@ -1333,6 +1340,8 @@ class MakerspaceScene extends Phaser.Scene {
 	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private tableSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private noticeBoard: Station | undefined;
+	/** The marble run pegboard: near it, the marble run builder opens. */
+	private pegboard: Station | undefined;
 	/** The cork board's image, glow and the post-its drawn over it, sorted together against the avatar. */
 	private boardSort:
 		| { image: Phaser.GameObjects.Image; glow: StationHighlight; notes: Phaser.GameObjects.Graphics; cork: { x: number; y: number }; baseY: number; front: number; back: number }
@@ -1793,6 +1802,29 @@ class MakerspaceScene extends Phaser.Scene {
 				this.noticeBoard = noticeBoard;
 			}
 
+			const pegboardTile = findItemTile(mapData, MARBLE_PEGBOARD_ITEM);
+
+			if (pegboardTile) {
+				const avatar = this.avatar;
+				const area = { x: pegboardTile.x, y: pegboardTile.y, width: pegboardTile.width * 3, height: pegboardTile.height * 3 };
+				const pegboardGlow = new StationHighlight(this, map, area, highlightDepth, 'marble-pegboard');
+				this.highlights.push(pegboardGlow);
+				const pegboard: Station = new Station(
+					avatar,
+					area,
+					() => {
+						pegboard.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						pegboardGlow.setActive(state.near && !state.busy);
+						this.hooks.onMarbleChange?.(state);
+					},
+					'around',
+				);
+				this.pegboard = pegboard;
+			}
+
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
 
 			if (totemTile) {
@@ -1957,6 +1989,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.beats?.destroy();
 				this.sewing?.destroy();
 				this.noticeBoard?.destroy();
+				this.pegboard?.destroy();
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
@@ -1973,7 +2006,9 @@ class MakerspaceScene extends Phaser.Scene {
 	update(time: number, delta: number): void {
 		this.avatar?.update(delta);
 		this.coffee?.update();
-		this.computer?.update();
+		// The laser computer and the marble pegboard share the laser room: where both reach the avatar, only the closer one answers.
+		const laser = [this.computer, this.pegboard].filter((station) => station !== undefined);
+		this.computer?.update(laser);
 		this.tv?.update();
 		// The easel and the sewing bench stand close: where both reach the avatar, only the closer one answers.
 		const criatividade = [this.easel?.station, this.sewing].filter((station) => station !== undefined);
@@ -1985,6 +2020,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.beats?.update();
 		this.sewing?.update(criatividade);
 		this.noticeBoard?.update();
+		this.pegboard?.update(laser);
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -2127,6 +2163,20 @@ class MakerspaceScene extends Phaser.Scene {
 		this.tree?.station.start();
 	}
 
+	useMarble(): void {
+		this.pegboard?.start();
+	}
+
+	/** Ends a marble run session: the avatar can walk again. */
+	closeMarble(): void {
+		if (!this.pegboard?.isBusy) {
+			return;
+		}
+
+		this.pegboard.setBusy(false);
+		this.avatar?.resume();
+	}
+
 	useNoticeBoard(): void {
 		this.noticeBoard?.start();
 	}
@@ -2143,7 +2193,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.resume();
 	}
 
-	/** Draws a small post-it on the board, where it was left, for each note kept in the browser: its colour, two lines of text and a pin. */
+	/** Draws a small post-it on the board, where it was left, for each note kept in the browser: its colour and side, its lines of text and a pin. */
 	private drawNotes(): void {
 		const sort = this.boardSort;
 
@@ -2159,14 +2209,19 @@ class MakerspaceScene extends Phaser.Scene {
 			const x = sort.cork.x + note.x;
 			const y = sort.cork.y + note.y;
 			graphics.fillStyle(0x0d0e12, 1);
-			graphics.fillRect(x, y, NOTE_SIZE, NOTE_SIZE);
+			const size = note.size;
+			graphics.fillRect(x, y, size, size);
 			graphics.fillStyle(Phaser.Display.Color.HexStringToColor(NOTE_COLORS[note.color].color).color, 1);
-			graphics.fillRect(x + 1, y + 1, NOTE_SIZE - 2, NOTE_SIZE - 2);
+			graphics.fillRect(x + 1, y + 1, size - 2, size - 2);
+			// A gray line of text every other pixel, as many as the post-it holds, every other one shorter.
 			graphics.fillStyle(0x5a5862, 1);
-			graphics.fillRect(x + 2, y + 3, NOTE_SIZE - 4, 1);
-			graphics.fillRect(x + 2, y + 5, NOTE_SIZE - 5, 1);
+
+			for (let line = 3, count = 0; line < size - 2; line += 2, count += 1) {
+				graphics.fillRect(x + 2, y + line, size - 4 - (count % 2), 1);
+			}
+
 			graphics.fillStyle(0x6d18ff, 1);
-			graphics.fillRect(x + Math.floor(NOTE_SIZE / 2), y, 1, 1);
+			graphics.fillRect(x + Math.floor(size / 2), y, 1, 1);
 		}
 	}
 
@@ -2226,6 +2281,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.beats,
 			this.sewing,
 			this.noticeBoard,
+			this.pegboard,
 			this.tutorial,
 			this.tree?.station,
 			this.birds?.station,
@@ -2556,6 +2612,8 @@ export function createMakerspaceGame(
 		closeEmbroidery: () => scene.closeEmbroidery(),
 		useNoticeBoard: () => scene.useNoticeBoard(),
 		closeNoticeBoard: () => scene.closeNoticeBoard(),
+		useMarble: () => scene.useMarble(),
+		closeMarble: () => scene.closeMarble(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),

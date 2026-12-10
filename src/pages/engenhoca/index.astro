@@ -1,0 +1,24 @@
+---
+import "../../styles/global.css";
+import MarbleRun from "../../components/MarbleRun.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — engenhoca de bolinha de gude</title>
+	</head>
+	<body>
+		<MarbleRun client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+		/* The cool gray of the beat maker, the embroidery and the notes. */
+		background: #B4B4C7;
+	}
+</style>

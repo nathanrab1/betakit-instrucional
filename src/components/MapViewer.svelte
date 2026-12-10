@@ -102,6 +102,12 @@
 	let boardLoaded = $state(false);
 	let boardDialog: HTMLDialogElement | undefined = $state();
 	let boardFrame: HTMLIFrameElement | undefined = $state();
+	/** The marble pegboard: near it, and the builder open; it stays loaded once opened. */
+	let marbleNear = $state(false);
+	let marbleOpen = $state(false);
+	let marbleLoaded = $state(false);
+	let marbleDialog: HTMLDialogElement | undefined = $state();
+	let marbleFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -228,7 +234,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || boardOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || boardOpen || marbleOpen || tutorialOpen) {
 				return;
 			}
 
@@ -406,6 +412,14 @@
 				onTutorialChange: (state) => {
 					tutorialNear = state.near;
 					tutorialOpen = state.busy;
+				},
+				onMarbleChange: (state) => {
+					marbleNear = state.near;
+					marbleOpen = state.busy;
+
+					if (state.busy) {
+						marbleLoaded = true;
+					}
 				},
 				onNoticeBoardChange: (state) => {
 					boardNear = state.near;
@@ -704,6 +718,31 @@
 		}
 	});
 
+	function useMarble(): void {
+		session?.useMarble();
+	}
+
+	/** The marble run dialog's close event: the avatar can walk again. */
+	function closeMarble(): void {
+		session?.closeMarble();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = marbleDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (marbleOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => marbleFrame?.focus());
+		} else if (!marbleOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useNoticeBoard(): void {
 		session?.useNoticeBoard();
 	}
@@ -919,6 +958,17 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && marbleNear && !marbleOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useMarble}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 6l12 3M21 12l-12 3M6 18h6" />
+					<circle cx="5" cy="3.5" r="1.5" />
+				</svg>
+				montar engenhoca
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && boardNear && !boardOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useNoticeBoard}>
@@ -1056,6 +1106,19 @@
 		</header>
 		{#if embroideryLoaded}
 			<iframe class="computer-screen" bind:this={embroideryFrame} src={publicUrl('bordado/')} title="bordado em ponto-cruz"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={marbleDialog} aria-labelledby="marble-title" onclose={closeMarble}>
+		<header class="computer-bar">
+			<h2 id="marble-title">painel de bolinha de gude</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => marbleDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if marbleLoaded}
+			<iframe class="computer-screen" bind:this={marbleFrame} src={publicUrl('engenhoca/')} title="engenhoca de bolinha de gude"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={boardDialog} aria-labelledby="board-title" onclose={closeNoticeBoard}>
