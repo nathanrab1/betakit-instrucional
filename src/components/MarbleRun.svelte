@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { MARBLE_RADIUS, STEP, buildWorld, dropMarble, inCup, step, type Marble, type World } from '../marble/marblePhysics';
 	import { playArrival, playSound, wakeSound } from '../marble/marbleSound';
-	import { COLUMNS, MAX_ITEMS, PIECES, ROWS, readRun, sampleRun, writeRun, type Hole, type PieceKind } from '../marble/marbleStore';
+	import { BELL_NOTES, bellNote, COLUMNS, MAX_ITEMS, PIECES, RAIL_COLORS, ROWS, railColor, readRun, sampleRun, writeRun, type BellNote, type Hole, type PieceKind, type RailColor } from '../marble/marbleStore';
 
 	const INK = '#0D0E12';
 	const WOOD = '#DDA56A';
@@ -10,6 +10,8 @@
 	/** The space between holes, in px: it grows to fill the screen, between these limits. */
 	const SPACING_MAX = 40;
 	const SPACING_MIN = 14;
+	/** How much smaller than its box a piece counts, in hole spacings, when telling whether two pieces overlap. */
+	const OVERLAP_SLACK = 0.1;
 	/** Each piece's box in hole spacings, around its hole, for the selection outline and for grabbing it. */
 	const BOXES: Record<PieceKind, { width: number; height: number }> = {
 		funil: { width: 2.7, height: 2.1 },
@@ -17,7 +19,6 @@
 		sino: { width: 1.8, height: 1.8 },
 		xilofone: { width: 2.9, height: 1.7 },
 		trampolim: { width: 3.8, height: 0.9 },
-		cavilha: { width: 0.9, height: 0.9 },
 	};
 
 	// The last run built in this browser, or a small one the first time.
@@ -25,12 +26,20 @@
 	let spacing = $state(24);
 	let stage: HTMLDivElement | undefined = $state();
 	let box: HTMLElement | undefined = $state();
+	let shell: HTMLElement | undefined = $state();
+	let bar: HTMLElement | undefined = $state();
 	let board: SVGSVGElement | undefined = $state();
 	let helpOpen = $state(false);
 	let helpButton: HTMLButtonElement | undefined = $state();
 	let helpCard: HTMLElement | undefined = $state();
 	/** What a tap chose: a rail or a piece, by its place in the run. */
 	let selected = $state<{ type: 'rail' | 'piece'; index: number } | null>(null);
+	/** Whether the ramp is picked in the box: only then do taps on the holes make ramps. */
+	let ramp = $state(false);
+	/** The colour the next ramps get. */
+	let paint = $state<RailColor>(RAIL_COLORS[0].kind);
+	/** The note the next bells ring, shown only by its colour. */
+	let bellPaint = $state<BellNote>(BELL_NOTES[0].kind);
 	/** The first hole of a rail being made, and where the pointer is meanwhile, in board px. */
 	let railStart = $state<Hole | null>(null);
 	let pointer = $state<{ x: number; y: number } | null>(null);
@@ -50,6 +59,10 @@
 	/** Set when a drag from the box ends, so the click that follows it does not add a second piece. */
 	let dropped = false;
 
+	/** The picked piece, if it is a bell: then the row over the box holds the bells' colours, each a note, instead. */
+	const pickedBell = $derived(selected?.type === 'piece' && run.pieces[selected.index]?.kind === 'sino' ? run.pieces[selected.index] : null);
+	const showPaints = $derived((ramp || selected?.type === 'rail' || pickedBell !== null) && !running);
+	const currentPaint = $derived(selected?.type === 'rail' ? run.rails[selected.index]?.color : paint);
 	const full = $derived(run.rails.length + run.pieces.length >= MAX_ITEMS);
 
 	/** The marble: where it is, while it runs and after it stops, until the board is touched again. */
@@ -71,6 +84,7 @@
 		selected = null;
 		railStart = null;
 		pointer = null;
+		ramp = false;
 		const world: World = buildWorld($state.snapshot(run));
 		const ball: Marble = dropMarble(run.start);
 		let last = performance.now();
@@ -145,6 +159,9 @@
 	}
 	const width = $derived((COLUMNS + 1) * spacing);
 	const height = $derived((ROWS + 1) * spacing);
+	/** The strip over the board where the marble waits, outside it, and the board's hard shadow, in px. */
+	const above = $derived(Math.round(spacing * 0.8));
+	const SHADOW = 4;
 
 	// Every change is kept at once.
 	$effect(() => {
@@ -163,26 +180,96 @@
 	function locate(clientX: number, clientY: number): { x: number; y: number; inside: boolean; hole: Hole; near: boolean } {
 		const rect = board?.getBoundingClientRect();
 		const x = clientX - (rect?.left ?? 0);
-		const y = clientY - (rect?.top ?? 0);
+		const y = clientY - (rect?.top ?? 0) - above;
 		const column = Math.min(COLUMNS - 1, Math.max(0, Math.round(x / spacing - 1)));
 		const row = Math.min(ROWS - 1, Math.max(0, Math.round(y / spacing - 1)));
 		const near = Math.hypot(x - holeX(column), y - holeY(row)) < spacing * 0.45;
 		return { x, y, inside: x >= 0 && y >= 0 && x <= width && y <= height, hole: { column, row }, near };
 	}
 
-	function addPiece(kind: PieceKind, hole: Hole): void {
-		if (full) {
+	/**
+	 * Where a piece stands, in hole spacings: its box turned, as the upright rectangle around it, a little smaller so two
+	 * pieces may touch.
+	 */
+	function footprint(kind: PieceKind, column: number, row: number, turn: number): { left: number; right: number; top: number; bottom: number } {
+		const size = BOXES[kind];
+		const angle = (turn * Math.PI) / 4;
+		const cos = Math.abs(Math.cos(angle));
+		const sin = Math.abs(Math.sin(angle));
+		const halfWidth = (cos * size.width + sin * size.height) / 2 - OVERLAP_SLACK;
+		const halfHeight = (sin * size.width + cos * size.height) / 2 - OVERLAP_SLACK;
+		return { left: column - halfWidth, right: column + halfWidth, top: row - halfHeight, bottom: row + halfHeight };
+	}
+
+	/** Whether a piece fits there without standing on another; `skip` is its own place in the run, when it moves. */
+	function fits(kind: PieceKind, column: number, row: number, turn: number, skip = -1): boolean {
+		const here = footprint(kind, column, row, turn);
+		return run.pieces.every((other, index) => {
+			if (index === skip) {
+				return true;
+			}
+
+			const there = footprint(other.kind, other.column, other.row, other.turn);
+			return here.right <= there.left || there.right <= here.left || here.bottom <= there.top || there.bottom <= here.top;
+		});
+	}
+
+	/** The free hole nearest to the one asked for, where the piece fits, or none if the board is too full. */
+	function freeHole(kind: PieceKind, hole: Hole): Hole | null {
+		let best: Hole | null = null;
+		let bestDistance = Infinity;
+
+		for (let row = 0; row < ROWS; row += 1) {
+			for (let column = 0; column < COLUMNS; column += 1) {
+				const distance = Math.hypot(column - hole.column, row - hole.row);
+
+				if (distance < bestDistance && fits(kind, column, row, 0)) {
+					best = { column, row };
+					bestDistance = distance;
+				}
+			}
+		}
+
+		return best;
+	}
+
+	function addPiece(kind: PieceKind, asked: Hole): void {
+		const hole = full ? null : freeHole(kind, asked);
+
+		if (!hole) {
 			return;
 		}
 
-		run.pieces.push({ kind, column: hole.column, row: hole.row, turn: 0 });
+		run.pieces.push(kind === 'sino' ? { kind, column: hole.column, row: hole.row, turn: 0, note: bellPaint } : { kind, column: hole.column, row: hole.row, turn: 0 });
 		selected = { type: 'piece', index: run.pieces.length - 1 };
+		ramp = false;
 		railStart = null;
+		pointer = null;
 	}
 
-	/** A tap on a hole: the first one starts a rail, a second one ends it there, the same one again lets it go. */
+	/** The ramp in the box, picked or let go; it lets go by itself once a ramp is made. */
+	function toggleRamp(): void {
+		if (running) {
+			return;
+		}
+
+		settle();
+		ramp = !ramp;
+		selected = null;
+		railStart = null;
+		pointer = null;
+	}
+
+	/**
+	 * A tap on a hole while the ramp is picked: the first one starts a ramp, a second one ends it there, the same one
+	 * again lets it go.
+	 */
 	function tapHole(hole: Hole): void {
 		selected = null;
+
+		if (!ramp) {
+			return;
+		}
 
 		if (!railStart) {
 			railStart = hole;
@@ -191,12 +278,36 @@
 
 		if (railStart.column !== hole.column || railStart.row !== hole.row) {
 			if (!full) {
-				run.rails.push({ from: railStart, to: hole });
+				run.rails.push({ from: railStart, to: hole, color: paint });
 			}
+
+			// One ramp at a time: the ramp in the box is let go once a ramp is made.
+			ramp = false;
 		}
 
 		railStart = null;
 		pointer = null;
+	}
+
+	/** A colour from the row under the box: the next ramps get it, and so does the ramp picked, if one is. */
+	/** A bell's colour: the picked bell takes its note, and so do the next bells; it rings once, to be heard. */
+	function chooseNote(note: BellNote): void {
+		bellPaint = note;
+
+		if (pickedBell) {
+			pickedBell.note = note;
+		}
+
+		wakeSound();
+		playSound({ kind: 'sino', note });
+	}
+
+	function choosePaint(color: RailColor): void {
+		paint = color;
+
+		if (selected?.type === 'rail') {
+			run.rails[selected.index].color = color;
+		}
 	}
 
 	function turn(step: number): void {
@@ -205,7 +316,12 @@
 		}
 
 		const piece = run.pieces[selected.index];
-		piece.turn = (piece.turn + step + 8) % 8;
+		const next = (piece.turn + step + 8) % 8;
+
+		// A turn that would put it over another piece does not happen.
+		if (fits(piece.kind, piece.column, piece.row, next, selected.index)) {
+			piece.turn = next;
+		}
 	}
 
 	function remove(): void {
@@ -337,7 +453,8 @@
 		drag.outside = !spot.inside;
 		const piece = run.pieces[drag.index];
 
-		if (spot.inside && (piece.column !== spot.hole.column || piece.row !== spot.hole.row)) {
+		// It holds only on holes where it does not stand on another piece.
+		if (spot.inside && (piece.column !== spot.hole.column || piece.row !== spot.hole.row) && fits(piece.kind, spot.hole.column, spot.hole.row, piece.turn, drag.index)) {
 			piece.column = spot.hole.column;
 			piece.row = spot.hole.row;
 		}
@@ -377,7 +494,7 @@
 
 		const spot = locate(event.clientX, event.clientY);
 
-		if (spot.near && spot.inside) {
+		if (ramp && spot.near && spot.inside) {
 			tapHole(spot.hole);
 		} else if (rail >= 0 && !railStart) {
 			selected = selected?.type === 'rail' && selected.index === rail ? null : { type: 'rail', index: rail };
@@ -445,12 +562,25 @@
 			railStart = null;
 			pointer = null;
 			selected = null;
+		} else if (ramp) {
+			event.preventDefault();
+			ramp = false;
 		}
 	}
 
 	onMount(() => {
+		// On a short screen the bar and the box stand in a column on the left and the board takes the rest, full height.
+		const short = window.matchMedia('(max-height: 500px)');
+
 		const fit = (): void => {
-			if (!stage) {
+			if (!stage || !shell) {
+				return;
+			}
+
+			if (short.matches) {
+				const room = shell.clientWidth - (bar?.offsetWidth ?? 264) - 24;
+				const tall = shell.clientHeight - 20;
+				spacing = Math.floor(Math.max(SPACING_MIN, Math.min(SPACING_MAX, room / (COLUMNS + 1), tall / (ROWS + 1.8))));
 				return;
 			}
 
@@ -458,18 +588,20 @@
 			const gap = parseFloat(style.columnGap || '0');
 			const room = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - (box?.offsetWidth ?? 120) - gap - 12;
 			const tall = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 12;
-			spacing = Math.floor(Math.max(SPACING_MIN, Math.min(SPACING_MAX, room / (COLUMNS + 1), tall / (ROWS + 1))));
+			spacing = Math.floor(Math.max(SPACING_MIN, Math.min(SPACING_MAX, room / (COLUMNS + 1), tall / (ROWS + 1.8))));
 		};
 
 		const observer = new ResizeObserver(fit);
 
-		if (stage) {
-			observer.observe(stage);
+		if (shell) {
+			observer.observe(shell);
 		}
 
+		short.addEventListener('change', fit);
 		fit();
 		return () => {
 			observer.disconnect();
+			short.removeEventListener('change', fit);
 			cancelAnimationFrame(frame);
 		};
 	});
@@ -478,8 +610,13 @@
 <svelte:window onkeydown={onKey} onpointerdown={onPointer} />
 
 <!-- A piece drawn around its hole, in hole spacings: 1 is the space between two holes. -->
-{#snippet art(kind: PieceKind, ink: number)}
-	{#if kind === 'funil'}
+{#snippet art(kind: PieceKind | 'rampa', ink: number, note?: BellNote)}
+	{#if kind === 'rampa'}
+		<line x1="-1.3" y1="-0.45" x2="1.3" y2="0.45" stroke={INK} stroke-width={0.42 + ink * 2} stroke-linecap="round" />
+		<line x1="-1.3" y1="-0.45" x2="1.3" y2="0.45" stroke={railColor(paint).fill} stroke-width="0.42" stroke-linecap="round" />
+		<circle cx="-1.3" cy="-0.45" r="0.14" fill={WOOD_DARK} stroke={INK} stroke-width={ink} />
+		<circle cx="1.3" cy="0.45" r="0.14" fill={WOOD_DARK} stroke={INK} stroke-width={ink} />
+	{:else if kind === 'funil'}
 		<path d="M-1.2 -0.9H1.2L0.32 0.15V0.9H-0.32V0.15Z" fill="#E2363A" stroke={INK} stroke-width={ink} stroke-linejoin="round" />
 		<path d="M-1.2 -0.9H1.2" stroke="#F28A8C" stroke-width={ink * 1.5} />
 	{:else if kind === 'copinho'}
@@ -488,25 +625,28 @@
 	{:else if kind === 'sino'}
 		<rect x="-0.12" y="-0.85" width="0.24" height="0.2" fill={WOOD_DARK} stroke={INK} stroke-width={ink} />
 		<circle cx="0" cy="0.72" r="0.14" fill={WOOD_DARK} stroke={INK} stroke-width={ink} />
-		<path d="M-0.6 0.5C-0.6 -0.1 -0.45 -0.68 0 -0.68C0.45 -0.68 0.6 -0.1 0.6 0.5L0.78 0.66H-0.78Z" fill="#FAD01D" stroke={INK} stroke-width={ink} stroke-linejoin="round" />
+		<path d="M-0.6 0.5C-0.6 -0.1 -0.45 -0.68 0 -0.68C0.45 -0.68 0.6 -0.1 0.6 0.5L0.78 0.66H-0.78Z" fill={bellNote(note).fill} stroke={INK} stroke-width={ink} stroke-linejoin="round" />
+		<path d="M-0.32 0.3C-0.32 -0.1 -0.24 -0.42 -0.06 -0.5" fill="none" stroke={bellNote(note).light} stroke-width={ink * 1.6} stroke-linecap="round" />
 	{:else if kind === 'xilofone'}
 		<rect x="-1.35" y="-0.42" width="2.7" height="0.16" fill={WOOD} stroke={INK} stroke-width={ink} />
 		<rect x="-1.35" y="0.26" width="2.7" height="0.16" fill={WOOD} stroke={INK} stroke-width={ink} />
 		{#each ['#E2363A', '#FAD01D', '#2A9D4B', '#0254FF'] as color, index (color)}
 			<rect x={-1.15 + index * 0.6} y={-0.68 + index * 0.15} width="0.5" height={1.36 - index * 0.15} rx="0.06" fill={color} stroke={INK} stroke-width={ink} />
 		{/each}
-	{:else if kind === 'trampolim'}
+	{:else}
 		<rect x="-1.5" y="-0.08" width="3" height="0.16" fill="#E2363A" stroke={INK} stroke-width={ink} />
 		<circle cx="-1.5" cy="0" r="0.26" fill={WOOD} stroke={INK} stroke-width={ink} />
 		<circle cx="1.5" cy="0" r="0.26" fill={WOOD} stroke={INK} stroke-width={ink} />
-	{:else}
-		<circle cx="0" cy="0" r="0.3" fill={WOOD} stroke={INK} stroke-width={ink} />
-		<circle cx="-0.08" cy="-0.08" r="0.1" fill="#F0C890" />
 	{/if}
 {/snippet}
 
-<main class="marble">
-	<header class="bar">
+{#snippet ball()}
+	<circle r={MARBLE_RADIUS * spacing} fill="#8FB3FF" stroke={INK} stroke-width="2" />
+	<circle cx={-MARBLE_RADIUS * spacing * 0.35} cy={-MARBLE_RADIUS * spacing * 0.35} r={MARBLE_RADIUS * spacing * 0.3} fill="#FFFFFF" />
+{/snippet}
+
+<main class="marble" bind:this={shell}>
+	<header class="bar" bind:this={bar}>
 		<h1>engenhoca de bolinha de gude</h1>
 		<button
 			type="button"
@@ -547,16 +687,42 @@
 				</button>
 			</div>
 			<ol>
-				<li>Para fazer uma <b>calha</b>, toque num furo e depois em outro: a calha vai de um ao outro.</li>
+				<li>Para fazer uma <b>rampa</b>, escolha <b>rampa</b> na caixa, toque num furo e depois em outro: a rampa vai de um ao outro. A <b>cor</b> se escolhe embaixo da caixa. Para outra rampa, escolha <b>rampa</b> de novo.</li>
 				<li><b>Arraste</b> uma peça da caixa até o painel: ela se prende no furo mais perto.</li>
-				<li>Toque numa peça para <b>girar</b> ou <b>tirar</b>. Arraste a peça para mudar de lugar, ou para fora do painel para tirar.</li>
-				<li>Arraste a <b>seta amarela</b> do topo para escolher de onde a bolinha cai, e toque em <b>soltar bolinha</b>. Dá para fazer ela descer bem devagar?</li>
-				<li>Toque numa calha para tirar. <b>limpar</b> tira tudo.</li>
+				<li>Toque numa peça para <b>girar</b> ou <b>tirar</b>. Num <b>sino</b>, escolha a cor: cada cor toca um som diferente. Arraste a peça para mudar de lugar, ou para fora do painel para tirar.</li>
+				<li>Arraste a <b>bolinha</b> em cima do painel para escolher de onde ela cai, e toque em <b>soltar bolinha</b>. Dá para fazer ela descer bem devagar?</li>
+				<li>Toque numa rampa para mudar a cor ou tirar. <b>limpar</b> tira tudo.</li>
 			</ol>
 			<p>A sua engenhoca fica salva neste navegador.</p>
 		</section>
 
 		<aside class="box" bind:this={box} aria-label="Caixa de peças">
+			<button type="button" class="piece-button ramp-button" aria-pressed={ramp} disabled={(full && !ramp) || running} onclick={toggleRamp}>
+				<svg viewBox="-2 -1.2 4 2.4" aria-hidden="true">{@render art('rampa', 0.09)}</svg>
+				rampa
+			</button>
+			<!-- Over the box, shown only while the ramp, a ramp or a bell is picked; on a short screen, its last row. A bell's
+			     colours are its notes, and no note's name shows. -->
+			<div class="paints" class:bells={pickedBell !== null} role="group" aria-label={pickedBell ? 'Cor do sino' : 'Cor da rampa'} hidden={!showPaints} inert={!showPaints}>
+				{#if pickedBell}
+					{#each BELL_NOTES as note (note.kind)}
+						<button type="button" class="paint bell" aria-label="sino {note.color}" aria-pressed={pickedBell.note === note.kind} onclick={() => chooseNote(note.kind)}>
+							<svg viewBox="-1 -1 2 2" aria-hidden="true">{@render art('sino', 0.12, note.kind)}</svg>
+						</button>
+					{/each}
+				{:else}
+					{#each RAIL_COLORS as color (color.kind)}
+						<button
+							type="button"
+							class="paint"
+							aria-label={color.name}
+							aria-pressed={currentPaint === color.kind}
+							style:background={color.fill}
+							onclick={() => choosePaint(color.kind)}
+						></button>
+					{/each}
+				{/if}
+			</div>
 			{#each PIECES as piece (piece.kind)}
 				<button
 					type="button"
@@ -568,7 +734,7 @@
 					onpointercancel={onBoxUp}
 					onclick={() => onBoxClick(piece.kind)}
 				>
-					<svg viewBox="-2 -1.2 4 2.4" aria-hidden="true">{@render art(piece.kind, 0.09)}</svg>
+					<svg viewBox="-2 -1.2 4 2.4" aria-hidden="true">{@render art(piece.kind, 0.09, bellPaint)}</svg>
 					{piece.name}
 				</button>
 			{/each}
@@ -577,13 +743,13 @@
 		<svg
 			class="board"
 			class:focused
-			class:making={railStart !== null}
+			class:making={ramp}
 			bind:this={board}
-			{width}
-			{height}
-			viewBox="0 0 {width} {height}"
+			width={width + SHADOW}
+			height={above + height + SHADOW}
+			viewBox="0 {-above} {width + SHADOW} {above + height + SHADOW}"
 			role="application"
-			aria-label="Painel perfurado, {COLUMNS} por {ROWS} furos. Setas movem o cursor; espaço toca no furo, para começar ou terminar uma calha."
+			aria-label="Painel perfurado, {COLUMNS} por {ROWS} furos. Setas movem o cursor; com a rampa escolhida, espaço toca no furo, para começar ou terminar uma rampa."
 			tabindex="0"
 			onpointerdown={onBoardDown}
 			onpointermove={onBoardMove}
@@ -593,7 +759,8 @@
 			onfocus={(event) => (focused = (event.currentTarget as Element).matches(':focus-visible'))}
 			onblur={() => (focused = false)}
 		>
-			<rect width={width} height={height} fill="#C99A6B" />
+			<rect class="shadow" x={SHADOW} y={SHADOW} {width} {height} />
+			<rect x="1.5" y="1.5" width={width - 3} height={height - 3} fill="#C99A6B" stroke={INK} stroke-width="3" />
 			{#each Array.from({ length: ROWS }, (_, row) => row) as row (row)}
 				{#each Array.from({ length: COLUMNS }, (_, column) => column) as column (column)}
 					<circle cx={holeX(column)} cy={holeY(row)} r={Math.max(2, spacing * 0.12)} fill="#7A5634" />
@@ -610,8 +777,8 @@
 						<line {x1} {y1} {x2} {y2} stroke="#FAD01D" stroke-width={spacing * 0.42 + 10} stroke-linecap="round" />
 					{/if}
 					<line {x1} {y1} {x2} {y2} stroke={INK} stroke-width={spacing * 0.42 + 4} stroke-linecap="round" />
-					<line {x1} {y1} {x2} {y2} stroke={WOOD} stroke-width={spacing * 0.42} stroke-linecap="round" />
-					<line x1={x1} y1={y1 - spacing * 0.1} x2={x2} y2={y2 - spacing * 0.1} stroke="#F0C890" stroke-width={Math.max(1, spacing * 0.06)} stroke-linecap="round" />
+					<line {x1} {y1} {x2} {y2} stroke={railColor(rail.color).fill} stroke-width={spacing * 0.42} stroke-linecap="round" />
+					<line x1={x1} y1={y1 - spacing * 0.1} x2={x2} y2={y2 - spacing * 0.1} stroke={railColor(rail.color).top} stroke-width={Math.max(1, spacing * 0.06)} stroke-linecap="round" />
 					{#each [rail.from, rail.to] as end, side (side)}
 						<circle cx={holeX(end.column)} cy={holeY(end.row)} r={spacing * 0.14} fill={WOOD_DARK} stroke={INK} stroke-width="1.5" />
 					{/each}
@@ -640,7 +807,7 @@
 							stroke-dasharray="{6 / spacing} {4 / spacing}"
 						/>
 					{/if}
-					{@render art(piece.kind, 2 / spacing)}
+					{@render art(piece.kind, 2 / spacing, piece.note)}
 				</g>
 			{/each}
 
@@ -653,16 +820,16 @@
 				<circle cx={sx} cy={sy} r={spacing * 0.3} fill="none" stroke="#FAD01D" stroke-width="4" pointer-events="none" />
 			{/if}
 
-			<!-- The drop point: a yellow arrow over the top edge, dragged left and right; the marble falls from under it. -->
-			<g data-start class="start" class:locked={running} transform="translate({holeX(run.start)} 0)">
-				<rect x={-spacing * 0.5} y="0" width={spacing} height={spacing * 0.7} fill="transparent" />
-				<path d="M{-spacing * 0.32} 2H{spacing * 0.32}L0 {spacing * 0.42}Z" fill="#FAD01D" stroke={INK} stroke-width="2" stroke-linejoin="round" />
-			</g>
-
+			<!-- The drop point: the marble itself, waiting on the board's top edge, outside it, dragged left and right; it
+			     falls from there. Once dropped, it is the marble that rolls. -->
 			{#if marble}
 				<g transform="translate({marble.x * spacing} {marble.y * spacing})" pointer-events="none">
-					<circle r={MARBLE_RADIUS * spacing} fill="#8FB3FF" stroke={INK} stroke-width="2" />
-					<circle cx={-MARBLE_RADIUS * spacing * 0.35} cy={-MARBLE_RADIUS * spacing * 0.35} r={MARBLE_RADIUS * spacing * 0.3} fill="#FFFFFF" />
+					{@render ball()}
+				</g>
+			{:else}
+				<g data-start class="start" transform="translate({dropMarble(run.start).x * spacing} {-MARBLE_RADIUS * spacing - 2})">
+					<rect x={-spacing * 0.5} y={MARBLE_RADIUS * spacing + 2 - above} width={spacing} height={above} fill="transparent" />
+					{@render ball()}
 				</g>
 			{/if}
 
@@ -674,7 +841,7 @@
 
 	{#if drag?.type === 'new' && drag.moved}
 		<svg class="ghost" style:left="{drag.x}px" style:top="{drag.y}px" width={spacing * 4} height={spacing * 4} viewBox="-2 -2 4 4" aria-hidden="true">
-			{@render art(drag.kind, 2 / spacing)}
+			{@render art(drag.kind, 2 / spacing, bellPaint)}
 		</svg>
 	{/if}
 </main>
@@ -800,6 +967,7 @@
 		flex: none;
 		width: 200px;
 		align-self: center;
+		position: relative;
 	}
 
 	.piece-button {
@@ -814,6 +982,64 @@
 		cursor: grab;
 	}
 
+	.ramp-button {
+		cursor: pointer;
+	}
+
+	/* The ramp while picked: yellow and pressed in, until it is tapped again. */
+	.ramp-button[aria-pressed='true'] {
+		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
+		box-shadow: none;
+		transform: translate(var(--motion-press-offset), var(--motion-press-offset));
+	}
+
+	/* The ramp's colours, a row of swatches under the box while the ramp or a ramp is picked; the chosen one is ringed. */
+	.paints {
+		position: absolute;
+		bottom: calc(100% + var(--space-2));
+		left: 0;
+		right: 0;
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		gap: var(--space-1);
+	}
+
+	.paints[hidden] {
+		display: none;
+	}
+
+	.paints.bells {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+
+	/* A bell's colour: the bell itself, in its colour, on white. */
+	.paint.bell {
+		background: var(--color-white);
+	}
+
+	.paint.bell svg {
+		width: 80%;
+		height: 80%;
+		fill: initial;
+		stroke: initial;
+		stroke-width: initial;
+	}
+
+	.paint {
+		width: 100%;
+		min-height: 0;
+		aspect-ratio: 1;
+		padding: 0;
+		box-shadow: none;
+	}
+
+	.paint[aria-pressed='true'] {
+		outline: 3px solid var(--color-bg-highlight);
+		outline-offset: 1px;
+		box-shadow: inset 0 0 0 3px var(--color-white);
+	}
+
 	.piece-button svg {
 		width: 64px;
 		height: 38px;
@@ -825,8 +1051,6 @@
 	.board {
 		flex: none;
 		display: block;
-		border: var(--stroke-button) solid var(--color-border);
-		box-shadow: var(--shadow-hard-sm);
 		touch-action: none;
 		user-select: none;
 		cursor: pointer;
@@ -853,8 +1077,8 @@
 		cursor: ew-resize;
 	}
 
-	.start.locked {
-		cursor: default;
+	.shadow {
+		fill: var(--color-shadow);
 	}
 
 	/* The time and how the run ended, on a white tag in the bar. */
@@ -950,9 +1174,73 @@
 	}
 
 	@media (max-height: 500px) {
+		/* The bar and the box in a column on the left, the board on the right from top to bottom. */
+		.marble {
+			position: relative;
+			display: grid;
+			grid-template-columns: 264px minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
+			overflow: hidden;
+		}
+
 		.bar {
+			grid-column: 1;
+			grid-row: 1;
 			gap: var(--space-2);
 			padding: var(--space-2) var(--space-3);
+			border-right: var(--stroke-button) solid var(--color-border);
+		}
+
+		h1 {
+			flex-basis: 100%;
+		}
+
+		.help-toggle {
+			margin-right: 0;
+		}
+
+		.bar button {
+			padding: var(--space-1) var(--space-2);
+		}
+
+		.bar .small {
+			padding: 0;
+		}
+
+		.stage {
+			display: contents;
+		}
+
+		.box {
+			grid-column: 1;
+			grid-row: 2;
+			align-self: stretch;
+			align-content: start;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			width: auto;
+			padding: var(--space-2) var(--space-3);
+			overflow-y: auto;
+			border-right: var(--stroke-button) solid var(--color-border);
+		}
+
+		/* The colours under the pieces, so the ramp shares its row with them. */
+		/* On a short screen the colours take the last row instead, kept in place when hidden so the box does not jump. */
+		.paints {
+			position: static;
+			grid-column: 1 / -1;
+			order: 1;
+		}
+
+		.paints[hidden] {
+			display: grid;
+			visibility: hidden;
+		}
+
+		.board {
+			grid-column: 2;
+			grid-row: 1 / -1;
+			align-self: center;
+			justify-self: center;
 		}
 
 		h1 {
@@ -974,9 +1262,6 @@
 			padding: var(--space-2);
 		}
 
-		.box {
-			width: 150px;
-		}
 
 		.piece-button {
 			padding: 2px;

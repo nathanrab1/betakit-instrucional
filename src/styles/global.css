@@ -9,3 +9,18 @@ html {
 	font-weight: var(--weight-regular);
 	line-height: var(--leading-body);
 }
+
+/*
+ * No focus ring around buttons, links and pickers anywhere on the site: the owner found it left over around the last
+ * button tapped, which looked broken. Text fields keep theirs. `!important` because each page styles its own ring.
+ */
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible,
+select:focus,
+select:focus-visible,
+summary:focus,
+summary:focus-visible {
+	outline: none !important;
+}

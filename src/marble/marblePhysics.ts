@@ -5,7 +5,7 @@
  * across and 0 to ROWS + 1 down.
  */
 
-import { COLUMNS, ROWS, type MarbleRun, type PieceKind } from './marbleStore';
+import { COLUMNS, DEFAULT_NOTE, ROWS, type BellNote, type MarbleRun, type PieceKind } from './marbleStore';
 
 export const MARBLE_RADIUS = 0.22;
 /** Half a rail's thickness: the rails are drawn 0.42 spacings thick. */
@@ -16,8 +16,8 @@ const MAX_SPEED = 28;
 /** Small steps, so a fast marble never passes through a thin edge. */
 export const STEP = 1 / 240;
 
-/** What a touch sounds like: a bell, one of the xylophone's four bars, the trampoline's band, or wood. */
-export type Sound = { kind: 'sino' } | { kind: 'xilofone'; bar: number } | { kind: 'trampolim' } | { kind: 'madeira' };
+/** What a touch sounds like: a bell and its note, one of the xylophone's four bars, the trampoline's band, or wood. */
+export type Sound = { kind: 'sino'; note: BellNote } | { kind: 'xilofone'; bar: number } | { kind: 'trampolim' } | { kind: 'madeira' };
 
 type Surface = { restitution: number; sound: Sound | null };
 type Capsule = Surface & { type: 'capsule'; ax: number; ay: number; bx: number; by: number; radius: number };
@@ -33,7 +33,7 @@ export type Marble = { x: number; y: number; vx: number; vy: number };
 const WOOD: Surface = { restitution: 0.25, sound: { kind: 'madeira' } };
 
 /** A piece's outline in hole spacings around its hole, before it is turned: capsules as [ax, ay, bx, by, radius]. */
-function pieceShapes(kind: PieceKind): { capsules: [number, number, number, number, number, Surface][]; discs: [number, number, number, Surface][] } {
+function pieceShapes(kind: PieceKind, note: BellNote = DEFAULT_NOTE): { capsules: [number, number, number, number, number, Surface][]; discs: [number, number, number, Surface][] } {
 	const wall = (restitution = 0.3): Surface => ({ restitution, sound: null });
 
 	switch (kind) {
@@ -57,7 +57,7 @@ function pieceShapes(kind: PieceKind): { capsules: [number, number, number, numb
 				discs: [],
 			};
 		case 'sino':
-			return { capsules: [], discs: [[0, 0, 0.62, { restitution: 0.5, sound: { kind: 'sino' } }]] };
+			return { capsules: [], discs: [[0, 0, 0.62, { restitution: 0.5, sound: { kind: 'sino', note } }]] };
 		case 'xilofone':
 			// Four bars stepping down from left to right, one slope the marble rolls along, each bar sounding its own note.
 			return {
@@ -76,8 +76,6 @@ function pieceShapes(kind: PieceKind): { capsules: [number, number, number, numb
 					[1.5, 0, 0.26, WOOD],
 				],
 			};
-		default:
-			return { capsules: [], discs: [[0, 0, 0.3, WOOD]] };
 	}
 }
 
@@ -97,7 +95,7 @@ export function buildWorld(run: MarbleRun): World {
 		const cx = piece.column + 1;
 		const cy = piece.row + 1;
 		const place = (x: number, y: number): [number, number] => [cx + x * cos - y * sin, cy + x * sin + y * cos];
-		const { capsules, discs } = pieceShapes(piece.kind);
+		const { capsules, discs } = pieceShapes(piece.kind, piece.note);
 
 		for (const [ax, ay, bx, by, radius, surface] of capsules) {
 			const [px, py] = place(ax, ay);

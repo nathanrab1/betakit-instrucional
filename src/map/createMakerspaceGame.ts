@@ -14,6 +14,7 @@ import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
 import { CORK_ON_BOARD, NOTE_COLORS, readNotes, sampleNotes } from '../notes/noteStore';
+import { bellNote, railColor, readRun, sampleRun } from '../marble/marbleStore';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -146,8 +147,14 @@ const NOTICE_BOARD_ITEM = 'notice_board';
 const NOTICE_BOARD_BODY = { x: 10, y: 8, width: 58, height: 70 };
 /** In pixels from the board's top tile row, the line of its feet: an avatar whose feet are above it walks behind the board. */
 const NOTICE_BOARD_BASE = 60;
-/** Value of the `item` tile property of the marble run pegboard in the laser room's top-right corner (3 × 3 tiles). */
+/** Value of the `item` tile property of the marble run pegboard in the Sala / Cozinha, under the cork board (3 × 3 tiles). */
 const MARBLE_PEGBOARD_ITEM = 'marble_pegboard';
+/**
+ * The pegboard's holes on the map: the builder's hole spacing is 4 map px here, from this point of its tiles (the
+ * spacing before the first hole included), so the run built there is drawn here to scale.
+ */
+const PEGBOARD_ORIGIN = { x: 18, y: 6 };
+const PEGBOARD_SPACING = 4;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -1342,6 +1349,8 @@ class MakerspaceScene extends Phaser.Scene {
 	private noticeBoard: Station | undefined;
 	/** The marble run pegboard: near it, the marble run builder opens. */
 	private pegboard: Station | undefined;
+	/** The marble run kept in the browser, drawn over the pegboard, and where its holes start. */
+	private pegboardRun: { graphics: Phaser.GameObjects.Graphics; x: number; y: number } | undefined;
 	/** The cork board's image, glow and the post-its drawn over it, sorted together against the avatar. */
 	private boardSort:
 		| { image: Phaser.GameObjects.Image; glow: StationHighlight; notes: Phaser.GameObjects.Graphics; cork: { x: number; y: number }; baseY: number; front: number; back: number }
@@ -1823,6 +1832,11 @@ class MakerspaceScene extends Phaser.Scene {
 					'around',
 				);
 				this.pegboard = pegboard;
+				// Over the board and its glow, under the avatar.
+				const graphics = this.add.graphics();
+				graphics.setDepth(highlightDepth + 0.05);
+				this.pegboardRun = { graphics, x: area.x + PEGBOARD_ORIGIN.x, y: area.y + PEGBOARD_ORIGIN.y };
+				this.drawRun();
 			}
 
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
@@ -2006,9 +2020,7 @@ class MakerspaceScene extends Phaser.Scene {
 	update(time: number, delta: number): void {
 		this.avatar?.update(delta);
 		this.coffee?.update();
-		// The laser computer and the marble pegboard share the laser room: where both reach the avatar, only the closer one answers.
-		const laser = [this.computer, this.pegboard].filter((station) => station !== undefined);
-		this.computer?.update(laser);
+		this.computer?.update();
 		this.tv?.update();
 		// The easel and the sewing bench stand close: where both reach the avatar, only the closer one answers.
 		const criatividade = [this.easel?.station, this.sewing].filter((station) => station !== undefined);
@@ -2019,8 +2031,11 @@ class MakerspaceScene extends Phaser.Scene {
 		this.cabinet?.update(neighbours);
 		this.beats?.update();
 		this.sewing?.update(criatividade);
-		this.noticeBoard?.update();
-		this.pegboard?.update(laser);
+		// The cork board stands over the marble pegboard in the Sala / Cozinha: where both reach the avatar, only the closer
+		// one answers.
+		const sala = [this.noticeBoard, this.pegboard].filter((station) => station !== undefined);
+		this.noticeBoard?.update(sala);
+		this.pegboard?.update(sala);
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -2167,14 +2182,81 @@ class MakerspaceScene extends Phaser.Scene {
 		this.pegboard?.start();
 	}
 
-	/** Ends a marble run session: the avatar can walk again. */
+	/** Ends a marble run session: the board shows the run as built, and the avatar can walk again. */
 	closeMarble(): void {
+		this.drawRun();
+
 		if (!this.pegboard?.isBusy) {
 			return;
 		}
 
 		this.pegboard.setBusy(false);
 		this.avatar?.resume();
+	}
+
+	/**
+	 * Draws the marble run kept in the browser on the map's pegboard, small: the rails as bars in their colours, and each piece
+	 * as a few coloured pixels in its shape, turned as built.
+	 */
+	private drawRun(): void {
+		const target = this.pegboardRun;
+
+		if (!target) {
+			return;
+		}
+
+		const run = readRun() ?? sampleRun();
+		const graphics = target.graphics;
+		const at = (x: number, y: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(target.x + x * PEGBOARD_SPACING, target.y + y * PEGBOARD_SPACING);
+		graphics.clear();
+
+		for (const rail of run.rails) {
+			const from = at(rail.from.column + 1, rail.from.row + 1);
+			const to = at(rail.to.column + 1, rail.to.row + 1);
+			graphics.lineStyle(4, 0x0d0e12, 1);
+			graphics.lineBetween(from.x, from.y, to.x, to.y);
+			graphics.lineStyle(2, railColor(rail.color).map, 1);
+			graphics.lineBetween(from.x, from.y, to.x, to.y);
+		}
+
+		for (const piece of run.pieces) {
+			const angle = (piece.turn * Math.PI) / 4;
+			const cos = Math.cos(angle);
+			const sin = Math.sin(angle);
+			const place = (x: number, y: number): Phaser.Math.Vector2 => at(piece.column + 1 + x * cos - y * sin, piece.row + 1 + x * sin + y * cos);
+			const shape = (color: number, points: [number, number][]): void => {
+				graphics.fillStyle(color, 1);
+				graphics.fillPoints(points.map(([x, y]) => place(x, y)), true);
+			};
+			const dot = (color: number, x: number, y: number, radius: number): void => {
+				const centre = place(x, y);
+				graphics.fillStyle(0x0d0e12, 1);
+				graphics.fillCircle(centre.x, centre.y, radius * PEGBOARD_SPACING + 0.6);
+				graphics.fillStyle(color, 1);
+				graphics.fillCircle(centre.x, centre.y, radius * PEGBOARD_SPACING);
+			};
+
+			if (piece.kind === 'funil') {
+				shape(0xe2363a, [[-1.2, -0.9], [1.2, -0.9], [0.32, 0.15], [0.32, 0.9], [-0.32, 0.9], [-0.32, 0.15]]);
+			} else if (piece.kind === 'copinho') {
+				shape(0x0254ff, [[-0.75, -0.6], [0.75, -0.6], [0.55, 0.7], [-0.55, 0.7]]);
+			} else if (piece.kind === 'sino') {
+				dot(bellNote(piece.note).map, 0, 0, 0.6);
+			} else if (piece.kind === 'xilofone') {
+				[0xe2363a, 0xfad01d, 0x2a9d4b, 0x0254ff].forEach((color, bar) => {
+					const left = -1.15 + bar * 0.6;
+					const top = -0.68 + bar * 0.15;
+					shape(color, [[left, top], [left + 0.5, top], [left + 0.5, 0.68], [left, 0.68]]);
+				});
+			} else {
+				const from = place(-1.5, 0);
+				const to = place(1.5, 0);
+				graphics.lineStyle(1, 0xe2363a, 1);
+				graphics.lineBetween(from.x, from.y, to.x, to.y);
+				dot(0xdda56a, -1.5, 0, 0.26);
+				dot(0xdda56a, 1.5, 0, 0.26);
+			}
+		}
 	}
 
 	useNoticeBoard(): void {
