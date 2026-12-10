@@ -13,6 +13,7 @@ import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
+import { CORK_ON_BOARD, NOTE_COLORS, NOTE_SIZE, readNotes, sampleNotes } from '../notes/noteStore';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
@@ -85,6 +86,7 @@ type MapHooks = {
 	onCabinetChange?: (state: StationState) => void;
 	onBeatsChange?: (state: StationState) => void;
 	onEmbroideryChange?: (state: StationState) => void;
+	onNoticeBoardChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -137,6 +139,12 @@ const ROUND_TABLE_ITEM = 'round_table';
 const ROUND_TABLE_TILES = { columns: 4, rows: 4, firstColumn: 1 };
 /** In pixels from the group's top, just below the table's front edge: an avatar whose feet are above it walks behind the group. */
 const ROUND_TABLE_BASE = 90;
+/** Value of the `item` tile property of the cork board in the Sala / Cozinha (3 × 3 tiles, standing by the west wall). */
+const NOTICE_BOARD_ITEM = 'notice_board';
+/** The board and its legs inside its 3 × 3 tiles: the station's rect. */
+const NOTICE_BOARD_BODY = { x: 10, y: 8, width: 58, height: 70 };
+/** In pixels from the board's top tile row, the line of its feet: an avatar whose feet are above it walks behind the board. */
+const NOTICE_BOARD_BASE = 60;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -189,6 +197,10 @@ export type MakerspaceSession = {
 	useEmbroidery: () => void;
 	/** Ends an embroidery session and lets the avatar walk again. */
 	closeEmbroidery: () => void;
+	/** At the cork board: opens the notes, reported as `busy` through `onNoticeBoardChange`. */
+	useNoticeBoard: () => void;
+	/** Ends a notes session, shows the notes kept in the browser on the board and lets the avatar walk again. */
+	closeNoticeBoard: () => void;
 	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
 	useTutorial: () => void;
 	/** Ends the tutorial and lets the avatar walk again. */
@@ -1320,6 +1332,11 @@ class MakerspaceScene extends Phaser.Scene {
 	private garmentTextures = 0;
 	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private tableSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
+	private noticeBoard: Station | undefined;
+	/** The cork board's image, glow and the post-its drawn over it, sorted together against the avatar. */
+	private boardSort:
+		| { image: Phaser.GameObjects.Image; glow: StationHighlight; notes: Phaser.GameObjects.Graphics; cork: { x: number; y: number }; baseY: number; front: number; back: number }
+		| undefined;
 	private mannequinSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private tutorial: Station | undefined;
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -1725,6 +1742,57 @@ class MakerspaceScene extends Phaser.Scene {
 				}
 			}
 
+			// The cork board in the Sala / Cozinha: the notes left on it, kept from earlier visits, are drawn as small post-its.
+			const boardTile = findItemTile(mapData, NOTICE_BOARD_ITEM);
+
+			if (boardTile) {
+				const avatar = this.avatar;
+				const area = { x: boardTile.x, y: boardTile.y, width: boardTile.width * 3, height: boardTile.height * 3 };
+				const boardGlow = new StationHighlight(this, map, area, highlightDepth, 'notice-board');
+				this.highlights.push(boardGlow);
+				const boardImage = this.itemImage(map, area, 'notice-board');
+
+				if (boardImage) {
+					for (let y = 0; y < area.height; y += boardTile.height) {
+						for (let x = 0; x < area.width; x += boardTile.width) {
+							map.removeTileAtWorldXY(area.x + x + 1, area.y + y + 1, true, false, undefined, 'Furniture');
+						}
+					}
+
+					this.boardSort = {
+						image: boardImage,
+						glow: boardGlow,
+						notes: this.add.graphics(),
+						cork: { x: area.x + CORK_ON_BOARD.x, y: area.y + CORK_ON_BOARD.y },
+						baseY: area.y + NOTICE_BOARD_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+					this.drawNotes();
+				}
+
+				const body = {
+					x: area.x + NOTICE_BOARD_BODY.x,
+					y: area.y + NOTICE_BOARD_BODY.y,
+					width: NOTICE_BOARD_BODY.width,
+					height: NOTICE_BOARD_BODY.height,
+				};
+				const noticeBoard: Station = new Station(
+					avatar,
+					body,
+					() => {
+						noticeBoard.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						boardGlow.setActive(state.near && !state.busy);
+						this.hooks.onNoticeBoardChange?.(state);
+					},
+					'around',
+				);
+				this.noticeBoard = noticeBoard;
+			}
+
 			const totemTile = findItemTile(mapData, TUTORIAL_TOTEM_ITEM);
 
 			if (totemTile) {
@@ -1888,6 +1956,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet?.destroy();
 				this.beats?.destroy();
 				this.sewing?.destroy();
+				this.noticeBoard?.destroy();
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
@@ -1915,6 +1984,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.cabinet?.update(neighbours);
 		this.beats?.update();
 		this.sewing?.update(criatividade);
+		this.noticeBoard?.update();
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -1934,6 +2004,14 @@ class MakerspaceScene extends Phaser.Scene {
 		if (this.tableSort && this.avatar) {
 			const sort = this.tableSort;
 			sort.image.setDepth(this.avatar.pose().y < sort.baseY ? sort.front : sort.back);
+		}
+
+		if (this.boardSort && this.avatar) {
+			const sort = this.boardSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.notes.setDepth(depth + 0.006);
+			sort.glow.setDepth(depth + 0.005);
 		}
 
 		if (this.mannequinSort && this.avatar) {
@@ -2049,6 +2127,49 @@ class MakerspaceScene extends Phaser.Scene {
 		this.tree?.station.start();
 	}
 
+	useNoticeBoard(): void {
+		this.noticeBoard?.start();
+	}
+
+	/** Ends a notes session: the board shows the notes as left, and the avatar can walk again. */
+	closeNoticeBoard(): void {
+		this.drawNotes();
+
+		if (!this.noticeBoard?.isBusy) {
+			return;
+		}
+
+		this.noticeBoard.setBusy(false);
+		this.avatar?.resume();
+	}
+
+	/** Draws a small post-it on the board, where it was left, for each note kept in the browser: its colour, two lines of text and a pin. */
+	private drawNotes(): void {
+		const sort = this.boardSort;
+
+		if (!sort) {
+			return;
+		}
+
+		const notes = readNotes() ?? sampleNotes();
+		const graphics = sort.notes;
+		graphics.clear();
+		// In the kept order, so the last note is on top, as on the editor's board.
+		for (const note of notes) {
+			const x = sort.cork.x + note.x;
+			const y = sort.cork.y + note.y;
+			graphics.fillStyle(0x0d0e12, 1);
+			graphics.fillRect(x, y, NOTE_SIZE, NOTE_SIZE);
+			graphics.fillStyle(Phaser.Display.Color.HexStringToColor(NOTE_COLORS[note.color].color).color, 1);
+			graphics.fillRect(x + 1, y + 1, NOTE_SIZE - 2, NOTE_SIZE - 2);
+			graphics.fillStyle(0x5a5862, 1);
+			graphics.fillRect(x + 2, y + 3, NOTE_SIZE - 4, 1);
+			graphics.fillRect(x + 2, y + 5, NOTE_SIZE - 5, 1);
+			graphics.fillStyle(0x6d18ff, 1);
+			graphics.fillRect(x + Math.floor(NOTE_SIZE / 2), y, 1, 1);
+		}
+	}
+
 	/** An item's tiles as one image at the item's place, for an item sorted against the avatar; null if none drew. */
 	private itemImage(map: Phaser.Tilemaps.Tilemap, rect: StationRect, key: string): Phaser.GameObjects.Image | null {
 		const textureKey = `item-${key}`;
@@ -2104,6 +2225,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.cabinet,
 			this.beats,
 			this.sewing,
+			this.noticeBoard,
 			this.tutorial,
 			this.tree?.station,
 			this.birds?.station,
@@ -2432,6 +2554,8 @@ export function createMakerspaceGame(
 		closeBeats: () => scene.closeBeats(),
 		useEmbroidery: () => scene.useEmbroidery(),
 		closeEmbroidery: () => scene.closeEmbroidery(),
+		useNoticeBoard: () => scene.useNoticeBoard(),
+		closeNoticeBoard: () => scene.closeNoticeBoard(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),

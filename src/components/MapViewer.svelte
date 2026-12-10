@@ -96,6 +96,12 @@
 	let embroideryLoaded = $state(false);
 	let embroideryDialog: HTMLDialogElement | undefined = $state();
 	let embroideryFrame: HTMLIFrameElement | undefined = $state();
+	/** The cork board: near it, and the notes open; they stay loaded once opened. */
+	let boardNear = $state(false);
+	let boardOpen = $state(false);
+	let boardLoaded = $state(false);
+	let boardDialog: HTMLDialogElement | undefined = $state();
+	let boardFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -222,7 +228,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || boardOpen || tutorialOpen) {
 				return;
 			}
 
@@ -400,6 +406,14 @@
 				onTutorialChange: (state) => {
 					tutorialNear = state.near;
 					tutorialOpen = state.busy;
+				},
+				onNoticeBoardChange: (state) => {
+					boardNear = state.near;
+					boardOpen = state.busy;
+
+					if (state.busy) {
+						boardLoaded = true;
+					}
 				},
 				onEmbroideryChange: (state) => {
 					embroideryNear = state.near;
@@ -690,6 +704,31 @@
 		}
 	});
 
+	function useNoticeBoard(): void {
+		session?.useNoticeBoard();
+	}
+
+	/** The notes dialog's close event: the board shows the notes left, and the avatar can walk again. */
+	function closeNoticeBoard(): void {
+		session?.closeNoticeBoard();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = boardDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (boardOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => boardFrame?.focus());
+		} else if (!boardOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useEmbroidery(): void {
 		session?.useEmbroidery();
 	}
@@ -880,6 +919,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && boardNear && !boardOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useNoticeBoard}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 4h16v16H4zM8 8h5v5H8zM15 11h2M9 16h7M10.5 8V6.5" />
+				</svg>
+				deixar recado
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && tvNear && !tvOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTv}>
@@ -1007,6 +1056,19 @@
 		</header>
 		{#if embroideryLoaded}
 			<iframe class="computer-screen" bind:this={embroideryFrame} src={publicUrl('bordado/')} title="bordado em ponto-cruz"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={boardDialog} aria-labelledby="board-title" onclose={closeNoticeBoard}>
+		<header class="computer-bar">
+			<h2 id="board-title">quadro de cortiça</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => boardDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if boardLoaded}
+			<iframe class="computer-screen" bind:this={boardFrame} src={publicUrl('recados/')} title="quadro de recados"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer tv" bind:this={tvDialog} aria-labelledby="tv-title" onclose={closeTv}>
