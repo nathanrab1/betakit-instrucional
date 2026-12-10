@@ -52,6 +52,7 @@
 		| { type: 'new'; kind: PieceKind; pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean }
 		| { type: 'move'; index: number; pointer: number; startX: number; startY: number; moved: boolean; outside: boolean }
 		| { type: 'start'; pointer: number }
+		| { type: 'rail'; index: number; pointer: number; startX: number; startY: number; moved: boolean; from: Hole; to: Hole }
 		| null
 	>(null);
 	/** A tap on the board's background or a rail, waiting for the pointer to come up where it went down. */
@@ -425,7 +426,16 @@
 		}
 
 		const rail = target.closest('[data-rail]');
-		press = { pointer: event.pointerId, x: event.clientX, y: event.clientY, rail: rail ? Number(rail.getAttribute('data-rail')) : -1 };
+		const index = rail ? Number(rail.getAttribute('data-rail')) : -1;
+		press = { pointer: event.pointerId, x: event.clientX, y: event.clientY, rail: index };
+
+		// The picked ramp is dragged whole, hole by hole: first a tap picks it, then it moves. Not while ramps are being made,
+		// where a press is for the holes.
+		if (index >= 0 && selected?.type === 'rail' && selected.index === index && !ramp && !railStart) {
+			board?.setPointerCapture(event.pointerId);
+			const { from, to } = run.rails[index];
+			drag = { type: 'rail', index, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, from: { ...from }, to: { ...to } };
+		}
 	}
 
 	function onBoardMove(event: PointerEvent): void {
@@ -437,6 +447,28 @@
 
 		if (drag?.type === 'start' && event.pointerId === drag.pointer) {
 			run.start = spot.hole.column;
+			return;
+		}
+
+		if (drag?.type === 'rail' && event.pointerId === drag.pointer) {
+			drag.moved ||= Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6;
+
+			if (!drag.moved) {
+				return;
+			}
+
+			// Whole holes from where it was grabbed, kept so both ends stay on the board.
+			const { from, to } = drag;
+			const columns = Math.round((event.clientX - drag.startX) / spacing);
+			const rows = Math.round((event.clientY - drag.startY) / spacing);
+			const across = Math.min(COLUMNS - 1 - Math.max(from.column, to.column), Math.max(-Math.min(from.column, to.column), columns));
+			const down = Math.min(ROWS - 1 - Math.max(from.row, to.row), Math.max(-Math.min(from.row, to.row), rows));
+			run.rails[drag.index] = {
+				from: { column: from.column + across, row: from.row + down },
+				to: { column: to.column + across, row: to.row + down },
+				color: run.rails[drag.index].color,
+			};
+			selected = { type: 'rail', index: drag.index };
 			return;
 		}
 
@@ -464,6 +496,17 @@
 		if (drag?.type === 'start' && event.pointerId === drag.pointer) {
 			drag = null;
 			return;
+		}
+
+		// A ramp dragged stays picked where it was let go; one only tapped goes on as a tap.
+		if (drag?.type === 'rail' && event.pointerId === drag.pointer) {
+			const { moved } = drag;
+			drag = null;
+
+			if (moved) {
+				press = null;
+				return;
+			}
 		}
 
 		if (drag?.type === 'move' && event.pointerId === drag.pointer) {
@@ -691,7 +734,7 @@
 				<li><b>Arraste</b> uma peça da caixa até o painel: ela se prende no furo mais perto.</li>
 				<li>Toque numa peça para <b>girar</b> ou <b>tirar</b>. Num <b>sino</b>, escolha a cor: cada cor toca um som diferente. Arraste a peça para mudar de lugar, ou para fora do painel para tirar.</li>
 				<li>Arraste a <b>bolinha</b> em cima do painel para escolher de onde ela cai, e toque em <b>soltar bolinha</b>. Dá para fazer ela descer bem devagar?</li>
-				<li>Toque numa rampa para mudar a cor ou tirar. <b>limpar</b> tira tudo.</li>
+				<li>Toque numa rampa para escolher; depois <b>arraste</b> para mudar de lugar, ou mude a cor ou tire. <b>limpar</b> tira tudo.</li>
 			</ol>
 			<p>A sua engenhoca fica salva neste navegador.</p>
 		</section>
@@ -772,7 +815,7 @@
 				{@const y1 = holeY(rail.from.row)}
 				{@const x2 = holeX(rail.to.column)}
 				{@const y2 = holeY(rail.to.row)}
-				<g data-rail={index} class="rail">
+				<g data-rail={index} class="rail" class:picked={selected?.type === 'rail' && selected.index === index}>
 					{#if selected?.type === 'rail' && selected.index === index}
 						<line {x1} {y1} {x2} {y2} stroke="#FAD01D" stroke-width={spacing * 0.42 + 10} stroke-linecap="round" />
 					{/if}
@@ -1071,6 +1114,14 @@
 
 	.rail {
 		cursor: pointer;
+	}
+
+	.rail.picked {
+		cursor: grab;
+	}
+
+	.board.making .rail {
+		cursor: crosshair;
 	}
 
 	.start {

@@ -76,19 +76,24 @@ export function emptyRun(): MarbleRun {
 }
 
 /**
- * A small run the first time, so the board does not open bare and its marble reaches the cup: a rail down to the right
- * into an upright stop, a long rail back to the left, another stop, and a cup under it.
+ * The run the board opens with the first time, chosen by the owner: a yellow ramp from the top left, an orange bell (ré),
+ * a tilted trampoline on the right, a blue bell (lá), a green ramp back to the left, a funnel and a cup under it. Dropped
+ * above the first column, the marble rings both bells, bounces on the trampoline and lands in the cup in about 6 s.
  */
 export function sampleRun(): MarbleRun {
 	return {
 		rails: [
-			{ from: { column: 1, row: 2 }, to: { column: 10, row: 4 }, color: 'vermelho' },
-			{ from: { column: 12, row: 2 }, to: { column: 12, row: 7 }, color: 'vermelho' },
-			{ from: { column: 12, row: 7 }, to: { column: 3, row: 10 }, color: 'vermelho' },
-			{ from: { column: 1, row: 8 }, to: { column: 1, row: 13 }, color: 'vermelho' },
+			{ from: { column: 0, row: 0 }, to: { column: 6, row: 3 }, color: 'amarelo' },
+			{ from: { column: 5, row: 12 }, to: { column: 10, row: 9 }, color: 'verde' },
 		],
-		pieces: [{ kind: 'copinho', column: 2, row: 14, turn: 0 }],
-		start: 2,
+		pieces: [
+			{ kind: 'sino', column: 8, row: 5, turn: 0, note: 're' },
+			{ kind: 'trampolim', column: 12, row: 6, turn: 7 },
+			{ kind: 'sino', column: 5, row: 9, turn: 0, note: 'la' },
+			{ kind: 'funil', column: 3, row: 14, turn: 0 },
+			{ kind: 'copinho', column: 3, row: 17, turn: 0 },
+		],
+		start: 0,
 	};
 }
 
