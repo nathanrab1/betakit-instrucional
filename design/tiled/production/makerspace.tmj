@@ -7215,9 +7215,9 @@
      "name": "obstacle_026",
      "type": "obstacle",
      "x": 368,
-     "y": 480,
+     "y": 528,
      "width": 64,
-     "height": 90,
+     "height": 42,
      "rotation": 0,
      "visible": true,
      "properties": [

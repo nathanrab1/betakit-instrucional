@@ -142,10 +142,25 @@ const SEWING_BENCH_BASE = 24;
  * Value of the `item` tile property of the round table with four stools in the Sala / Cozinha (4 × 4 tiles). Its first
  * tile is the top stool's left half, one column in from the group's left edge.
  */
-const ROUND_TABLE_ITEM = 'round_table';
+/** Not `round_table`: the tileset's older, unplaced table tiles (45, 46, 61, 62) already carry that name. */
+const ROUND_TABLE_ITEM = 'table_with_stools';
 const ROUND_TABLE_TILES = { columns: 4, rows: 4, firstColumn: 1 };
 /** In pixels from the group's top, just below the table's front edge: an avatar whose feet are above it walks behind the group. */
 const ROUND_TABLE_BASE = 90;
+/**
+ * The group cut into upright strips, each sorted against the avatar on its own line: x and width in pixels from the
+ * group's left, and the line in pixels from its top where an avatar whose feet are above it goes behind the strip. The
+ * side stools (69, inside their collisions) and the table's left and right ends (80, its rounded front edge there) are
+ * nearer the wall than the middle, with the front stool (`ROUND_TABLE_BASE`). One line for all made an avatar standing
+ * in front of a side stool, or of the table's end, show behind it.
+ */
+const ROUND_TABLE_STRIPS = [
+	{ x: 0, width: 32, base: 69 },
+	{ x: 32, width: 12, base: 80 },
+	{ x: 44, width: 40, base: ROUND_TABLE_BASE },
+	{ x: 84, width: 12, base: 80 },
+	{ x: 96, width: 32, base: 69 },
+];
 /** Value of the `item` tile property of the cork board in the Sala / Cozinha (3 × 3 tiles, standing by the west wall). */
 const NOTICE_BOARD_ITEM = 'notice_board';
 /** The board and its legs inside its 3 × 3 tiles: the station's rect. */
@@ -159,6 +174,11 @@ const MARBLE_PEGBOARD_ITEM = 'marble_pegboard';
  * spacing before the first hole included), so the run built there is drawn here to scale.
  */
 const PEGBOARD_ORIGIN = { x: 18, y: 6 };
+/**
+ * In pixels from the pegboard's top tile row, a line inside its collision, which holds only the lower half (from 48 px
+ * down): an avatar whose feet are above it walks behind the board, through its upper half.
+ */
+const PEGBOARD_BASE = 60;
 const PEGBOARD_SPACING = 4;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
@@ -679,7 +699,9 @@ class MapCamera {
 	resumeFollow(): void {
 		const camera = this.scene.cameras.main;
 
-		if (this.mode === 'room' && !compactScreen() && camera.zoomX <= this.roomCeiling * 1.05) {
+		// A framed room at its own zoom or wider shows the whole room, so it needs no follow; a room seen at the
+		// garden's zoom (`roomFollows`) always follows again.
+		if (this.mode === 'room' && !compactScreen() && !this.roomFollows && camera.zoomX <= this.roomCeiling * 1.05) {
 			return;
 		}
 
@@ -745,6 +767,8 @@ class MapCamera {
 		const camera = this.scene.cameras.main;
 		const anchor = this.zoomAnchor(camera.width / 2, camera.height / 2);
 		this.zoomAround(camera.zoomX * factor, anchor.x, anchor.y);
+		// A zoom past a framed room's own view, or anywhere else, goes on following the avatar, even while it walks.
+		this.resumeFollow();
 	}
 
 	/**
@@ -885,11 +909,12 @@ class MapCamera {
 			return;
 		}
 
+		// Like the + and − buttons, the wheel zooms about the avatar and the follow goes on: only a pan holds the view.
 		this.anim = null;
 		this.noteAdjusted();
-		this.suspendFollow();
 		const anchor = this.zoomAnchor(pointer.x, pointer.y);
 		this.zoomAround(this.scene.cameras.main.zoomX * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY), anchor.x, anchor.y);
+		this.resumeFollow();
 	};
 
 	private readonly onResize = (
@@ -1357,12 +1382,16 @@ class MakerspaceScene extends Phaser.Scene {
 	private garmentDepth = 0;
 	private garmentTextures = 0;
 	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
-	private tableSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
+	/** The table and its stools as upright strips of one texture (`ROUND_TABLE_STRIPS`), each sorted on its own line. */
+	private tableSort: { image: Phaser.GameObjects.Image; baseY: number }[] = [];
+	private tableDepths = { front: 0, back: 0 };
 	private noticeBoard: Station | undefined;
 	/** The marble run pegboard: near it, the marble run builder opens. */
 	private pegboard: Station | undefined;
 	/** The marble run kept in the browser, drawn over the pegboard, and where its holes start. */
 	private pegboardRun: { graphics: Phaser.GameObjects.Graphics; x: number; y: number } | undefined;
+	/** The pegboard's image, glow and the run drawn over it, sorted together against the avatar. */
+	private pegboardSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; run: Phaser.GameObjects.Graphics; baseY: number; front: number; back: number } | undefined;
 	/** The cork board's image, glow and the post-its drawn over it, sorted together against the avatar. */
 	private boardSort:
 		| { image: Phaser.GameObjects.Image; glow: StationHighlight; notes: Phaser.GameObjects.Graphics; cork: { x: number; y: number }; baseY: number; front: number; back: number }
@@ -1794,7 +1823,12 @@ class MakerspaceScene extends Phaser.Scene {
 						}
 					}
 
-					this.tableSort = { image: tableImage, baseY: area.y + ROUND_TABLE_BASE, front: avatarDepth + 0.2, back: highlightDepth - 0.01 };
+					this.tableDepths = { front: avatarDepth + 0.2, back: highlightDepth - 0.01 };
+					this.tableSort = ROUND_TABLE_STRIPS.map((strip, index) => {
+						const image = index === 0 ? tableImage : this.add.image(area.x, area.y, tableImage.texture.key).setOrigin(0, 0);
+						image.setCrop(strip.x, 0, strip.width, area.height);
+						return { image, baseY: area.y + strip.base };
+					});
 				}
 			}
 
@@ -1870,10 +1904,30 @@ class MakerspaceScene extends Phaser.Scene {
 					'around',
 				);
 				this.pegboard = pegboard;
-				// Over the board and its glow, under the avatar.
+				// Over the board and its glow; sorted with them against the avatar.
 				const graphics = this.add.graphics();
 				graphics.setDepth(highlightDepth + 0.05);
 				this.pegboardRun = { graphics, x: area.x + PEGBOARD_ORIGIN.x, y: area.y + PEGBOARD_ORIGIN.y };
+				// The avatar walks behind the board's upper half: the board leaves its tile layer for an image of its own,
+				// sorted against the avatar each frame, so it hides the avatar behind it and not the one in front.
+				const pegboardImage = this.itemImage(map, area, 'marble-pegboard');
+
+				if (pegboardImage) {
+					for (let y = 0; y < area.height; y += pegboardTile.height) {
+						for (let x = 0; x < area.width; x += pegboardTile.width) {
+							map.removeTileAtWorldXY(area.x + x + 1, area.y + y + 1, true, false, undefined, 'Furniture');
+						}
+					}
+
+					this.pegboardSort = {
+						image: pegboardImage,
+						glow: pegboardGlow,
+						run: graphics,
+						baseY: area.y + PEGBOARD_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
 				this.drawRun();
 			}
 
@@ -2092,9 +2146,12 @@ class MakerspaceScene extends Phaser.Scene {
 			sort.glow.setDepth(depth + 0.005);
 		}
 
-		if (this.tableSort && this.avatar) {
-			const sort = this.tableSort;
-			sort.image.setDepth(this.avatar.pose().y < sort.baseY ? sort.front : sort.back);
+		if (this.avatar) {
+			const feet = this.avatar.pose().y;
+
+			for (const part of this.tableSort) {
+				part.image.setDepth(feet < part.baseY ? this.tableDepths.front : this.tableDepths.back);
+			}
 		}
 
 		if (this.boardSort && this.avatar) {
@@ -2103,6 +2160,14 @@ class MakerspaceScene extends Phaser.Scene {
 			sort.image.setDepth(depth);
 			sort.notes.setDepth(depth + 0.006);
 			sort.glow.setDepth(depth + 0.005);
+		}
+
+		if (this.pegboardSort && this.avatar) {
+			const sort = this.pegboardSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.005);
+			sort.run.setDepth(depth + 0.006);
 		}
 
 		if (this.mannequinSort && this.avatar) {
