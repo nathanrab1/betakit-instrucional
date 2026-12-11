@@ -180,6 +180,13 @@ const PEGBOARD_ORIGIN = { x: 18, y: 6 };
  */
 const PEGBOARD_BASE = 60;
 const PEGBOARD_SPACING = 4;
+/**
+ * After this long with nothing moving (the avatar, the camera, a laser cut or a 3D print), the map draws at
+ * `IDLE_FPS` instead of every display frame; anything moving brings the full rate back at once. The cat, the birds and
+ * the glows still animate, a little less smoothly.
+ */
+const IDLE_AFTER_MS = 600;
+const IDLE_FPS = 30;
 /** Value of the `item` tile property of the tutorial totem left of the entrance (its top tile; it stands two tiles tall). */
 const TUTORIAL_TOTEM_ITEM = 'tutorial_totem';
 /** In pixels from the totem's top, the line of its base: an avatar whose feet are above it walks behind the totem. */
@@ -260,6 +267,11 @@ export type MakerspaceSession = {
 	hangPainting: (slot: number, image: string) => void;
 	/** Dresses the mannequin beside the sewing bench in a knit top from the embroidery (a PNG data URL). */
 	dressMannequin: (image: string) => void;
+	/**
+	 * A station's dialog covers the map, or no longer does: while covered the game loop sleeps, drawing nothing and
+	 * running no update, and wakes where it left off.
+	 */
+	setCovered: (covered: boolean) => void;
 	destroy: () => void;
 };
 
@@ -1365,6 +1377,13 @@ class MapCamera {
 class MakerspaceScene extends Phaser.Scene {
 	private failed = false;
 	private cameraControl: MapCamera | undefined;
+	/** What the last frame showed, to tell whether anything moved (`throttleWhenIdle`). */
+	private lastView = { x: 0, y: 0, zoom: 0, avatarX: 0, avatarY: 0 };
+	private stillSince = 0;
+	private idle = false;
+	/** Hidden images that make the renderer build its shaders at load (`warmShaders`), and the next count to show. */
+	private warmers: Phaser.GameObjects.Image[] = [];
+	private warmCount = 0;
 	private avatar: AvatarPresence | undefined;
 	private spatial: SpatialNavigator | undefined;
 	private coffee: CoffeeStation | undefined;
@@ -2103,6 +2122,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cat?.destroy();
 				this.avatar?.destroy();
 			});
+			this.warmShaders();
 			this.hooks.onReady();
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : 'Could not create the map.';
@@ -2206,6 +2226,94 @@ class MakerspaceScene extends Phaser.Scene {
 
 		this.cameraControl?.updateFrame();
 		this.syncLabelResolution();
+		this.stepWarmers();
+		this.throttleWhenIdle(time);
+	}
+
+	/**
+	 * Phaser builds one shader for each number of textures a batch draws from (1 up to the GPU's texture units), the
+	 * first time a batch needs it, and building one takes tens of milliseconds: a hitch in the avatar's first steps as
+	 * new pictures came into view. Here one hidden image per texture unit, each with its own 1 × 1 texture, is drawn
+	 * under the grass at load, one more each frame, so every shader is built before the participant walks.
+	 */
+	private warmShaders(): void {
+		const renderer = this.renderer;
+
+		if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) {
+			return;
+		}
+
+		for (let index = 0; index < renderer.maxTextures; index++) {
+			const key = `shader-warmer-${index}`;
+
+			if (!this.textures.exists(key)) {
+				this.textures.createCanvas(key, 1, 1)?.refresh();
+			}
+
+			// Under the grass (-11) and the paper (-10), so it never shows.
+			const image = this.add.image(0, 0, key).setDepth(-100).setAlpha(0.01).setVisible(false);
+			this.warmers.push(image);
+		}
+	}
+
+	private stepWarmers(): void {
+		if (this.warmers.length === 0) {
+			return;
+		}
+
+		if (this.warmCount >= this.warmers.length) {
+			for (const image of this.warmers) {
+				const key = image.texture.key;
+				image.destroy();
+				this.textures.remove(key);
+			}
+
+			this.warmers = [];
+			return;
+		}
+
+		this.warmCount += 1;
+		const centre = this.cameras.main.midPoint;
+
+		this.warmers.forEach((image, index) => {
+			image.setPosition(centre.x, centre.y).setVisible(index < this.warmCount);
+		});
+	}
+
+	/** Drops the frame rate to `IDLE_FPS` while nothing has moved for `IDLE_AFTER_MS`, and restores it on any move. */
+	private throttleWhenIdle(time: number): void {
+		const camera = this.cameras.main;
+		const pose = this.avatar?.pose();
+		const view = {
+			x: camera.scrollX,
+			y: camera.scrollY,
+			zoom: camera.zoomX,
+			avatarX: pose?.x ?? 0,
+			avatarY: pose?.y ?? 0,
+		};
+		const last = this.lastView;
+		const moved =
+			Math.abs(view.x - last.x) > 0.01 ||
+			Math.abs(view.y - last.y) > 0.01 ||
+			Math.abs(view.zoom - last.zoom) > 0.0001 ||
+			view.avatarX !== last.avatarX ||
+			view.avatarY !== last.avatarY ||
+			pose?.moving === true ||
+			this.laser?.playing === true ||
+			this.printer3d?.playing === true ||
+			this.warmers.length > 0;
+		this.lastView = view;
+
+		if (moved) {
+			this.stillSince = time;
+		}
+
+		const idle = !moved && time - this.stillSince >= IDLE_AFTER_MS;
+
+		if (idle !== this.idle) {
+			this.idle = idle;
+			this.game.loop.setFPSLimit(idle ? IDLE_FPS : 0);
+		}
 	}
 
 	/**
@@ -2795,6 +2903,15 @@ export function createMakerspaceGame(
 		scene,
 	});
 
+	let covered = false;
+	// Phaser sleeps while the browser tab is hidden and wakes when it shows again; under a dialog it goes back to sleep.
+	const onVisible = (): void => {
+		if (covered) {
+			game.loop.sleep();
+		}
+	};
+	game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
+
 	return {
 		zoomIn: () => camera?.zoomIn(),
 		zoomOut: () => camera?.zoomOut(),
@@ -2842,7 +2959,22 @@ export function createMakerspaceGame(
 			computer.setBusy(false);
 			avatar?.resume();
 		},
+		setCovered: (value) => {
+			if (value === covered) {
+				return;
+			}
+
+			covered = value;
+
+			if (covered) {
+				game.loop.sleep();
+			} else if (!document.hidden) {
+				// Seamless: the scene's clock skips the time asleep, so a move in progress goes on where it was.
+				game.loop.wake(true);
+			}
+		},
 		destroy: () => {
+			game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
 			camera?.stop();
 			spatial?.destroy();
 			coffee?.destroy();

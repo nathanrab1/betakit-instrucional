@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { onFrameShown } from '../lib/frameShown';
 	import { FAMILIES, MODULES, moduleDef, type Family, type ModuleDef } from '../bench/catalog';
 	import {
 		hangsFrom,
@@ -52,6 +53,10 @@
 	let undoCount = $state(0);
 	/** The simulation: while it runs the circuit is used, not edited. */
 	let running = $state(false);
+	/** False while the map hides this page's dialog: the motors' turning frames wait for it to show again. */
+	let shown = $state(true);
+
+	$effect(() => onFrameShown((value) => (shown = value)));
 	/** Momentary modules held down, by pointer: the button, the touch pads. */
 	let holds = $state<{ pointerId: number; uid: string }[]>([]);
 	/** The Motor DC propellers' angles, and the clock that shakes vibrating modules. */
@@ -228,7 +233,7 @@
 	}
 
 	$effect(() => {
-		if (!running) {
+		if (!running || !shown) {
 			return;
 		}
 

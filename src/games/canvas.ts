@@ -1,5 +1,7 @@
 /** Shared drawing for the video game screen: brand colours, a crisp scaled canvas and a frame loop. */
 
+import { onFrameShown } from '../lib/frameShown';
+
 export type Palette = {
 	ink: string;
 	paper: string;
@@ -119,14 +121,18 @@ export class PixelCanvas {
 	}
 }
 
-/** Calls `frame` with the seconds since the previous frame (at most 0.05) until stopped. */
+/**
+ * Calls `frame` with the seconds since the previous frame (at most 0.05) until stopped. While the map hides the TV's
+ * dialog (`onFrameShown`) no frame runs, so the game waits, paused, until the dialog opens again.
+ */
 export function loop(frame: (seconds: number) => void): () => void {
 	let last = performance.now();
 	let handle = 0;
 	let running = true;
+	let shown = true;
 
 	const tick = (now: number) => {
-		if (!running) {
+		if (!running || !shown) {
 			return;
 		}
 
@@ -136,10 +142,25 @@ export function loop(frame: (seconds: number) => void): () => void {
 		handle = requestAnimationFrame(tick);
 	};
 
+	const stopListening = onFrameShown((value) => {
+		if (value === shown) {
+			return;
+		}
+
+		shown = value;
+		cancelAnimationFrame(handle);
+
+		if (shown && running) {
+			last = performance.now();
+			handle = requestAnimationFrame(tick);
+		}
+	});
+
 	handle = requestAnimationFrame(tick);
 	return () => {
 		running = false;
 		cancelAnimationFrame(handle);
+		stopListening();
 	};
 }
 

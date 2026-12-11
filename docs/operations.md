@@ -2,7 +2,7 @@
 
 ## Local development
 
-Use the Node version in .nvmrc and npm ci. Run npm run dev and open the URL printed by Astro, normally http://localhost:4321/betakit-instrucional/. Run npm run check and npm run build before committing. npm run preview serves dist/ for production-like checks.
+Use the Node version in .nvmrc and npm ci. Run npm run dev and open the URL printed by Astro, normally http://localhost:4321/betakit-instrucional/. Run npm run check and npm run build before committing. npm run preview serves dist/ for production-like checks. Judge speed there, not on the dev server: on 2026-12-11 the map page fetched about 24 MB in 84 requests from npm run dev (unbundled, unminified modules) and about 0.5 MB in 37 from the build.
 
 The configured package engine minimum is >=22.23.4; the pinned development version is 26.14.0. These are repository settings, not a claim about external Node release support. Read package.json and package-lock.json for dependencies.
 

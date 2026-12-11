@@ -16,6 +16,7 @@
 	import { COFFEE_MS } from '../map/coffeeStation';
 	import { BENCH_TEST_MESSAGE, BENCH_TEST_PARAM, readBenchTest, type BenchTestMessage } from '../bench/testMessage';
 	import { BEATS_STOP_MESSAGE, type BeatsStopMessage } from '../beats/stopMessage';
+	import { frameShownMessage } from '../lib/frameShown';
 	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
 	import { APPLE_GRID, bitesAt, drawApple } from '../map/bigApple';
 	import { EATING_MS } from '../map/treeStation';
@@ -123,6 +124,39 @@
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
 	let session: MakerspaceSession | undefined;
+	let stage: HTMLDivElement | undefined = $state();
+
+	// A station's dialog covers the map. While one is open the map sleeps (`setCovered`), and each dialog tells its
+	// frame when it shows or hides (`frameShownMessage`): a frame stays loaded once opened, and an app that animates
+	// would otherwise go on drawing behind the map after its dialog closes.
+	$effect(() => {
+		const root = stage;
+
+		if (!root) {
+			return;
+		}
+
+		const seen = new Map<HTMLDialogElement, boolean>();
+		const sync = (): void => {
+			let covered = false;
+
+			for (const dialog of root.querySelectorAll<HTMLDialogElement>('dialog.computer')) {
+				const open = dialog.open;
+				covered ||= open;
+
+				if (seen.get(dialog) !== open) {
+					seen.set(dialog, open);
+					dialog.querySelector('iframe')?.contentWindow?.postMessage(frameShownMessage(open), window.location.origin);
+				}
+			}
+
+			session?.setCovered(covered);
+		};
+		const observer = new MutationObserver(sync);
+		observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['open'] });
+		sync();
+		return () => observer.disconnect();
+	});
 
 	function resolveManifest(manifestUrl: string, manifest: MapManifest): MapManifest {
 		const base = new URL(manifestUrl, window.location.href);
@@ -895,7 +929,7 @@
 	});
 </script>
 
-<div class="stage" inert={portrait}>
+<div class="stage" inert={portrait} bind:this={stage}>
 	<div class="preview" bind:this={host} tabindex="-1"></div>
 	{#if joystick}
 		<div class="joystick" style:left="{joystick.x}px" style:top="{joystick.y}px" style:--reach="{JOYSTICK_REACH}px" aria-hidden="true">

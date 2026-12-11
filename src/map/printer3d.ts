@@ -40,6 +40,13 @@ function reducedMotion(): boolean {
 	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/**
+ * `started` while a show waits for its first frame: the dialog it comes from has just closed and the map, asleep under
+ * it (`setCovered`), wakes with its clock moved on, so the show starts from the first frame's time instead of the
+ * clock read at once.
+ */
+const STARTING = -2;
+
 /** The 3D printer in the Impressão 3D room: the head goes back and forth and the pieces grow, layer by layer. */
 export class Printer3d {
 	private readonly graphics: Phaser.GameObjects.Graphics;
@@ -95,13 +102,17 @@ export class Printer3d {
 		}
 
 		this.reduced = reducedMotion();
-		this.started = this.scene.time.now;
+		this.started = STARTING;
 		this.graphics.setAlpha(1);
 	}
 
 	update(time: number): void {
-		if (this.removed || this.started < 0 || !this.job) {
+		if (this.removed || this.started === -1 || !this.job) {
 			return;
+		}
+
+		if (this.started === STARTING) {
+			this.started = time;
 		}
 
 		const elapsed = time - this.started;
@@ -158,6 +169,11 @@ export class Printer3d {
 
 		this.removed = true;
 		this.graphics.destroy();
+	}
+
+	/** Whether a print is playing: the map then keeps its full frame rate. */
+	get playing(): boolean {
+		return !this.removed && this.started !== -1 && this.job !== null;
 	}
 
 	private stop(): void {

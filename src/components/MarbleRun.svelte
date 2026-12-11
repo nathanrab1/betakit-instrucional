@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { onFrameShown } from '../lib/frameShown';
 	import { MARBLE_RADIUS, STEP, buildWorld, dropMarble, inCup, step, type Marble, type World } from '../marble/marblePhysics';
 	import { playArrival, playSound, wakeSound } from '../marble/marbleSound';
 	import { BELL_NOTES, bellNote, COLUMNS, MAX_ITEMS, PIECES, RAIL_COLORS, ROWS, railColor, readRun, sampleRun, writeRun, type BellNote, type Hole, type PieceKind, type RailColor } from '../marble/marbleStore';
@@ -69,6 +70,15 @@
 	/** The marble: where it is, while it runs and after it stops, until the board is touched again. */
 	let marble = $state<{ x: number; y: number } | null>(null);
 	let running = $state(false);
+
+	// Closing the map's dialog stops a rolling marble, so its frames do not go on unseen behind the map.
+	$effect(() =>
+		onFrameShown((shown) => {
+			if (!shown && running) {
+				stop(null);
+			}
+		}),
+	);
 	/** Seconds since the marble was dropped, and how the last run ended. */
 	let elapsed = $state(0);
 	let ending = $state<'copinho' | 'chao' | 'parou' | null>(null);

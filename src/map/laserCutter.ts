@@ -167,6 +167,13 @@ function createFanFrames(scene: Phaser.Scene, tile: Phaser.Tilemaps.Tile): boole
 }
 
 /**
+ * `started` while a show waits for its first frame: the dialog it comes from has just closed and the map, asleep under
+ * it (`setCovered`), wakes with its clock moved on, so the show starts from the first frame's time instead of the
+ * clock read at once.
+ */
+const STARTING = -2;
+
+/**
  * The laser cutter at work, after the laser computer saves a cut file: a plywood sheet covers the glass bed,
  * a red beam point traces the cut lines on it and leaves them burnt in, the exhaust fan outside turns, and smoke drifts out of it.
  * The sheet and the finished lines fade away together. Reduced motion shows the sheet with the finished lines
@@ -227,15 +234,19 @@ export class LaserCutter {
 
 		this.pixels = cutPixels(cut, this.machine);
 		this.reduced = reducedMotion();
-		this.started = this.scene.time.now;
+		this.started = STARTING;
 		this.puffs = [];
-		this.nextPuff = this.started;
 		this.beam.setAlpha(1);
 	}
 
 	update(time: number): void {
-		if (this.removed || this.started < 0) {
+		if (this.removed || this.started === -1) {
 			return;
+		}
+
+		if (this.started === STARTING) {
+			this.started = time;
+			this.nextPuff = time;
 		}
 
 		const elapsed = time - this.started;
@@ -272,6 +283,11 @@ export class LaserCutter {
 		this.beam.destroy();
 		this.smoke.destroy();
 		this.fan?.destroy();
+	}
+
+	/** Whether a cut is playing: the map then keeps its full frame rate. */
+	get playing(): boolean {
+		return !this.removed && this.started !== -1;
 	}
 
 	private stop(): void {
