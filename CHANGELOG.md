@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- Added a short gray wall with one framed painting to the Sala / Cozinha's top-left corner, between the doors to the Impressão 3D and the Papelão, at map tiles 12–13 × 8–9 (furniture tiles 315–318, `coffee_painting`, with the collision `obstacle_030`): a white cup of coffee on its saucer, with three wisps of steam, centred on the canvas. The options are in `design/copa/propostas/11-quadro-cafe.png` (the owner chose 1).
 - The Impressão 3D painting's vase is all brand blue (#0254FF) instead of yellow and gold, and its narrower layers start on a whole pixel, so no pale lines show between them.
 - Added a short gray wall with one framed painting to the Impressão 3D room's top-left corner (furniture tiles 311–314, `printer_painting`, with the collision `obstacle_029`): a printer nozzle over a small yellow vase of layers, its top layer half printed in red. The options are in `design/impressao3d/propostas/4-quadro.png` (the owner chose 2).
 - The Impressão 3D room's computer moved to the middle of the room, in the printer's columns, at map tiles 15–16 × 5 (its collision `obstacle_028` with it, now x 480). The room's spawn (`spawn_impressao_3d`), which the desk now covered, moved to 512, 224, just below it.
