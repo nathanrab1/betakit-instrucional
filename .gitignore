@@ -13,6 +13,9 @@ public/avatars/
 # generated laser piece catalogue
 public/laser/
 
+# generated 3D printer piece catalogue
+public/impressao3d/
+
 # astro generated caches
 .astro/
 

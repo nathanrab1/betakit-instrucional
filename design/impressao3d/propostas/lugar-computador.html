@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Impressão 3D — lugar do computador</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:64px;font-size:15px}
+.row{display:flex;gap:14px;align-items:flex-end;justify-content:center}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Computador da sala 3D: em que lugar?</h1>
+<p class="lead">O mesmo computador da sala da laser (monitor, teclado, mouse, mesa de 2 × 1 tiles), em quatro lugares da sala Impressão 3D. A impressora já está no lugar escolhido; a porta fica embaixo.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',P='#6D18FF',Y='#FAD01D',B='#0254FF',W='#FFFFFF',G='#3E3C44',RED='#E2363A',LG='#C9CCD3',MG='#9A9CA6',DG='#5A5862',TOP='#F4F1E8',LIP='#D9D4C5',ORA='#F28C28',GLASS='#CFE0F5';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,fill);};
+// the small table every option stands on: top seen from above, a front lip, two legs
+function table(c){px(c,4,60,56,2,'rgba(13,14,18,.2)');box(c,6,54,3,8,DG);box(c,55,54,3,8,DG);box(c,2,36,60,16,TOP);box(c,2,51,60,5,LIP);}
+// a filament spool seen from the front
+function spool(c,x,y,col){box(c,x,y,8,10,col);px(c,x+1,y+3,6,4,'rgba(255,255,255,.35)');box(c,x+3,y+4,2,2,G);}
+// a little printed piece: a yellow gear-ish block
+function piece(c,x,y){box(c,x,y,7,5,Y);px(c,x+2,y-1,3,1,INK);px(c,x+3,y,1,1,Y);}
+const DRAW={
+ // 1. Open frame, the bed moves front and back
+ aberta(c){table(c);
+  box(c,10,40,44,8,G);                       // base
+  box(c,14,37,36,6,INK);px(c,15,38,34,4,DG); // bed
+  piece(c,28,33);
+  box(c,12,8,4,33,INK);box(c,48,8,4,33,INK); // uprights
+  box(c,12,6,40,4,INK);                       // top bar
+  px(c,16,22,32,2,MG);px(c,16,22,32,1,INK);   // X gantry
+  box(c,26,17,10,10,P);px(c,28,19,6,3,Y);px(c,30,27,2,3,INK); // head + nozzle
+  box(c,40,41,10,5,P);px(c,42,43,6,1,Y);     // little screen on the base
+  spool(c,52,10,RED);px(c,51,15,1,1,INK);
+ },
+ // 2. Open cube frame, head moves on top
+ cubo(c){table(c);
+  box(c,10,6,44,42,INK);px(c,12,8,40,38,'#F7F6F2'); // frame
+  px(c,12,8,40,2,INK);px(c,30,8,2,38,'rgba(13,14,18,.12)');
+  box(c,14,34,36,5,DG);px(c,13,38,38,1,MG); // bed in the middle
+  piece(c,28,29);
+  px(c,12,14,40,2,INK);                      // top gantry
+  box(c,25,12,12,9,P);px(c,27,14,8,2,Y);px(c,30,21,2,3,INK);
+  box(c,10,40,44,8,G);box(c,40,41,10,5,P);px(c,42,43,6,1,Y);
+  spool(c,54,14,B);
+ },
+ // 3. Closed box with a glass door
+ fechada(c){table(c);
+  box(c,9,4,46,44,LG);px(c,10,5,44,3,W);     // body, light top
+  box(c,13,10,32,32,GLASS);px(c,15,12,3,18,'rgba(255,255,255,.7)'); // glass door
+  px(c,14,34,30,3,DG);piece(c,26,29);        // bed + piece inside
+  px(c,14,14,30,1,INK);box(c,25,13,9,7,P);px(c,28,20,2,2,INK); // gantry + head
+  box(c,47,10,6,8,P);px(c,48,12,4,2,Y);      // side screen
+  box(c,47,22,6,3,G);box(c,47,27,6,3,G);
+  px(c,44,24,2,8,INK);                       // door handle
+  spool(c,46,34,RED);
+ },
+ // 4. Delta: three towers, round bed
+ delta(c){table(c);
+  // towers
+  box(c,12,4,4,40,INK);box(c,48,4,4,40,INK);box(c,30,2,4,38,DG);
+  box(c,10,2,44,5,G);                         // top ring
+  // arms down to the head
+  c.strokeStyle=MG;c.lineWidth=1;c.beginPath();
+  for(const [x,y] of [[16,14],[48,14],[32,10]]){c.moveTo(x+.5,y+.5);c.lineTo(32.5,25.5);} c.stroke();
+  box(c,28,23,9,7,P);px(c,30,25,5,2,Y);px(c,31,30,2,2,INK);
+  // round bed
+  for(let dy=-5;dy<=5;dy++){const hw=Math.round(19*Math.sqrt(1-(dy/5.5)**2));px(c,32-hw,39+dy,hw*2,1,Math.abs(dy)===5?INK:DG);px(c,32-hw,39+dy,1,1,INK);px(c,31+hw,39+dy,1,1,INK);}
+  piece(c,29,35);
+  box(c,10,42,44,6,G);box(c,26,43,12,4,P);px(c,28,44,8,1,Y);
+  spool(c,52,18,B);
+ },
+};
+const OPTIONS=[
+ {n:'1',at:[13,2],title:'Ao lado da impressora, à esquerda',text:'Tiles 13–14 × 2, encostado na parede de cima. Computador e impressora lado a lado, como uma bancada só.'},
+ {n:'2',at:[17,2],title:'Ao lado da impressora, à direita',text:'Tiles 17–18 × 2, no canto de cima à direita, encostado na parede.'},
+ {n:'3',at:[13,5],title:'No meio da sala, à esquerda',text:'Tiles 13–14 × 5, solto no chão como o da laser, de frente para a impressora.'},
+ {n:'4',at:[17,5],title:'No meio da sala, à direita',text:'Tiles 17–18 × 5, solto no chão, à direita, perto da porta.'},
+];
+(async()=>{
+ // Served from the repository root, the page reads the prepared map; a capture script may hand both in instead.
+ const map=window.MAP??await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src=window.IMGS?.[t.name]??'../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=12,Y0=1,C=8,R=8,S=2;
+ for(const o of OPTIONS){
+  const AT=o.at;const art=document.createElement('canvas');art.width=64;art.height=32;const ac=art.getContext('2d');const fi=imgs.furniture;for(const [k,id] of [[0,191],[1,77]])ac.drawImage(fi,(id%16)*32,Math.floor(id/16)*32,32,32,k*32,0,32,32);
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+    const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const row=document.createElement('div');row.className='row';row.append(room);d.append(row);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>

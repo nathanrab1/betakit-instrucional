@@ -9,6 +9,8 @@ import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
 import { Station, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
 import { LaserCutter } from './laserCutter';
+import { Printer3d } from './printer3d';
+import type { PrintJob } from '../print3d/printMessage';
 import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
@@ -87,6 +89,7 @@ type MapHooks = {
 	onCabinetChange?: (state: StationState) => void;
 	onBeatsChange?: (state: StationState) => void;
 	onEmbroideryChange?: (state: StationState) => void;
+	onPrinterChange?: (state: StationState) => void;
 	onNoticeBoardChange?: (state: StationState) => void;
 	onMarbleChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
@@ -99,6 +102,8 @@ export type { SpatialView, StationState };
 
 /** Value of the `item` tile property that marks the laser room computer. */
 const LASER_COMPUTER_ITEM = 'laser_computer';
+/** Value of the `item` tile property that marks the Impressão 3D room computer (its monitor half; the desk is `desk_computer`). */
+const PRINTER_COMPUTER_ITEM = 'printer_computer';
 /** The coffee machine's drawing inside its counter tile, in tile pixels: only this part lightens when near. */
 const COFFEE_MACHINE_REGION = { x: 3, y: 1, width: 22, height: 20 };
 /**
@@ -176,6 +181,8 @@ export type MakerspaceSession = {
 	drinkCoffee: () => void;
 	/** Plays a cut on the laser cutter: the beam traces the lines, the exhaust fan turns and smoke comes out. */
 	cutLaser: (cut: LaserCut) => void;
+	/** Plays a print on the 3D printer: the head goes back and forth and the pieces grow behind the glass, layer by layer. */
+	print3d: (job: PrintJob) => void;
 	useComputer: () => void;
 	/** Ends a computer session started by `onComputerChange` reporting `busy`, and lets the avatar walk again. */
 	closeComputer: () => void;
@@ -207,6 +214,10 @@ export type MakerspaceSession = {
 	useEmbroidery: () => void;
 	/** Ends an embroidery session and lets the avatar walk again. */
 	closeEmbroidery: () => void;
+	/** At the Impressão 3D room computer: opens the 3D printer's bed, reported as `busy` through `onPrinterChange`. */
+	usePrinter: () => void;
+	/** Ends a 3D printer session and lets the avatar walk again. */
+	closePrinter: () => void;
 	/** At the cork board: opens the notes, reported as `busy` through `onNoticeBoardChange`. */
 	useNoticeBoard: () => void;
 	/** Ends a notes session, shows the notes kept in the browser on the board and lets the avatar walk again. */
@@ -1339,6 +1350,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private cabinet: Station | undefined;
 	private beats: Station | undefined;
 	private sewing: Station | undefined;
+	private printer: Station | undefined;
 	/** The mannequin's top tile, and the knit top it wears, drawn by the game over the tile art. */
 	private mannequin: StationRect | null = null;
 	private garment: Phaser.GameObjects.Image | null = null;
@@ -1365,6 +1377,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private cat: HouseCat | undefined;
 	private catGlow: StationHighlight | undefined;
 	private laser: LaserCutter | null = null;
+	private printer3d: Printer3d | null = null;
 	private highlights: StationHighlight[] = [];
 	private labels: Phaser.GameObjects.Text[] = [];
 	private labelResolution = 1;
@@ -1458,6 +1471,7 @@ class MakerspaceScene extends Phaser.Scene {
 			const mapData = (this.cache.tilemap.get('makerspace') as { data?: unknown } | undefined)?.data;
 			// The cut effects sit on the laser cutter's tiles, under the avatar.
 			this.laser = LaserCutter.create(this, map, mapData, avatarDepth - 0.25);
+			this.printer3d = Printer3d.create(this, mapData, avatarDepth - 0.25);
 			this.drawSignage();
 			const overviewRows = readOverviewRows(mapData);
 			this.cameraControl = new MapCamera(
@@ -1533,6 +1547,30 @@ class MakerspaceScene extends Phaser.Scene {
 				);
 				this.computer = computer;
 				this.registerComputer(computer);
+			}
+
+			const printerComputer = findItemTile(mapData, PRINTER_COMPUTER_ITEM);
+
+			if (printerComputer) {
+				const avatar = this.avatar;
+				// Like the laser computer: the whole desk is the station, reached from any side.
+				const desk = widenOverItems(mapData, printerComputer, [LASER_DESK_ITEM]);
+				const deskGlow = new StationHighlight(this, map, desk, highlightDepth, 'printer-computer');
+				this.highlights.push(deskGlow);
+				const printer: Station = new Station(
+					avatar,
+					desk,
+					() => {
+						printer.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						deskGlow.setActive(state.near && !state.busy);
+						this.hooks.onPrinterChange?.(state);
+					},
+					'around',
+				);
+				this.printer = printer;
 			}
 
 			const sofa = findTvSofa(mapData);
@@ -2002,6 +2040,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet?.destroy();
 				this.beats?.destroy();
 				this.sewing?.destroy();
+				this.printer?.destroy();
 				this.noticeBoard?.destroy();
 				this.pegboard?.destroy();
 				this.tutorial?.destroy();
@@ -2021,6 +2060,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.update(delta);
 		this.coffee?.update();
 		this.computer?.update();
+		this.printer?.update();
 		this.tv?.update();
 		// The easel and the sewing bench stand close: where both reach the avatar, only the closer one answers.
 		const criatividade = [this.easel?.station, this.sewing].filter((station) => station !== undefined);
@@ -2088,6 +2128,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.catGlow.placeMarker(spot.x, spot.top);
 		}
 		this.laser?.update(time);
+		this.printer3d?.update(time);
 
 		for (const highlight of this.highlights) {
 			highlight.update(time);
@@ -2162,6 +2203,20 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useEmbroidery(): void {
 		this.sewing?.start();
+	}
+
+	usePrinter(): void {
+		this.printer?.start();
+	}
+
+	/** Ends a 3D printer session: the avatar can walk again. */
+	closePrinter(): void {
+		if (!this.printer?.isBusy) {
+			return;
+		}
+
+		this.printer.setBusy(false);
+		this.avatar?.resume();
 	}
 
 	/** Ends an embroidery session: the avatar can walk again. */
@@ -2356,6 +2411,7 @@ class MakerspaceScene extends Phaser.Scene {
 		return [
 			this.coffee?.station,
 			this.computer,
+			this.printer,
 			this.tv?.station,
 			this.easel?.station,
 			this.bench,
@@ -2438,6 +2494,10 @@ class MakerspaceScene extends Phaser.Scene {
 
 	cutLaser(cut: LaserCut): void {
 		this.laser?.cut(cut);
+	}
+
+	print3d(job: PrintJob): void {
+		this.printer3d?.print(job);
 	}
 
 	private mountRooms(mapData: unknown, worldWidth: number, worldHeight: number): RoomCatalog {
@@ -2680,6 +2740,7 @@ export function createMakerspaceGame(
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),
+		print3d: (job) => scene.print3d(job),
 		useTv: () => scene.useTv(),
 		useEasel: () => scene.useEasel(),
 		closeEasel: () => scene.closeEasel(),
@@ -2692,6 +2753,8 @@ export function createMakerspaceGame(
 		closeBeats: () => scene.closeBeats(),
 		useEmbroidery: () => scene.useEmbroidery(),
 		closeEmbroidery: () => scene.closeEmbroidery(),
+		usePrinter: () => scene.usePrinter(),
+		closePrinter: () => scene.closePrinter(),
 		useNoticeBoard: () => scene.useNoticeBoard(),
 		closeNoticeBoard: () => scene.closeNoticeBoard(),
 		useMarble: () => scene.useMarble(),

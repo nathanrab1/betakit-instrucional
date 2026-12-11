@@ -24,6 +24,17 @@ Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
   - Map colours: a pixel scan of both tilesets found purple only in tiles 189 (coffee machine) and 191 (laser computer screen). Screenshots of the overview and of the Copa, laser and Pedagogia rooms were checked.
 - Not tested: physical devices (touch, pinch, iPhone); screen readers; exported files in laser software or on a laser cutter; deployment of these additions to GitHub Pages.
 
+## Evidence for the Impressão 3D room — 2026-12-11
+
+Local checks on macOS with Node 25.2.1, before the commit that adds them.
+
+- `npm run check` reported 0 errors, warnings and hints. `prepare-print3d` reported 2 STL pieces (Conector motor grande, 30 × 30 × 11 mm, 3350 triangles; Conector motor n20, 16.5 × 16.5 × 11.2 mm, 2782 triangles). `prepare-map` ran after each map change.
+- Every tileset change was compared pixel by pixel with the file before it: no pixel changed outside the new or repainted tiles (furniture 306–314, architecture 10).
+- Headless Chrome (chrome-headless-shell 1223 over CDP, with SwiftShader WebGL) at 1280×800, mouse and keyboard simulated.
+  - Printer and computer: the desk and the printer's table stop the avatar; the room's spawn lies outside every collision; “usar o computador” and E open “computador da impressora 3D”; closing it lets the avatar walk; the laser computer still says “usar o computador” and opens the laser bed.
+  - `/impressora-3d/`: + adds copies from the centre outward (65 copies of the n20 fit); − and limpar remove; drag turns and leans the view; the wheel zooms toward the pointer without scrolling the page; + and − over the view disable at zoom 8 and 1; no console errors.
+  - Download inside the map: the STL with 3 n20 copies had 8,346 triangles, inside the bed and centred; the dialog closed and the printer played the print, captured at eight moments (head down to the bed, layers rising, head back up, fade).
+
 ## Checklist for future spatial releases
 
 - [ ] npm run check and npm run build; verify both GitHub Actions jobs after release.
@@ -69,6 +80,9 @@ Local checks on macOS with Node 25.2.1. There is no commit or CI run yet.
 - [ ] `/laser-bed/` formats: DXF is chosen first; PDF fixes the bed at A4 landscape (297 × 210 mm) and hides the size fields; DXF or SVG brings the earlier size back; the PDF opens at A4 with the cut lines at real size.
 - [ ] `/laser-bed/`: one card per shape in design/laser/; + adds copies; drag, arrow keys and R work; Delete and dragging off the bed remove a piece; overlap and off-bed warnings disable export; the file name field names both downloads.
 - [ ] Open an exported DXF and SVG in the laser software at real size (mm) before cutting.
+- [ ] Impressão 3D computer: “usar o computador” appears on every side of the desk; E opens the 3D printer app; X or Escape closes it and the avatar walks again.
+- [ ] `/impressora-3d/`: one card per STL in design/impressao3d/pecas/, thumbnails at one scale; + adds from the centre outward and says when a piece no longer fits; −, limpar, the arrow buttons, vista inicial, drag, arrow keys, wheel and the zoom buttons work.
+- [ ] 3D print: “baixar STL” inside the map downloads the file, closes the computer, and the printer's head goes down, prints the pieces layer by layer and goes back up; the pieces fade after. Open the STL in the slicer before printing.
 - [ ] Map colours: purple appears only on interactive objects.
 
 Record commit, date, device/browser, viewport, input method, expected/observed outcome and failure reproduction. Mark untested scenarios explicitly. Do not treat viewport simulation as physical-device testing.

@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 298,
+ "nextobjectid": 301,
  "layers": [
   {
    "id": 1,
@@ -3712,11 +3712,11 @@
     0,
     0,
     285,
+    368,
+    369,
     0,
-    0,
-    0,
-    0,
-    0,
+    363,
+    364,
     0,
     0,
     288,
@@ -3748,11 +3748,11 @@
     0,
     0,
     0,
+    370,
+    371,
     0,
-    0,
-    0,
-    0,
-    0,
+    365,
+    366,
     0,
     0,
     290,
@@ -3823,8 +3823,8 @@
     0,
     0,
     0,
-    0,
-    0,
+    367,
+    134,
     0,
     0,
     0,
@@ -7232,6 +7232,75 @@
        "value": "obstacle"
       }
      ]
+    },
+    {
+     "id": 298,
+     "name": "obstacle_027",
+     "type": "obstacle",
+     "x": 482,
+     "y": 64,
+     "width": 60,
+     "height": 56,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 299,
+     "name": "obstacle_028",
+     "type": "obstacle",
+     "x": 480,
+     "y": 160,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 300,
+     "name": "obstacle_029",
+     "type": "obstacle",
+     "x": 392,
+     "y": 64,
+     "width": 48,
+     "height": 54,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
     }
    ]
   },
@@ -7967,8 +8036,8 @@
      "id": 231,
      "name": "spawn_impressao_3d",
      "type": "spawn",
-     "x": 528,
-     "y": 176,
+     "x": 512,
+     "y": 224,
      "width": 0,
      "height": 0,
      "rotation": 0,

@@ -25,13 +25,14 @@ Open http://localhost:4321/betakit-instrucional/. If using another port, follow 
 | Command | Purpose |
 |---|---|
 | npm ci | Install locked dependencies |
-| npm run dev | Prepare map, avatar and laser piece assets and start Astro |
+| npm run dev | Prepare map, avatar, laser and 3D printer piece assets and start Astro |
 | npm run check | Astro and TypeScript checks |
 | npm run build | Prepare the asset packages and build dist/ |
 | npm run preview | Serve the production build |
 | npm run prepare-map | Regenerate runtime map assets |
 | npm run prepare-avatars | Regenerate runtime avatar assets |
 | npm run prepare-laser | Regenerate the laser piece catalogue |
+| npm run prepare-print3d | Regenerate the 3D printer piece catalogue from the STL files |
 | npm run astro | Astro CLI |
 
 Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the installed foundation. No React, SvelteKit, Tailwind or backend is required.
@@ -45,6 +46,7 @@ Astro static output, Svelte, strict TypeScript, Phaser and plain CSS are the ins
 | /map/ | Landscape makerspace |
 | /avatar-preview/ | Unlinked technical avatar workbench |
 | /laser-bed/ | Laser cutting bed app; also opens from the laser room computer |
+| /impressora-3d/ | 3D printer app: STL pieces on a 20 × 20 cm bed in 3D, downloaded as one STL; also opens from the Impressão 3D room computer |
 | /videogame/ | Four small games; also opens from the TV in the Sala / Cozinha |
 | /pintura/ | Painting editor; also opens from the easel in the Criatividade room |
 | /bancada/ | Electronics bench: build and simulate beta kit circuits; also opens from the bench in the Eletrônica room |
@@ -61,19 +63,24 @@ design/
   avatars/production/       sprite package and source
   motion/orientation/       orientation artwork and source
   laser/                    laser-cut piece source (DXF)
+  impressao3d/pecas/        3D printer piece source (STL)
+  impressao3d/propostas/    3D room drawing options
 docs/                       maintained project documentation
 public/
   assets/                   fonts, reserved brand asset directory
   maps/                     generated, not committed
   avatars/                  generated, not committed
   laser/                    generated, not committed
+  impressao3d/              generated, not committed
 scripts/
   prepare-map.mjs
   prepare-avatars.mjs
   prepare-laser.mjs
+  prepare-print3d.mjs
 src/
   avatar/                   composition, validation, session, loading
   laser/                    laser bed geometry, DXF and SVG export
+  print3d/                  3D printer bed: STL read/write, arrangement, WebGL view, print message
   map/                      Phaser, movement, rooms, pathfinding, stations
   components/               Svelte UI
   lib/publicUrl.ts          base-aware runtime URLs

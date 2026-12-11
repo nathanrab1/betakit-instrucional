@@ -159,6 +159,26 @@ A desk computer stands free in the laser room, at tiles 23–24 on row 6, below 
 
 Its button says “usar o computador”. The action suspends the avatar, and `MapViewer` shows a modal `<dialog>` titled “computador do laser” over the dimmed map. Opening it moves focus into the laser bed app, not onto the X button. On a short screen (height up to 480 CSS px) this dialog, the easel's and the videogame's leave a 12 px margin and have a 32 px bar with a smaller title and X. The dialog loads `/laser-bed/` in an iframe the first time and keeps it, so the bed keeps its pieces until the map page closes. While the dialog is open, Escape does not return the camera to the overview. The X button (brand purple with a white X), or Escape while focus is in the dialog but outside the app, closes it, resumes the avatar and returns focus to the map. Keys pressed inside the app stay in the app.
 
+### 3D printer computer
+
+A second desk computer stands free in the Impressão 3D room, at tiles 15–16 on row 5, under the printer. Its monitor half is furniture tile 310 (`item: printer_computer`), a pixel copy of the laser computer's, and its desk half is tile 77. `createMakerspaceGame.ts` finds it by that item and widens it over the desk like the laser computer, so it is used from any side. Its button also says “usar o computador”. `MapViewer` shows a modal `<dialog>` titled “computador da impressora 3D” that loads `/impressora-3d/` in an iframe the first time and keeps it, so the bed keeps its pieces until the map page closes. It closes, resumes the avatar and blocks the overview on Escape like the laser computer's dialog.
+
+### 3D printer app
+
+`/impressora-3d/` (`PrintBed.svelte` with `src/print3d/`) lays STL pieces on the 3D printer's 20 × 20 cm bed and downloads them as one STL. `scripts/prepare-print3d.mjs` prepares `public/impressao3d/`; see [asset maintenance](asset-maintenance.md#3d-printer-pieces). The left column lists one card per piece: a thumbnail drawn by the same viewer, every piece at the scale that fits the largest one, its name, its size in millimetres, and − and + buttons around the number of copies on the bed. Each + adds a copy; − takes the last copy off.
+
+Pieces are never dragged. `arrangeFromCentre` (`src/print3d/arrange.ts`) lays them out again after every change, in the order they were added: each at the free spot whose centre is closest to the bed's centre, on a 1 mm grid laid from the centre, 5 mm from the edges and 4 mm from the other pieces (by their boxes). The first piece sits exactly in the middle and the next ones go around it, toward the edges. A + that finds no room adds nothing, and the status says the piece no longer fits.
+
+The bed is drawn in 3D by `BedViewer` (`src/print3d/viewer.ts`), plain WebGL with no library: a white plate with a light line every 10 mm and a darker one every 50 mm, an ink edge, and flat-shaded pieces in the brand colours by catalogue order (yellow, blue, red, green; no purple). The camera turns around the bed (pan, all the way round) and leans over it (tilt, from 8° to straight down), by dragging the view, by the arrow keys while it has focus, or by the four arrow buttons under it. At zoom 1 the bed's whole circle fits the view. The wheel zooms up to 8 times closer, toward the bed spot under the pointer, which stays where it is on screen; the + and − buttons over the view's bottom-right corner, and the + and − keys, zoom by 1.25 toward the middle of the view. Zooming out brings the view back toward the bed's middle, reaching it at zoom 1, and the view never wanders past the bed's edges. “vista inicial” returns to the front at 50°, with no zoom. Where WebGL is missing, a note says the bed cannot be shown, and the pieces can still be added and downloaded.
+
+“baixar STL” writes one binary STL (`bedToStl` in `src/print3d/stl.ts`) with every piece where it lies on the bed, in bed millimetres from its corner, with normals computed from the triangles. The file name field works like the laser bed's; the default is `mesa-3d.stl`.
+
+### 3D print animation
+
+When the 3D printer app runs inside the Impressão 3D computer's iframe, each “baixar STL” also posts a `betakit:print-3d` message to the parent page, same origin only. `printSilhouette` (`src/print3d/printMessage.ts`) draws the pieces on the bed as seen from the front, scaled together to fill a 30 × 12 px room (`PRINT_AREA`), sitting on its bottom row and centred, the pieces further back first. Each piece has its colour and a darker one (×0.78) for every other layer from the bed, so the layers show. The message carries that grid as palette indices. `MapViewer` accepts it only from that iframe's window, checks it with `readPrintJob`, closes the dialog (the iframe stays) and calls `session.print3d`.
+
+`src/map/printer3d.ts` finds the printer by `item: closed_printer` and draws on its tiles, just under the avatar. For a print it paints glass (#CFE0F5) over the yellow piece and the head drawn in the tiles, and redraws the gantry line. The drawn gantry is cleared too (the glass's reflection stripe, #F1F6FC, is put back where it crossed). First the head goes down, over 0.5 s, until its nozzle is just above the bed, over the first layer's start. Over 6 s the layers with something in them are printed from the bed up, each in the same time: the purple head, 9 × 7 px with a 2 × 2 ink nozzle, stands with its nozzle one pixel above the layer and sweeps over the layer's filled span, left to right and then right to left, and the layer's pixels appear behind the nozzle; it goes up one pixel for each layer. The gantry, a 1 px ink line across the glass, rides one pixel under the head's top, up and down with it. The head stays inside the glass. At the end the head goes back up to its place over 0.5 s; the pieces hold for 0.6 s and fade with it over 0.8 s, showing the tiles' printer again. A new print restarts it. `prefers-reduced-motion` shows the finished pieces for 2.5 s, with no sweep.
+
 ### Laser cut animation
 
 When the laser bed app runs inside the laser computer's iframe, each download (DXF, SVG or PDF) also posts a `betakit:laser-cut` message to the parent page, same origin only. It carries the bed size and the cut lines as closed polylines in bed millimetres, in cutting order (`bedToCutPaths` in `src/laser/exportBed.ts`, the same flattening as the DXF). `MapViewer` accepts the message only from that iframe's window, checks it with `readLaserCut` in `src/laser/cutMessage.ts` (at most 500 paths and 20,000 points), closes the computer dialog and calls `session.cutLaser`. The dialog only closes; the iframe stays, so the bed keeps its pieces.
@@ -253,13 +273,14 @@ User-facing content is Brazilian Portuguese (`pt-BR`). Source code and technical
 
 | Concern | Status |
 |---|---|
-| Astro application shell | Installed. Static output. `/` is the entry cover. `/avatar/` is the customization editor. `/map/` is the spatial view. `/laser-bed/` is the laser bed app. |
+| Astro application shell | Installed. Static output. `/` is the entry cover. `/avatar/` is the customization editor. `/map/` is the spatial view. `/laser-bed/` is the laser bed app. `/impressora-3d/` is the 3D printer app. |
 | Svelte interface | `MapViewer.svelte` mounts the map and the three camera buttons in the browser. |
 | Phaser spatial engine | Phaser 4.2.1 renders the prepared map and the participant avatar in `src/map/createMakerspaceGame.ts`. The canvas uses `Scale.RESIZE`. The camera fits, zooms, pans, follows while zoomed in, and frames indoor rooms. Touch input is enabled explicitly. It is created only in the browser. |
 | TypeScript | Strict mode, through `astro/tsconfigs/strict`. |
 | Tiled spatial assets | Source in `design/tiled/production/`. Runtime copy in generated `public/maps/`. |
 | Avatar assets | Source in `design/avatars/production/`. Runtime copy in generated `public/avatars/`. Composition in `src/avatar/`. |
 | Laser pieces | Source DXF in `design/laser/`. Runtime catalogue in generated `public/laser/`. Geometry and DXF/SVG/PDF export in `src/laser/`. |
+| 3D printer pieces | Source STL in `design/impressao3d/pecas/`. Runtime catalogue in generated `public/impressao3d/`. Arrangement, STL export and the WebGL view in `src/print3d/`. |
 | Brand tokens | `src/styles/tokens.css`, `typography.css`, and `global.css`. The space outside the map uses the brand purple token. |
 
 Astro configuration lives in `astro.config.mjs`. Svelte preprocessing lives in `svelte.config.js`.

@@ -23,6 +23,8 @@ After a release, check both build and deploy jobs, open the published routes, an
 | Map missing after an edit | Run prepare-map; inspect referenced TSJ/PNG and dimensions; check browser requests. |
 | Avatar missing or wrong | Run prepare-avatars; inspect manifest/palette; open technical preview; check session record and console. |
 | Laser pieces missing | Run prepare-laser and read its message; every DXF in design/laser/ needs closed cubic SPLINE outlines; open /laser-bed/ and check the console. |
+| 3D printer pieces missing | Run prepare-print3d and read its message; every file in design/impressao3d/pecas/ must be a binary or ASCII STL; open /impressora-3d/ and check the console. |
+| 3D bed blank | The browser has no WebGL: the app says so, and pieces can still be added and downloaded. Headless Chrome needs `--use-angle=swiftshader --enable-unsafe-swiftshader`. |
 | Keyboard stops after zoom | Verify pointer focus handoff to map; keyboard-activated controls deliberately retain focus. |
 | Room fails to enter | Verify room id, matching spawn, footprint clearance and room bounds. |
 | Tap is rejected | Check collision geometry and destination radius; do not bypass collision checks. |

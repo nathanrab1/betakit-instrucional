@@ -10,6 +10,7 @@
 	import { JOYSTICK_REACH, type JoystickView } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
 	import { readLaserCut } from '../laser/cutMessage';
+	import { readPrintJob } from '../print3d/printMessage';
 	import { HANG_MESSAGE, readPaintingMessage } from '../painting/paintingMessage';
 	import { readDressMessage } from '../embroidery/garment';
 	import { COFFEE_MS } from '../map/coffeeStation';
@@ -96,6 +97,12 @@
 	let embroideryLoaded = $state(false);
 	let embroideryDialog: HTMLDialogElement | undefined = $state();
 	let embroideryFrame: HTMLIFrameElement | undefined = $state();
+	/** The Impressão 3D room computer: near it, and the 3D printer's bed open; it stays loaded once opened. */
+	let printerNear = $state(false);
+	let printerOpen = $state(false);
+	let printerLoaded = $state(false);
+	let printerDialog: HTMLDialogElement | undefined = $state();
+	let printerFrame: HTMLIFrameElement | undefined = $state();
 	/** The cork board: near it, and the notes open; they stay loaded once opened. */
 	let boardNear = $state(false);
 	let boardOpen = $state(false);
@@ -234,7 +241,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || boardOpen || marbleOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || tutorialOpen) {
 				return;
 			}
 
@@ -294,6 +301,18 @@
 					easelDialog?.close();
 				} else if (painting) {
 					session?.paintEasel(painting.image);
+				}
+
+				return;
+			}
+
+			// The 3D printer app: a saved STL closes its screen so the participant watches the printer print it.
+			if (printerFrame && event.source === printerFrame.contentWindow) {
+				const job = readPrintJob(event.data);
+
+				if (job) {
+					printerDialog?.close();
+					session?.print3d(job);
 				}
 
 				return;
@@ -435,6 +454,14 @@
 
 					if (state.busy) {
 						embroideryLoaded = true;
+					}
+				},
+				onPrinterChange: (state) => {
+					printerNear = state.near;
+					printerOpen = state.busy;
+
+					if (state.busy) {
+						printerLoaded = true;
 					}
 				},
 				onBeatsChange: (state) => {
@@ -793,6 +820,31 @@
 		}
 	});
 
+	function usePrinter(): void {
+		session?.usePrinter();
+	}
+
+	/** The 3D printer dialog's close event: the avatar can walk again. */
+	function closePrinter(): void {
+		session?.closePrinter();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = printerDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (printerOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => printerFrame?.focus());
+		} else if (!printerOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useTv(): void {
 		session?.useTv();
 	}
@@ -958,6 +1010,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && printerNear && !printerOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={usePrinter}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 4h18v12H3zM8 20h8M12 16v4" />
+				</svg>
+				usar o computador
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && marbleNear && !marbleOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useMarble}>
@@ -1106,6 +1168,19 @@
 		</header>
 		{#if embroideryLoaded}
 			<iframe class="computer-screen" bind:this={embroideryFrame} src={publicUrl('bordado/')} title="bordado em ponto-cruz"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={printerDialog} aria-labelledby="printer-title" onclose={closePrinter}>
+		<header class="computer-bar">
+			<h2 id="printer-title">computador da impressora 3D</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => printerDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if printerLoaded}
+			<iframe class="computer-screen" bind:this={printerFrame} src={publicUrl('impressora-3d/')} title="mesa da impressora 3D"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={marbleDialog} aria-labelledby="marble-title" onclose={closeMarble}>

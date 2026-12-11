@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Impressão 3D — quadro da impressão 3D</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:44px;font-size:15px}
+.row{display:flex;gap:14px;align-items:flex-end;justify-content:center}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Quadro da impressão 3D</h1>
+<p class="lead">A mesma parede cinza curta, moldura e rodapé dos quadros do LED e da laser, no canto de cima à esquerda da sala Impressão 3D (2 × 2 tiles). Muda só a pintura. À esquerda, ampliado; à direita, na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',RED='#E2363A',Y='#FAD01D',GOLD='#E8C223',B='#0254FF',W='#FFFFFF',G='#3E3C44',LG='#C9CCD3',MG='#9A9CA6',ORA='#F28C28',GRN='#2E9E57';
+// The painting's canvas inside the frame, in the 64 × 64 item: x 23–40, y 10–33 (as in the LED and laser paintings).
+const CV={x:23,y:10,w:18,h:24};
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+function poly(c,pts,col){
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ for(let y=Math.floor(Math.min(...ys));y<=Math.ceil(Math.max(...ys));y++)for(let x=Math.floor(Math.min(...xs));x<=Math.ceil(Math.max(...xs));x++){
+  const qx=x+.5,qy=y+.5;let inside=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [xi,yi]=pts[i],[xj,yj]=pts[j];if((yi>qy)!==(yj>qy)&&qx<(xj-xi)*(qy-yi)/(yj-yi)+xi)inside=!inside;}
+  if(inside)px(c,x,y,1,1,col);}
+}
+function line(c,x0,y0,x1,y1,col){const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));for(let k=0;k<=n;k++)px(c,Math.round(x0+(x1-x0)*k/n),Math.round(y0+(y1-y0)*k/n),1,1,col);}
+const PAINT={
+ // 1. An isometric cube, one colour per face
+ cubo(c){
+  const T=[32,13],L=[25,17],R=[39,17],M=[32,21],BL=[25,27],BB=[32,31],BR=[39,27];
+  poly(c,[T,R,M,L],Y);poly(c,[L,M,BB,BL],B);poly(c,[M,R,BR,BB],RED);
+  for(const [a,b] of [[T,R],[R,M],[M,L],[L,T],[L,BL],[BL,BB],[BB,BR],[BR,R],[M,BB]])line(c,a[0],a[1],b[0],b[1],INK);
+ },
+ // 2. The nozzle laying the last layer of a small vase
+ bico(c){
+  px(c,27,11,10,5,INK);px(c,28,12,8,3,LG);px(c,29,12,6,1,W);        // heater block
+  px(c,30,16,4,1,INK);px(c,31,17,2,2,INK);                          // nozzle tip
+  const widths=[12,12,11,10,9,8,8,9];
+  widths.forEach((w,i)=>{const y=31-i;px(c,Math.floor(32-w/2),y,w,1,B);});
+  px(c,26,23,6,1,RED);                                              // the layer being printed, half done
+  px(c,25,32,14,1,G);                                               // bed
+ },
+ // 3. A stepped pyramid of coloured layers
+ camadas(c){
+  const L=[[16,RED],[13,ORA],[10,Y],[7,GRN],[4,B]];
+  L.forEach(([w,col],i)=>{const y=29-i*3;px(c,32-w/2,y,w,3,col);px(c,32-w/2,y,w,1,'rgba(255,255,255,.35)');});
+  px(c,23,32,18,1,G);
+ },
+ // 4. “3D” in blocky letters with a yellow shadow
+ letras(c){
+  const G3=['111','001','011','001','111'],GD=['110','101','101','101','110'];
+  const draw=(g,ox,oy,col)=>g.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')px(c,ox+x*2,oy+y*2,2,2,col);}));
+  draw(G3,25,17,Y);draw(GD,33,17,Y);draw(G3,24,16,B);draw(GD,32,16,B);
+ },
+};
+const OPTIONS=[
+ {n:'1',k:'cubo',title:'Cubo 3D',text:'Um cubo em perspectiva, cada face de uma cor: amarelo em cima, azul e vermelho dos lados, com contorno preto.'},
+ {n:'2',k:'bico',title:'Bico imprimindo',text:'O bico da impressora em cima e uma pecinha amarela feita de camadas; a camada de cima, vermelha, ainda está pela metade.'},
+ {n:'3',k:'camadas',title:'Camadas coloridas',text:'Uma pirâmide de degraus, cada camada de uma cor, como as camadas de uma impressão.'},
+ {n:'4',k:'letras',title:'“3D”',text:'As letras 3D em azul, com sombra amarela, em pixels grandes.'},
+];
+(async()=>{
+ // Served from the repository root, the page reads the prepared map; a capture script may hand both in instead.
+ const map=window.MAP??await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src=window.IMGS?.[t.name]??'../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const fc=document.createElement('canvas');fc.width=imgs.furniture.width;fc.height=imgs.furniture.height;fc.getContext('2d').drawImage(imgs.furniture,0,0);
+ const X0=11,Y0=1,C=9,R=7,S=1,AT=[12,2];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=64;const ac=art.getContext('2d');
+  [218,219,220,221].forEach((t,k)=>ac.drawImage(fc,(t%16)*32,Math.floor(t/16)*32,32,32,(k%2)*32,Math.floor(k/2)*32,32,32));
+  px(ac,CV.x,CV.y,CV.w,CV.h,W);PAINT[o.k](ac);
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const row=document.createElement('div');row.className='row';
+  const big=document.createElement('canvas');big.width=224;big.height=224;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#C9C9C4';bc.fillRect(0,0,224,224);bc.drawImage(art,0,0,224,224);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  row.append(big,room);d.appendChild(row);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>
