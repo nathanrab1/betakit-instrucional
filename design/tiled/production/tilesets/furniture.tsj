@@ -6780,7 +6780,7 @@
     {
      "name": "item",
      "type": "string",
-     "value": "plant_painting"
+     "value": "chalkboard_painting"
     },
     {
      "name": "part",
@@ -6806,7 +6806,7 @@
     {
      "name": "item",
      "type": "string",
-     "value": "plant_painting"
+     "value": "chalkboard_painting"
     },
     {
      "name": "part",
@@ -6832,7 +6832,7 @@
     {
      "name": "item",
      "type": "string",
-     "value": "plant_painting"
+     "value": "chalkboard_painting"
     },
     {
      "name": "part",
@@ -8080,7 +8080,7 @@
     {
      "name": "item",
      "type": "string",
-     "value": "plant_painting"
+     "value": "chalkboard_painting"
     },
     {
      "name": "part",

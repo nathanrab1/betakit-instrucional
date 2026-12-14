@@ -80,7 +80,7 @@ export class SpatialNavigator {
 		private readonly avatar: SpatialAvatar,
 		private readonly cover: (apply: () => void) => void,
 		private readonly onChange: (view: SpatialView) => void,
-		/** Where “Jardim” in the "ir para sala" menu puts the avatar: the map's default spawn. */
+		/** Where the garden in the “mapa” window puts the avatar: the map's default spawn. */
 		private readonly gardenSpawn: AvatarSpawn | null = null,
 	) {}
 
@@ -176,7 +176,7 @@ export class SpatialNavigator {
 		this.locked = true;
 	}
 
-	/** Indoor rooms in map order, as the Room Zones layer lists them, for the "ir para sala" menu. */
+	/** Indoor rooms in map order, as the Room Zones layer lists them, with their titles. */
 	roomList(): { room: string; title: string }[] {
 		return this.catalog.indoor.map((entry) => ({ room: entry.room, title: entry.title }));
 	}

@@ -102,10 +102,10 @@
 			title: 'Trocar de sala',
 			art: 'rooms',
 			desk: [
-				'Passe pelas portas para ir de uma sala a outra. O nome do lugar onde você está aparece no alto da tela.',
-				'O botão “ir para sala”, embaixo, à direita, leva direto a qualquer sala, ao Jardim ou ao Mapa Geral.',
+				'Passe pelas portas para ir de uma sala a outra.',
+				'O botão “mapa”, embaixo, à direita, mostra a casa em miniatura, com o símbolo de cada sala: toque numa sala, ou no Jardim, para ir direto até lá. “ver tudo” mostra o Mapa Geral.',
 			],
-			example: 'Abra “ir para sala” e escolha Criatividade.',
+			example: 'Abra o “mapa” e toque na paleta da Criatividade.',
 		},
 		{
 			title: 'Câmera e zoom',
@@ -116,7 +116,7 @@
 			],
 			touch: [
 				'<b>+</b> e <b>−</b> aproximam e afastam, e a pinça com dois dedos também. O zoom vai sempre em direção ao personagem.',
-				'A câmera segue você enquanto anda. “Mapa Geral”, em “ir para sala”, mostra a casa toda.',
+				'A câmera segue você enquanto anda. “ver tudo”, no “mapa”, mostra a casa toda.',
 			],
 			example: 'Aperte + duas vezes e veja o personagem de pertinho.',
 		},
@@ -250,12 +250,13 @@
 					<path d="M10 14l8 8M18 14l-8 8" class="ink thin" />
 					<path d="M26 10h14v14H26z" class="purple" />
 				{:else if page.art === 'rooms'}
-					<rect x="6" y="20" width="84" height="22" class="yellow" />
-					<path d="M76 34l4-4 4 4" class="ink" />
-					<text x="12" y="35" class="label">ir para sala</text>
-					<rect x="18" y="48" width="60" height="26" class="key" />
-					<text x="24" y="60" class="label small">Eletrônica</text>
-					<text x="24" y="70" class="label small">Criatividade</text>
+					<rect x="30" y="52" width="60" height="22" class="yellow" />
+					<path d="M36 58l4-2 4 2 4-2v10l-4 2-4-2-4 2zM40 56v10M44 58v10" class="ink thin" />
+					<text x="52" y="67" class="label">mapa</text>
+					<rect x="6" y="8" width="56" height="38" class="key" />
+					<path d="M6 27h56M26 8v38M44 8v19" class="ink thin" />
+					<rect x="12" y="14" width="8" height="8" class="purple" />
+					<rect x="31" y="32" width="8" height="8" class="yellow" />
 				{:else if page.art === 'zoom'}
 					<rect x="6" y="48" width="24" height="24" class="yellow" />
 					<rect x="6" y="18" width="24" height="24" class="yellow" />

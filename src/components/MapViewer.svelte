@@ -5,7 +5,7 @@
 	import OrientationNotice from './OrientationNotice.svelte';
 	import MapTutorial from './MapTutorial.svelte';
 	import { createMakerspaceGame } from '../map/createMakerspaceGame';
-	import type { MakerspaceSession } from '../map/createMakerspaceGame';
+	import type { MakerspaceSession, MiniMapView } from '../map/createMakerspaceGame';
 	import type { MapManifest } from '../map/createMakerspaceGame';
 	import { JOYSTICK_REACH, type JoystickView } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
@@ -27,7 +27,6 @@
 	let canZoomIn = $state(false);
 	let canZoomOut = $state(false);
 	/** Where the avatar is, shown at the top centre of the screen. */
-	let placeTitle = $state('');
 	let covered = $state(false);
 	/** The touch joystick under the finger, or `null`. */
 	let joystick = $state<JoystickView | null>(null);
@@ -122,10 +121,22 @@
 	let balanceLoaded = $state(false);
 	let balanceDialog: HTMLDialogElement | undefined = $state();
 	let balanceFrame: HTMLIFrameElement | undefined = $state();
-	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
-	let roomMenuOpen = $state(false);
-	let roomMenu: HTMLDivElement | undefined = $state();
-	let rooms = $state<{ room: string; title: string }[]>([]);
+	/** The "mapa" window: the map in small with each place's symbol; a click on a place goes there. */
+	let mapOpen = $state(false);
+	let mapDialog: HTMLDialogElement | undefined = $state();
+	let mapToggle: HTMLButtonElement | undefined = $state();
+	let miniMap = $state<{ src: string; width: number; height: number; places: MiniPlace[] } | null>(null);
+
+	type MiniPlace = {
+		room: string | null;
+		title: string;
+		/** Centre and size of the place, in percent of the map. */
+		left: number;
+		top: number;
+		width: number;
+		height: number;
+		icon: string | null;
+	};
 	let portrait = $state(
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
@@ -281,12 +292,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || tutorialOpen) {
-				return;
-			}
-
-			if (roomMenuOpen) {
-				closeRoomMenu(true);
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -403,7 +409,6 @@
 				onReady: () => {
 					status = '';
 					ready = true;
-					rooms = session?.listRooms() ?? [];
 				},
 				onError: (detail) => {
 					console.error(detail);
@@ -414,9 +419,7 @@
 					canZoomIn = availability.canZoomIn;
 					canZoomOut = availability.canZoomOut;
 				},
-				onSpatialChange: (view) => {
-					placeTitle = view.place;
-				},
+				onSpatialChange: () => {},
 				onJoystick: (view) => {
 					joystick = view;
 				},
@@ -610,55 +613,71 @@
 		handoff(event);
 	}
 
-	function closeRoomMenu(returnFocus = false): void {
-		roomMenuOpen = false;
-
-		if (returnFocus) {
-			roomMenu?.querySelector<HTMLButtonElement>('.room-toggle')?.focus();
-		}
+	/** Builds the window's picture the first time: the map drawn by the game, and its places in percent of it. */
+	function readMiniMap(view: MiniMapView): NonNullable<typeof miniMap> {
+		const { width, height } = view.image;
+		return {
+			src: view.image.toDataURL(),
+			width,
+			height,
+			places: view.places.map((place) => ({
+				room: place.room,
+				title: place.title,
+				left: ((place.bounds.x + place.bounds.width / 2) / width) * 100,
+				top: ((place.bounds.y + place.bounds.height / 2) / height) * 100,
+				width: (place.bounds.width / width) * 100,
+				height: (place.bounds.height / height) * 100,
+				icon: place.icon?.toDataURL() ?? null,
+			})),
+		};
 	}
 
-	function toggleRoomMenu(): void {
-		roomMenuOpen = !roomMenuOpen;
+	function openMap(): void {
+		if (!miniMap) {
+			const view = session?.miniMap();
 
-		if (roomMenuOpen) {
-			// Focus the first choice so the list can be used from the keyboard at once.
-			queueMicrotask(() => roomMenu?.querySelector<HTMLButtonElement>('.room-list button')?.focus());
+			if (!view) {
+				return;
+			}
+
+			miniMap = readMiniMap(view);
 		}
+
+		mapOpen = true;
+		session?.setCovered(true);
+		mapDialog?.showModal();
+	}
+
+	/** The window closed (Esc, the close button, a choice): the map runs again. */
+	function onMapClose(): void {
+		mapOpen = false;
+		session?.setCovered(false);
+	}
+
+	function choosePlace(place: MiniPlace, event: MouseEvent): void {
+		mapDialog?.close();
+
+		if (place.room) {
+			session?.goToRoom(place.room);
+		} else {
+			session?.goToGarden();
+		}
+
+		handoff(event);
 	}
 
 	function chooseOverview(event: MouseEvent): void {
-		closeRoomMenu();
+		mapDialog?.close();
 		showOverview(event);
 	}
 
-	function chooseGarden(event: MouseEvent): void {
-		closeRoomMenu();
-		session?.goToGarden();
-		handoff(event);
-	}
-
-	function chooseRoom(room: string, event: MouseEvent): void {
-		closeRoomMenu();
-		session?.goToRoom(room);
-		handoff(event);
-	}
-
-	/** A press outside the open menu closes it. */
-	$effect(() => {
-		if (!roomMenuOpen) {
-			return;
+	/** A press on the dimmed backdrop, outside the window, closes it. */
+	function onMapPointerDown(event: PointerEvent): void {
+		if (event.target === mapDialog) {
+			mapDialog?.close();
+			mapToggle?.focus();
 		}
-
-		const onPointerDown = (event: PointerEvent): void => {
-			if (roomMenu && event.target instanceof Node && !roomMenu.contains(event.target)) {
-				closeRoomMenu();
-			}
-		};
-
-		window.addEventListener('pointerdown', onPointerDown, true);
-		return () => window.removeEventListener('pointerdown', onPointerDown, true);
-	});
+	}
 
 	function drinkCoffee(event: MouseEvent): void {
 		session?.drinkCoffee();
@@ -976,9 +995,6 @@
 		</div>
 	{/if}
 	<div class="cover" class:on={covered}></div>
-	{#if ready && placeTitle}
-		<p class="place" aria-live="polite">{placeTitle}</p>
-	{/if}
 	{#if status}
 		<p class="status">{status}</p>
 	{/if}
@@ -1321,38 +1337,52 @@
 	<div class="controls">
 		<button type="button" aria-label="Aproximar" disabled={!ready || !canZoomIn} onclick={zoomIn}>+</button>
 		<button type="button" aria-label="Afastar" disabled={!ready || !canZoomOut} onclick={zoomOut}>−</button>
-		<div class="room-menu" bind:this={roomMenu}>
-			{#if roomMenuOpen}
-				<ul class="room-list" id="room-list" aria-label="ir para sala">
-					<li>
-						<button type="button" onclick={chooseOverview}>Mapa Geral</button>
-					</li>
-					{#each rooms as entry (entry.room)}
-						<li>
-							<button type="button" onclick={(event) => chooseRoom(entry.room, event)}>{entry.title}</button>
-						</li>
-					{/each}
-					<li>
-						<button type="button" onclick={chooseGarden}>Jardim</button>
-					</li>
-				</ul>
-			{/if}
-			<button
-				type="button"
-				class="room-toggle"
-				aria-expanded={roomMenuOpen}
-				aria-controls="room-list"
-				disabled={!ready}
-				onclick={toggleRoomMenu}
-			>
-				ir para sala
+		<button type="button" class="map-toggle" bind:this={mapToggle} disabled={!ready} onclick={openMap}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15" />
+			</svg>
+			mapa
+		</button>
+	</div>
+</div>
+<dialog
+	class="computer mini-map"
+	style:--map-ratio={miniMap ? miniMap.width / miniMap.height : 1}
+	bind:this={mapDialog} aria-labelledby="mini-map-title" onclose={onMapClose} onpointerdown={onMapPointerDown}>
+	<header class="computer-bar">
+		<h2 id="mini-map-title">mapa</h2>
+		<div class="mini-map-actions">
+			<button type="button" class="mini-map-overview" onclick={chooseOverview}>ver tudo</button>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => mapDialog?.close()}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d="M6 15l6-6 6 6" />
+					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			</button>
 		</div>
-	</div>
-</div>
+	</header>
+	{#if miniMap}
+		<div class="mini-map-picture" style:aspect-ratio="{miniMap.width} / {miniMap.height}">
+			<img src={miniMap.src} alt="" />
+			{#each miniMap.places as place (place.room ?? 'jardim')}
+				<button
+					type="button"
+					class="mini-map-place"
+					aria-label={place.title}
+					title={place.title}
+					style:left="{place.left - place.width / 2}%"
+					style:top="{place.top - place.height / 2}%"
+					style:width="{place.width}%"
+					style:height="{place.height}%"
+					onclick={(event) => choosePlace(place, event)}
+				>
+					{#if place.icon}
+						<img src={place.icon} alt="" />
+					{/if}
+				</button>
+			{/each}
+		</div>
+	{/if}
+</dialog>
 <OrientationNotice />
 
 <style>
@@ -1491,30 +1521,6 @@
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 		border: 0;
-	}
-
-	.place {
-		position: fixed;
-		z-index: 2;
-		top: max(var(--space-4), env(safe-area-inset-top));
-		left: 50%;
-		max-width: calc(100vw - 2 * var(--space-8));
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-		overflow: hidden;
-		color: var(--color-fg-on-highlight);
-		background: var(--color-bg-highlight);
-		border: var(--stroke-button) solid var(--color-border);
-		border-radius: var(--radius-none);
-		box-shadow: var(--shadow-hard-sm);
-		font-family: var(--font-subheading);
-		font-size: var(--text-body-md);
-		font-weight: var(--weight-bold);
-		line-height: var(--leading-none);
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		transform: translateX(-50%);
-		pointer-events: none;
 	}
 
 	.hint {
@@ -1739,62 +1745,90 @@
 		pointer-events: auto;
 	}
 
-	/* "ir para sala": a wider button with text, and its list opening upward, right-aligned with it. */
-	.room-menu {
-		position: relative;
-	}
-
-	.controls .room-toggle {
+	/* "mapa": a wider button with its icon and text. */
+	.controls .map-toggle {
 		width: auto;
-		gap: var(--space-1);
+		gap: var(--space-2);
 		padding: 0 var(--space-3);
 		font-size: var(--text-body-md);
 	}
 
-	.controls .room-toggle[aria-expanded='true'] svg {
-		transform: rotate(180deg);
-	}
-
-	.room-list {
-		position: absolute;
-		right: 0;
-		bottom: calc(100% + var(--space-2));
-		min-width: 13rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		background: var(--color-bg-highlight);
+	/* The "mapa" window: as wide as the screen allows for the map's shape, under its bar, on any screen. */
+	.computer.mini-map {
+		width: min(
+			900px,
+			calc(100vw - 2 * var(--space-4)),
+			calc((100dvh - 2 * var(--space-4) - var(--space-8) - 3 * var(--stroke-button)) * var(--map-ratio, 1)) + 2 * var(--stroke-button)
+		);
+		/* A modal dialog is pinned to every edge, so a plain auto height would stretch it to the screen. */
+		height: fit-content;
 		border: var(--stroke-button) solid var(--color-border);
-		box-shadow: var(--shadow-hard-sm);
+		box-shadow: var(--shadow-hard);
 	}
 
-	.room-list li + li {
-		border-top: var(--stroke-1) solid var(--color-border);
+	.mini-map-actions {
+		display: flex;
+		align-items: stretch;
 	}
 
-	.controls .room-list button {
-		justify-content: flex-start;
-		width: 100%;
-		height: auto;
-		min-height: 44px;
-		padding: var(--space-2) var(--space-3);
+	.mini-map-overview {
+		padding: 0 var(--space-4);
 		background: var(--color-bg-highlight);
+		color: var(--color-fg-on-highlight);
 		border: 0;
-		box-shadow: none;
-		font-size: var(--text-body-md);
-		text-align: left;
+		border-left: var(--stroke-button) solid var(--color-border);
+		border-radius: var(--radius-none);
+		font-family: var(--font-subheading);
+		font-size: var(--text-body-sm);
+		font-weight: var(--weight-bold);
+		cursor: pointer;
 	}
 
-	.controls .room-list button:hover:not(:disabled),
-	.controls .room-list button:focus-visible {
-		transform: none;
-		box-shadow: none;
+	.mini-map-overview:hover,
+	.mini-map-overview:focus-visible {
 		background: var(--color-white);
 	}
 
-	.controls .room-list button:focus-visible {
-		outline: var(--stroke-2) solid var(--color-border);
-		outline-offset: calc(-1 * var(--stroke-2));
+	.mini-map-picture {
+		position: relative;
+		width: 100%;
+		container-type: inline-size;
+	}
+
+	.mini-map-picture > img {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.mini-map-place {
+		position: absolute;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		background: transparent;
+		border: var(--stroke-2) solid transparent;
+		border-radius: var(--radius-none);
+		cursor: pointer;
+	}
+
+	.mini-map-place:hover,
+	.mini-map-place:focus-visible {
+		background: color-mix(in srgb, var(--color-white) 25%, transparent);
+		border-color: var(--color-border);
+		outline: none;
+	}
+
+	/* Each symbol at the same size, about five times its drawing on the map, with a white edge that lifts it off
+	   the floor's drawing (a cut-out sticker, not a frame). */
+	.mini-map-place img {
+		width: calc(90 / 1152 * 100cqw);
+		filter: drop-shadow(2px 0 0 var(--color-white)) drop-shadow(-2px 0 0 var(--color-white))
+			drop-shadow(0 2px 0 var(--color-white)) drop-shadow(0 -2px 0 var(--color-white))
+			drop-shadow(3px 3px 0 color-mix(in srgb, var(--color-ink) 45%, transparent));
+		image-rendering: pixelated;
+		pointer-events: none;
 	}
 
 	.action button svg,

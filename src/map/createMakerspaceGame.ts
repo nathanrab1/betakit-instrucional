@@ -22,6 +22,7 @@ import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
 import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
 import { SpatialNavigator, WALK_TRANSITION_MS, type SpatialView } from './spatialNavigation';
+import { OBJECT_LAYERS, cutPaintingIcon, drawMiniMap, drawPaletteIcon, drawTreeIcon } from './miniMap';
 
 export type MapManifest = {
 	mapUrl: string;
@@ -210,6 +211,35 @@ const TUTORIAL_TOTEM_BASE = 56;
 /** The desk half drawn to the right of the laser computer's monitor half. */
 const LASER_DESK_ITEM = 'desk_computer';
 
+/** A place on the "mapa" window: an indoor room, or the garden when `room` is null. */
+export type MiniMapPlace = {
+	room: string | null;
+	title: string;
+	/** In map pixels. */
+	bounds: RoomBounds;
+	/** The place's symbol (its corner painting's drawing, or a drawn one), or null when it has none. */
+	icon: HTMLCanvasElement | null;
+};
+
+/** The map without its objects (floors, walls, doors, grass), at one map pixel per canvas pixel, and the places on it. */
+export type MiniMapView = {
+	image: HTMLCanvasElement;
+	places: MiniMapPlace[];
+};
+
+/** Which corner painting stands for which room on the "mapa" window, by its tiles' `item`. */
+const ROOM_PAINTINGS = [
+	'cardboard_painting',
+	'printer_painting',
+	'laser_painting',
+	'led_painting',
+	'coffee_painting',
+	'bookshelf_painting',
+	'chalkboard_painting',
+];
+/** The room with no corner painting whose symbol the game draws: a watercolour palette. */
+const PALETTE_ROOM = 'criatividade';
+
 export type MakerspaceSession = {
 	zoomIn: () => void;
 	zoomOut: () => void;
@@ -220,6 +250,8 @@ export type MakerspaceSession = {
 	goToRoom: (room: string) => void;
 	/** Puts the avatar in the garden, at the visit's starting point, and shows the overview. */
 	goToGarden: () => void;
+	/** The picture and places for the "mapa" window, drawn once on first call; null until the map has loaded. */
+	miniMap: () => MiniMapView | null;
 	getAvatarPose: () => AvatarPose | null;
 	drinkCoffee: () => void;
 	/** Plays a cut on the laser cutter: the beam traces the lines, the exhaust fan turns and smoke comes out. */
@@ -1406,6 +1438,11 @@ class MakerspaceScene extends Phaser.Scene {
 	private warmCount = 0;
 	private avatar: AvatarPresence | undefined;
 	private spatial: SpatialNavigator | undefined;
+	/** The loaded map, its rooms and its parsed JSON, kept for the "mapa" window. */
+	private tilemap: Phaser.Tilemaps.Tilemap | undefined;
+	private catalog: RoomCatalog | undefined;
+	private mapData: unknown;
+	private miniMapView: MiniMapView | null = null;
 	private coffee: CoffeeStation | undefined;
 	private computer: Station | undefined;
 	private tv: TvStation | undefined;
@@ -1575,6 +1612,9 @@ class MakerspaceScene extends Phaser.Scene {
 			});
 			this.registerAvatar(this.avatar);
 			const catalog = this.mountRooms(mapData, worldWidth, worldHeight);
+			this.tilemap = map;
+			this.catalog = catalog;
+			this.mapData = mapData;
 			const coffeeMachine = findCoffeeMachine(mapData);
 
 			// Interactive items lighten and show a marker while the avatar is close enough to use them.
@@ -2496,6 +2536,50 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.resume();
 	}
 
+	/** Draws the "mapa" window's picture and symbols the first time it opens, and keeps them. */
+	miniMap(): MiniMapView | null {
+		if (this.miniMapView) {
+			return this.miniMapView;
+		}
+
+		const map = this.tilemap;
+		const catalog = this.catalog;
+
+		if (!map || !catalog) {
+			return null;
+		}
+
+		// The symbols are cut from the whole drawing; the window shows the map without any object.
+		const whole = drawMiniMap(map, this.manifest.backgroundColor);
+		const image = drawMiniMap(map, this.manifest.backgroundColor, OBJECT_LAYERS);
+		const paintings = ROOM_PAINTINGS.flatMap((item) => {
+			const tile = findItemTile(this.mapData, item);
+			return tile ? [tile] : [];
+		});
+		const places: MiniMapPlace[] = catalog.indoor.map((entry) => {
+			const { x, y, width, height } = entry.bounds;
+			const painting = paintings.find((tile) => tile.x >= x && tile.x < x + width && tile.y >= y && tile.y < y + height);
+			const icon = painting ? cutPaintingIcon(whole, painting) : entry.room === PALETTE_ROOM ? drawPaletteIcon() : null;
+			return { room: entry.room, title: entry.title, bounds: entry.bounds, icon };
+		});
+		// The garden's widest stretch (south of the house) carries its tree.
+		const garden = catalog.outdoor
+			.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []))
+			.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+
+		if (garden) {
+			places.push({
+				room: null,
+				title: 'Jardim',
+				bounds: { x: garden.x, y: garden.y, width: garden.width, height: garden.height },
+				icon: drawTreeIcon(),
+			});
+		}
+
+		this.miniMapView = { image, places };
+		return this.miniMapView;
+	}
+
 	useBalance(): void {
 		this.table?.start();
 	}
@@ -3008,6 +3092,7 @@ export function createMakerspaceGame(
 		listRooms: () => spatial?.roomList() ?? [],
 		goToRoom: (room) => spatial?.goToRoom(room),
 		goToGarden: () => spatial?.goToGarden(),
+		miniMap: () => scene.miniMap(),
 		getAvatarPose: () => avatar?.pose() ?? null,
 		drinkCoffee: () => coffee?.station.start(),
 		cutLaser: (cut) => scene.cutLaser(cut),
