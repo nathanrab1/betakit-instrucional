@@ -116,6 +116,12 @@
 	let marbleLoaded = $state(false);
 	let marbleDialog: HTMLDialogElement | undefined = $state();
 	let marbleFrame: HTMLIFrameElement | undefined = $state();
+	/** The round table: near it, and the balance game open; it stays loaded once opened. */
+	let balanceNear = $state(false);
+	let balanceOpen = $state(false);
+	let balanceLoaded = $state(false);
+	let balanceDialog: HTMLDialogElement | undefined = $state();
+	let balanceFrame: HTMLIFrameElement | undefined = $state();
 	/** The "ir para sala" menu: open state and the rooms it lists, in map order. */
 	let roomMenuOpen = $state(false);
 	let roomMenu: HTMLDivElement | undefined = $state();
@@ -275,7 +281,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || tutorialOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || tutorialOpen) {
 				return;
 			}
 
@@ -472,6 +478,14 @@
 
 					if (state.busy) {
 						marbleLoaded = true;
+					}
+				},
+				onBalanceChange: (state) => {
+					balanceNear = state.near;
+					balanceOpen = state.busy;
+
+					if (state.busy) {
+						balanceLoaded = true;
 					}
 				},
 				onNoticeBoardChange: (state) => {
@@ -804,6 +818,31 @@
 		}
 	});
 
+	function useBalance(): void {
+		session?.useBalance();
+	}
+
+	/** The balance game dialog's close event: the avatar can walk again. */
+	function closeBalance(): void {
+		session?.closeBalance();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = balanceDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (balanceOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => balanceFrame?.focus());
+		} else if (!balanceOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useNoticeBoard(): void {
 		session?.useNoticeBoard();
 	}
@@ -1065,6 +1104,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && balanceNear && !balanceOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useBalance}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M8 20h8v-4H8zM10 16l-2-5h8l-2 5M9 11l3-6 3 6" />
+				</svg>
+				jogar equilíbrio
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && boardNear && !boardOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useNoticeBoard}>
@@ -1228,6 +1277,19 @@
 		</header>
 		{#if marbleLoaded}
 			<iframe class="computer-screen" bind:this={marbleFrame} src={publicUrl('engenhoca/')} title="engenhoca de bolinha de gude"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={balanceDialog} aria-labelledby="balance-title" onclose={closeBalance}>
+		<header class="computer-bar">
+			<h2 id="balance-title">mesa redonda</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => balanceDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if balanceLoaded}
+			<iframe class="computer-screen" bind:this={balanceFrame} src={publicUrl('equilibrio/')} title="jogo de equilíbrio"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={boardDialog} aria-labelledby="board-title" onclose={closeNoticeBoard}>

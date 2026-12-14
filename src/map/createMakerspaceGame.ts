@@ -11,6 +11,7 @@ import { Station, findItemTile, widenOverItems, type StationRect, type StationSt
 import { LaserCutter } from './laserCutter';
 import { Printer3d } from './printer3d';
 import type { PrintJob } from '../print3d/printMessage';
+import { BALANCE_SHAPES_SIZE, drawBalanceShapes } from './balanceShapes';
 import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
@@ -92,6 +93,7 @@ type MapHooks = {
 	onPrinterChange?: (state: StationState) => void;
 	onNoticeBoardChange?: (state: StationState) => void;
 	onMarbleChange?: (state: StationState) => void;
+	onBalanceChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -154,6 +156,20 @@ const ROUND_TABLE_BASE = 90;
  * nearer the wall than the middle, with the front stool (`ROUND_TABLE_BASE`). One line for all made an avatar standing
  * in front of a side stool, or of the table's end, show behind it.
  */
+/**
+ * The table's station rect, in pixels from the group's top left: the table and its stools, so the avatar standing
+ * against any stool reaches it, and a tap on any of them walks there.
+ */
+const ROUND_TABLE_BODY = { x: 0, y: 16, width: 128, height: 104 };
+/**
+ * Where the balance game's pieces stand on the tabletop (`drawBalanceShapes`), in pixels from the group's top left:
+ * only they lighten when near, and the marker floats just above them.
+ */
+const ROUND_TABLE_SHAPES = { x: 55, y: 45, ...BALANCE_SHAPES_SIZE };
+/** The strip whose depth the tabletop's glow follows: the middle one, in front of the front stool. */
+const ROUND_TABLE_MIDDLE_STRIP = 2;
+const BALANCE_SHAPES_TEXTURE = 'balance-shapes';
+const BALANCE_SHAPES_LIT_TEXTURE = 'balance-shapes-lit';
 const ROUND_TABLE_STRIPS = [
 	{ x: 0, width: 32, base: 69 },
 	{ x: 32, width: 12, base: 80 },
@@ -253,6 +269,10 @@ export type MakerspaceSession = {
 	useMarble: () => void;
 	/** Ends a marble run session and lets the avatar walk again. */
 	closeMarble: () => void;
+	/** At the round table: opens the balance game, reported as `busy` through `onBalanceChange`. */
+	useBalance: () => void;
+	/** Ends a balance game session and lets the avatar walk again. */
+	closeBalance: () => void;
 	/** At the tutorial totem: opens the tutorial, reported as `busy` through `onTutorialChange`. */
 	useTutorial: () => void;
 	/** Ends the tutorial and lets the avatar walk again. */
@@ -1404,6 +1424,11 @@ class MakerspaceScene extends Phaser.Scene {
 	/** The table and its stools as upright strips of one texture (`ROUND_TABLE_STRIPS`), each sorted on its own line. */
 	private tableSort: { image: Phaser.GameObjects.Image; baseY: number }[] = [];
 	private tableDepths = { front: 0, back: 0 };
+	/** The round table: near it, the balance game opens. Its tabletop's glow is sorted with the table's middle strip. */
+	private table: Station | undefined;
+	private tableGlow: StationHighlight | undefined;
+	/** The balance game's pieces on the tabletop, lightened while the table answers. */
+	private tableShapes: Phaser.GameObjects.Image | undefined;
 	private noticeBoard: Station | undefined;
 	/** The marble run pegboard: near it, the marble run builder opens. */
 	private pegboard: Station | undefined;
@@ -1833,6 +1858,45 @@ class MakerspaceScene extends Phaser.Scene {
 					width: tableTile.width * ROUND_TABLE_TILES.columns,
 					height: tableTile.height * ROUND_TABLE_TILES.rows,
 				};
+				const avatar = this.avatar;
+				// Made before the table leaves its tile layer: the glow copies the tiles.
+				// Its region is on the plain white tabletop, under the pieces, so only the marker shows; the pieces lighten on
+				// their own.
+				const tableGlow = new StationHighlight(this, map, area, highlightDepth, 'round-table', ROUND_TABLE_SHAPES);
+				this.highlights.push(tableGlow);
+				this.tableGlow = tableGlow;
+				const table: Station = new Station(
+					avatar,
+					{
+						x: area.x + ROUND_TABLE_BODY.x,
+						y: area.y + ROUND_TABLE_BODY.y,
+						width: ROUND_TABLE_BODY.width,
+						height: ROUND_TABLE_BODY.height,
+					},
+					() => {
+						table.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						const lit = state.near && !state.busy;
+						tableGlow.setActive(lit);
+						this.tableShapes?.setTexture(lit ? BALANCE_SHAPES_LIT_TEXTURE : BALANCE_SHAPES_TEXTURE);
+						this.hooks.onBalanceChange?.(state);
+					},
+					'around',
+				);
+				this.table = table;
+
+				for (const [key, lit] of [
+					[BALANCE_SHAPES_TEXTURE, false],
+					[BALANCE_SHAPES_LIT_TEXTURE, true],
+				] as const) {
+					if (!this.textures.exists(key)) {
+						this.textures.addCanvas(key, drawBalanceShapes(lit));
+					}
+				}
+
+				this.tableShapes = this.add.image(area.x + ROUND_TABLE_SHAPES.x, area.y + ROUND_TABLE_SHAPES.y, BALANCE_SHAPES_TEXTURE).setOrigin(0, 0);
 				const tableImage = this.itemImage(map, area, 'round-table');
 
 				if (tableImage) {
@@ -2116,6 +2180,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.printer?.destroy();
 				this.noticeBoard?.destroy();
 				this.pegboard?.destroy();
+				this.table?.destroy();
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
@@ -2145,11 +2210,12 @@ class MakerspaceScene extends Phaser.Scene {
 		this.cabinet?.update(neighbours);
 		this.beats?.update();
 		this.sewing?.update(criatividade);
-		// The cork board stands over the marble pegboard in the Sala / Cozinha: where both reach the avatar, only the closer
-		// one answers.
-		const sala = [this.noticeBoard, this.pegboard].filter((station) => station !== undefined);
+		// The cork board stands over the marble pegboard in the Sala / Cozinha, near the round table: where two reach the
+		// avatar, only the closer one answers.
+		const sala = [this.noticeBoard, this.pegboard, this.table].filter((station) => station !== undefined);
 		this.noticeBoard?.update(sala);
 		this.pegboard?.update(sala);
+		this.table?.update(sala);
 		this.tutorial?.update();
 
 		if (this.totemSort && this.avatar) {
@@ -2171,6 +2237,14 @@ class MakerspaceScene extends Phaser.Scene {
 
 			for (const part of this.tableSort) {
 				part.image.setDepth(feet < part.baseY ? this.tableDepths.front : this.tableDepths.back);
+			}
+
+			const middle = this.tableSort[ROUND_TABLE_MIDDLE_STRIP];
+
+			if (middle) {
+				// The pieces stand on the table, over its plain glow.
+				this.tableGlow?.setDepth(middle.image.depth + 0.004);
+				this.tableShapes?.setDepth(middle.image.depth + 0.005);
 			}
 		}
 
@@ -2422,6 +2496,20 @@ class MakerspaceScene extends Phaser.Scene {
 		this.avatar?.resume();
 	}
 
+	useBalance(): void {
+		this.table?.start();
+	}
+
+	/** Ends a balance game session: the avatar can walk again. */
+	closeBalance(): void {
+		if (!this.table?.isBusy) {
+			return;
+		}
+
+		this.table.setBusy(false);
+		this.avatar?.resume();
+	}
+
 	/**
 	 * Draws the marble run kept in the browser on the map's pegboard, small: the rails as bars in their colours, and each piece
 	 * as a few coloured pixels in its shape, turned as built.
@@ -2593,6 +2681,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.sewing,
 			this.noticeBoard,
 			this.pegboard,
+			this.table,
 			this.tutorial,
 			this.tree?.station,
 			this.birds?.station,
@@ -2941,6 +3030,8 @@ export function createMakerspaceGame(
 		closeNoticeBoard: () => scene.closeNoticeBoard(),
 		useMarble: () => scene.useMarble(),
 		closeMarble: () => scene.closeMarble(),
+		useBalance: () => scene.useBalance(),
+		closeBalance: () => scene.closeBalance(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
