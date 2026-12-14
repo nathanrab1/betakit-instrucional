@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
 import { CAT_HIGHLIGHT_RECT, HouseCat, type SortedItem } from './houseCat';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
@@ -100,6 +101,7 @@ type MapHooks = {
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
+	onDogChange?: (state: StationState) => void;
 };
 
 export type { SpatialView, StationState };
@@ -327,6 +329,8 @@ export type MakerspaceSession = {
 	feedBirds: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
+	/** Throws the ball for the garden dog, when the avatar stands by it. */
+	throwBall: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
 	/** Dresses the mannequin beside the sewing bench in a knit top from the embroidery (a PNG data URL). */
@@ -1418,6 +1422,8 @@ class MakerspaceScene extends Phaser.Scene {
 	private birdsGlow: StationHighlight | undefined;
 	private cat: HouseCat | undefined;
 	private catGlow: StationHighlight | undefined;
+	private dog: GardenDog | undefined;
+	private dogGlow: StationHighlight | undefined;
 	private laser: LaserCutter | null = null;
 	private printer3d: Printer3d | null = null;
 	private highlights: StationHighlight[] = [];
@@ -2101,6 +2107,41 @@ class MakerspaceScene extends Phaser.Scene {
 				this.birdsGlow = birdsGlow;
 			}
 
+			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
+
+			if (gardenZones.length > 0) {
+				// The caramel dog lives in the garden and follows the avatar there; it starts beside the avatar's spawn.
+				const dogGlow = new StationHighlight(this, map, DOG_HIGHLIGHT_RECT, highlightDepth, 'garden-dog');
+				this.highlights.push(dogGlow);
+				const spawn = this.avatar.pose();
+				const inGarden = (x: number, y: number): boolean =>
+					gardenZones.some((zone) => x >= zone.x && x <= zone.x + zone.width && y >= zone.y && y <= zone.y + zone.height);
+				const start =
+					[
+						{ x: spawn.x + 40, y: spawn.y },
+						{ x: spawn.x - 40, y: spawn.y },
+						{ x: spawn.x, y: spawn.y + 32 },
+					].find((point) => inGarden(point.x, point.y) && !navigation.blocked(point.x, point.y)) ?? {
+						x: gardenZones[0].x + gardenZones[0].width / 2,
+						y: gardenZones[0].y + gardenZones[0].height / 2,
+					};
+				const dog = new GardenDog(
+					this,
+					gardenZones,
+					navigation,
+					avatarDepth,
+					this.avatar,
+					(state) => {
+						dogGlow.setActive(state.near && !state.busy);
+						dog.setLit(state.near && !state.busy);
+						this.hooks.onDogChange?.(state);
+					},
+					start,
+				);
+				this.dog = dog;
+				this.dogGlow = dogGlow;
+			}
+
 			if (catalog.indoor.length > 0) {
 				// The calico cat goes about the whole house on its own; petting it is a station that moves with it.
 				const catGlow = new StationHighlight(this, map, CAT_HIGHLIGHT_RECT, highlightDepth, 'house-cat');
@@ -2132,8 +2173,9 @@ class MakerspaceScene extends Phaser.Scene {
 				this.catGlow = catGlow;
 			}
 
-			// The cat comes first: a tap on it where it lies beside furniture goes to the cat.
-			const stations = (): Station[] => [this.cat?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
+			// The animals come first: a tap on the cat where it lies beside furniture goes to the cat, and so for the dog.
+			const stations = (): Station[] =>
+				[this.cat?.station, this.dog?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -2206,6 +2248,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.tree?.destroy();
 				this.birds?.destroy();
 				this.cat?.destroy();
+				this.dog?.destroy();
 				this.avatar?.destroy();
 			});
 			this.warmShaders();
@@ -2309,6 +2352,12 @@ class MakerspaceScene extends Phaser.Scene {
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
 			this.birdsGlow.placeMarker(spot.x, spot.top);
+		}
+
+		if (this.dog && this.dogGlow) {
+			this.dog.update(delta, garden, this.sortedItems());
+			const spot = this.dog.markerSpot();
+			this.dogGlow.placeMarker(spot.x, spot.top);
 		}
 
 		if (this.cat && this.catGlow) {
@@ -2775,6 +2824,10 @@ class MakerspaceScene extends Phaser.Scene {
 		this.cat?.station.start();
 	}
 
+	throwBall(): void {
+		this.dog?.station.start();
+	}
+
 	/** Every station on a piece of furniture or in the garden; the cat is not one of them. */
 	private furnitureStations(): Station[] {
 		return [
@@ -3148,6 +3201,7 @@ export function createMakerspaceGame(
 		useTree: () => scene.useTree(),
 		feedBirds: () => scene.feedBirds(),
 		petCat: () => scene.petCat(),
+		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		dressMannequin: (image) => scene.dressMannequin(image),

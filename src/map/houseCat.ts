@@ -220,6 +220,38 @@ export interface SortedItem {
 	baseY: number;
 	depth: number;
 }
+/**
+ * The depth of an animal drawn at `base` (over or under the avatar) once sorted against the furniture: where its
+ * drawing overlaps a sorted item, it goes just under the item while its feet (`feetY`) are above the item's line and
+ * just over it otherwise. `behind` says whether some item hides it.
+ */
+export function sortedDepth(
+	base: number,
+	sprite: Phaser.GameObjects.Image,
+	feetY: number,
+	items: readonly SortedItem[],
+): { depth: number; behind: boolean } {
+	let depth = base;
+	let behind = false;
+	const half = sprite.width / 2;
+	const top = sprite.y - sprite.height;
+
+	for (const item of items) {
+		if (sprite.x + half <= item.left || sprite.x - half >= item.right || feetY <= item.top || top >= item.baseY + 32) {
+			continue;
+		}
+
+		if (feetY < item.baseY) {
+			depth = Math.min(depth, item.depth - BEHIND_ITEM);
+			behind = true;
+		} else {
+			depth = Math.max(depth, item.depth + BEFORE_ITEM);
+		}
+	}
+
+	return { depth, behind };
+}
+
 /** A place off the map, so the shared highlight finds no furniture tiles to lighten: the cat lightens itself. */
 export const CAT_HIGHLIGHT_RECT: StationRect = { x: -64, y: -64, width: 16, height: 16 };
 
@@ -371,26 +403,10 @@ export class HouseCat {
 		}
 
 		const front = this.y > this.avatar.pose().y;
-		let depth = this.depth + (front ? DEPTH_STEP : -DEPTH_STEP);
 		// Furniture is sorted against the avatar only: the cat over or behind one of them follows its line too, so it
 		// walks behind the pegboard like the avatar and not over it.
-		const half = this.sprite.width / 2;
-		this.behindItem = false;
-		const top = this.sprite.y - this.sprite.height;
-
-		for (const item of items) {
-			if (this.sprite.x + half <= item.left || this.sprite.x - half >= item.right || this.y <= item.top || top >= item.baseY + 32) {
-				continue;
-			}
-
-			if (this.y < item.baseY) {
-				depth = Math.min(depth, item.depth - BEHIND_ITEM);
-				this.behindItem = true;
-			} else {
-				depth = Math.max(depth, item.depth + BEFORE_ITEM);
-			}
-		}
-
+		const { depth, behind } = sortedDepth(this.depth + (front ? DEPTH_STEP : -DEPTH_STEP), this.sprite, this.y, items);
+		this.behindItem = behind;
 		this.sprite.setDepth(depth);
 		this.balloon?.setPosition(this.sprite.x, this.sprite.y - ART[this.pose].length - 1);
 		this.balloon?.setDepth(this.depth + DEPTH_STEP * 2);
