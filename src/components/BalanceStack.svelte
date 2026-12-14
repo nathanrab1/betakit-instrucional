@@ -8,6 +8,8 @@
 
 	/** The tray on the left that holds the next piece, in the game's logical pixels: room for any piece, turned. */
 	const TRAY = 72;
+	/** The waiting piece is drawn this much smaller in the tray, so the largest fits; the game shows it at full size. */
+	const TRAY_SCALE = 2 / 3;
 
 	let stage: HTMLDivElement | undefined = $state();
 	let canvas: HTMLCanvasElement | undefined = $state();
@@ -75,7 +77,7 @@
 	/** Whether a tray point is on the waiting piece, drawn at the tray's centre. */
 	function trayHits(x: number, y: number): boolean {
 		const piece = world.held;
-		return piece !== null && pieceContains(piece, piece.body.position.x + x - TRAY / 2, piece.body.position.y + y - TRAY / 2);
+		return piece !== null && pieceContains(piece, piece.body.position.x + (x - TRAY / 2) / TRAY_SCALE, piece.body.position.y + (y - TRAY / 2) / TRAY_SCALE);
 	}
 
 	/** Places the dragged piece: in the world while the pointer is over the game, otherwise floating over the page. */
@@ -106,7 +108,7 @@
 
 		event.preventDefault();
 		wakeSound();
-		drag = { pointer: event.pointerId, dx: TRAY / 2 - point.x, dy: TRAY / 2 - point.y, clientX: event.clientX, clientY: event.clientY, inGame: false };
+		drag = { pointer: event.pointerId, dx: (TRAY / 2 - point.x) / TRAY_SCALE, dy: (TRAY / 2 - point.y) / TRAY_SCALE, clientX: event.clientX, clientY: event.clientY, inGame: false };
 	}
 
 	function onWindowDown(event: PointerEvent): void {
@@ -191,7 +193,7 @@
 	}
 
 	/** Room for any piece, turned, and a pixel around it. */
-	const STAMP = 72;
+	const STAMP = 112;
 	const scene = lowCanvas(WIDTH, HEIGHT);
 	const trayLow = lowCanvas(TRAY, TRAY);
 	const ghostLow = lowCanvas(STAMP, STAMP);
@@ -199,9 +201,10 @@
 
 	/**
 	 * Draws the piece as pixel art with its centre of mass at (x, y) on `target`, one canvas pixel per logical pixel:
-	 * its shape filled where it covers at least half a pixel, with a 1 px ink outline on its edge pixels.
+	 * its shape filled where it covers at least half a pixel, with a 1 px ink outline on its edge pixels. `scale` draws it
+	 * smaller (the tray) with the same pixel size.
 	 */
-	function drawPiece(target: CanvasRenderingContext2D, piece: Piece, colors: ReturnType<typeof palette>, x = piece.body.position.x, y = piece.body.position.y): void {
+	function drawPiece(target: CanvasRenderingContext2D, piece: Piece, colors: ReturnType<typeof palette>, x = piece.body.position.x, y = piece.body.position.y, scale = 1): void {
 		const context = stamp.context;
 		const left = Math.floor(x) - STAMP / 2;
 		const top = Math.floor(y) - STAMP / 2;
@@ -210,6 +213,7 @@
 		context.clearRect(0, 0, STAMP, STAMP);
 		context.setTransform(1, 0, 0, 1, x - left, y - top);
 		context.rotate(piece.body.angle);
+		context.scale(scale, scale);
 		outline(context, piece.outline);
 		context.fillStyle = '#FFFFFF';
 		context.fill();
@@ -289,7 +293,7 @@
 		trayLow.context.fillRect(0, 0, TRAY, TRAY);
 
 		if (world.held && !drag) {
-			drawPiece(trayLow.context, world.held, colors, TRAY / 2, TRAY / 2);
+			drawPiece(trayLow.context, world.held, colors, TRAY / 2, TRAY / 2, TRAY_SCALE);
 		}
 
 		const scale = trayCanvas.width / TRAY;

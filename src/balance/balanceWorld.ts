@@ -14,8 +14,8 @@ export const WIDTH = 320;
 export const HEIGHT = 240;
 /** The top of the floor. */
 export const FLOOR_Y = 226;
-/** The base: a small block standing on the floor, its top `BASE_TOP`. */
-export const BASE = { x: WIDTH / 2, width: 72, top: 160 };
+/** The base: a small block standing on the floor, its top `BASE_TOP`; as wide as the pieces are big (1.5 times its first 72). */
+export const BASE = { x: WIDTH / 2, width: 108, top: 160 };
 /** Where a new piece waits to be picked up. */
 export const SPAWN = { x: WIDTH / 2, y: 30 };
 /** The gap kept between a held piece and the top of the stack, so it is never let go inside another piece. */

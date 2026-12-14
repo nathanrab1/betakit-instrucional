@@ -21,10 +21,10 @@ export type Piece = {
 };
 
 /**
- * Grippy and calm, so stacking is easier: full friction, a high friction at rest (a piece holds before it slides),
- * and air friction that spends the energy of a bump or a sway.
+ * Grippy and calm, so stacking is easier: full friction, a very high friction at rest (a piece holds before it
+ * slides), and air friction that spends the energy of a bump or a sway.
  */
-const OPTIONS = { friction: 1, frictionStatic: 2, frictionAir: 0.05, restitution: 0, density: 0.002, slop: 0.02, label: 'piece' };
+const OPTIONS = { friction: 1, frictionStatic: 4, frictionAir: 0.05, restitution: 0, density: 0.002, slop: 0.02, label: 'piece' };
 
 /** A box from (left, top) of `width` × `height`, as a Matter rectangle and its corners. */
 function box(left: number, top: number, width: number, height: number): MatterJS.BodyType {
@@ -54,53 +54,54 @@ function rectangle(width: number, height: number): { body: MatterJS.BodyType; ou
 	]);
 }
 
+/** The shapes, in logical pixels: drawn at 1.5 times their first size, seen closer, on the same screen. */
 const SHAPES: (() => { body: MatterJS.BodyType; outline: Point[] })[] = [
 	// A long bar and a brick.
-	() => rectangle(56, 10),
-	() => rectangle(36, 16),
+	() => rectangle(84, 15),
+	() => rectangle(54, 24),
 	// A square.
-	() => rectangle(22, 22),
+	() => rectangle(33, 33),
 	// A triangle, point up.
 	() =>
 		convex([
-			{ x: -16, y: 13 },
-			{ x: 16, y: 13 },
-			{ x: 0, y: -13 },
+			{ x: -24, y: 19.5 },
+			{ x: 24, y: 19.5 },
+			{ x: 0, y: -19.5 },
 		]),
 	// A trapezium, wide side down.
 	() =>
 		convex([
-			{ x: -20, y: 8 },
-			{ x: 20, y: 8 },
-			{ x: 12, y: -8 },
-			{ x: -12, y: -8 },
+			{ x: -30, y: 12 },
+			{ x: 30, y: 12 },
+			{ x: 18, y: -12 },
+			{ x: -18, y: -12 },
 		]),
 	// An L: a foot and an upright on its left.
 	() =>
 		compound(
-			[box(0, 24, 36, 12), box(0, 0, 12, 24)],
+			[box(0, 36, 54, 18), box(0, 0, 18, 36)],
 			[
 				{ x: 0, y: 0 },
-				{ x: 12, y: 0 },
-				{ x: 12, y: 24 },
-				{ x: 36, y: 24 },
-				{ x: 36, y: 36 },
-				{ x: 0, y: 36 },
+				{ x: 18, y: 0 },
+				{ x: 18, y: 36 },
+				{ x: 54, y: 36 },
+				{ x: 54, y: 54 },
+				{ x: 0, y: 54 },
 			],
 		),
 	// A bridge: a deck on two legs.
 	() =>
 		compound(
-			[box(0, 0, 44, 10), box(0, 10, 10, 14), box(34, 10, 10, 14)],
+			[box(0, 0, 66, 15), box(0, 15, 15, 21), box(51, 15, 15, 21)],
 			[
 				{ x: 0, y: 0 },
-				{ x: 44, y: 0 },
-				{ x: 44, y: 24 },
-				{ x: 34, y: 24 },
-				{ x: 34, y: 10 },
-				{ x: 10, y: 10 },
-				{ x: 10, y: 24 },
-				{ x: 0, y: 24 },
+				{ x: 66, y: 0 },
+				{ x: 66, y: 36 },
+				{ x: 51, y: 36 },
+				{ x: 51, y: 15 },
+				{ x: 15, y: 15 },
+				{ x: 15, y: 36 },
+				{ x: 0, y: 36 },
 			],
 		),
 ];

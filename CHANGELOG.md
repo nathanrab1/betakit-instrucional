@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- In the balance game the pieces and the base are 1.5 times bigger, on the same screen (the base 108 px wide instead of 72, the bar 84 × 15), and grippier at rest (static friction 4 instead of 2). The tray keeps its size and shows the waiting piece at two thirds, with the same pixel size; once dragged it shows at full size.
 - The Pedagogia's corner painting is a small chalkboard instead of the plant: a green board in a wood frame with “ABC” and “1+1” in chalk (option 1 of `design/pedagogia/propostas/1-quadro.png`; the item is now `chalkboard_painting`). It is also the room's symbol in the “mapa” window.
 - The “ir para sala” menu is replaced by a “mapa” button with a map icon. It opens a window with the whole map in small, drawn from the map itself without any object (only grass, floors, walls and doors), and on each room its symbol, white-edged and without the frame: the drawing of its corner painting, a watercolour palette for Criatividade and a small tree for the garden (both drawn by the game, as the owner asked). A tap on a room or the garden goes there as the menu did; “ver tudo” fits the whole map. The map tutorial's “Trocar de sala” page shows the new button.
 - The yellow tag at the top centre of the map, with the name of the room the avatar is in (or “Jardim”), is gone.
