@@ -3,11 +3,11 @@
 	import { publicUrl } from '../lib/publicUrl';
 	import { arrangeFromCentre } from '../print3d/arrange';
 	import { bedToStl, readBinaryStl, type PrintCatalogue, type PrintPiece } from '../print3d/stl';
-	import { PRINT_MESSAGE, printSilhouette, type PrintMessage } from '../print3d/printMessage';
+	import { BED_SIDE, PRINT_MESSAGE, printSilhouette, type PrintMessage } from '../print3d/printMessage';
 	import { BedViewer, DEFAULT_VIEW, MAX_ZOOM, hexColor, pieceThumbnail } from '../print3d/viewer';
 
 	/** The printer's bed: 20 × 20 cm. */
-	const SIDE = 200;
+	const SIDE = BED_SIDE;
 	/** A piece keeps this distance, in millimetres, from the bed edge and from the other pieces. */
 	const MARGIN = 5;
 	const GAP = 4;

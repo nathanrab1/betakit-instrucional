@@ -6,6 +6,13 @@ export const PRINT_MESSAGE = 'betakit:print-3d';
 
 /** The room inside the printer's glass door where the pieces grow, in pixels: as wide as the door, up to the nozzle. */
 export const PRINT_AREA = { width: 30, height: 12 };
+/** The app's bed side, in millimetres. */
+export const BED_SIDE = 200;
+/**
+ * Pieces print at twice their scale on the printer: at scale the bed's whole side would span the glass (0.15 printer
+ * pixels a millimetre), which left a small piece a dot; doubled, 0.3, its shape shows.
+ */
+const PIXELS_PER_MM = (2 * PRINT_AREA.width) / BED_SIDE;
 
 /**
  * The pieces seen from the front, already in the printer's pixels: `pixels` holds `width × height` palette indices,
@@ -21,8 +28,8 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const MAX_PALETTE = 64;
 
 /**
- * Draws the pieces as seen from the front of the bed, scaled together to fill the printer's glass, sitting on its
- * bed and centred. Pieces further back are drawn first, so the front ones cover them.
+ * Draws the pieces as seen from the front of the bed, at one fixed scale (`PIXELS_PER_MM`), sitting on its bed and centred;
+ * only pieces too tall for the glass shrink to fit it. Pieces further back are drawn first, so the front ones cover them.
  */
 export function printSilhouette(pieces: PrintedPiece[]): PrintJob {
 	const { width, height } = PRINT_AREA;
@@ -47,7 +54,7 @@ export function printSilhouette(pieces: PrintedPiece[]): PrintJob {
 		}
 	}
 
-	const scale = Math.min(width / Math.max(right - left, 1e-6), height / Math.max(top, 1e-6));
+	const scale = Math.min(PIXELS_PER_MM, width / Math.max(right - left, 1e-6), height / Math.max(top, 1e-6));
 	const offset = (width - (right - left) * scale) / 2;
 	const colours = new Map<string, number>();
 	const ordered = [...pieces].sort((a, b) => b.y - a.y);

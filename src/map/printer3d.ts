@@ -7,7 +7,7 @@ const PRINTER_ITEM = 'closed_printer';
 
 /**
  * Places inside the printer drawing, in pixels from its top-left tile (see `design/impressao3d/propostas/impressora.html`,
- * option 3): the glass behind the door, the gantry line, the print head with its nozzle, the yellow piece drawn on the
+ * option 3): the glass behind the door, the gantry line, the print head with its nozzle, the empty
  * bed, and the room where printed pieces grow, whose last row sits on the bed.
  */
 const GLASS = 0xcfe0f5;
@@ -20,7 +20,6 @@ const PURPLE = 0x6d18ff;
 const GANTRY = { x: 14, y: 14, width: 30 };
 const HEAD = { x: 25, y: 13, width: 9, height: 7 };
 const NOZZLE = { dx: 3, y: 20, width: 2, height: 2 };
-const DRAWN_PIECE = { x: 26, y: 28, width: 7, height: 6 };
 const AREA = { x: 14, bottom: 33 };
 /** The head's left edge stays inside the glass. */
 const HEAD_MIN_X = 14;
@@ -195,7 +194,7 @@ export class Printer3d {
 	}
 
 	/**
-	 * The glass cleared of the piece, head and gantry drawn in the tiles, the finished layers below `done`, the layer
+	 * The glass cleared of the head and gantry drawn in the tiles, the finished layers below `done`, the layer
 	 * being printed up to the nozzle (in the direction it sweeps), then the gantry and the head where `head` puts them.
 	 */
 	private draw(done: number, sweep: { column: number; forward: boolean } | null, head: { x: number; y: number }): void {
@@ -212,7 +211,6 @@ export class Printer3d {
 		const top = AREA.bottom - job.height + 1;
 		g.clear();
 		g.fillStyle(GLASS, 1);
-		g.fillRect(ox + DRAWN_PIECE.x, oy + DRAWN_PIECE.y, DRAWN_PIECE.width, DRAWN_PIECE.height);
 		g.fillRect(ox + HEAD.x, oy + HEAD.y, HEAD.width, NOZZLE.y + NOZZLE.height - HEAD.y);
 		g.fillRect(ox + GANTRY.x, oy + GANTRY.y, GANTRY.width, 1);
 		g.fillStyle(GLASS_SHINE, 1);

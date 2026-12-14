@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- The 3D printer no longer always shows a small yellow piece on its bed: the bed is empty until a print. The printed pieces are drawn at one fixed scale, twice the real one (a 200 mm bed would span the glass at the real one), instead of stretched to fill the glass, so a small piece prints small; only pieces that would not fit shrink. The options are in `design/impressao3d/propostas/5-tamanho-peca.png` (the owner chose 1, the real scale, then asked for twice it, option 2).
 - The map draws less: while nothing moves (the avatar, the camera, a laser cut or a 3D print) for 0.6 s it draws 30 frames a second instead of every display frame, and anything moving brings the full rate back; while a station's dialog is open it does not draw at all, and wakes where it left off when the dialog closes.
 - A station's app keeps no animation running behind the map once its dialog closes: the map tells its frame when the dialog shows or hides (`betakit:frame-shown`), so the video game pauses and goes on when reopened, the electronics bench's motors stop turning, and a rolling marble stops. Before, a game played once kept drawing about 60 times a second, unseen, until the page was reloaded.
 - No more hitch in the avatar's first steps: the shaders Phaser builds the first time a batch draws from a new number of textures are all built at load, with hidden images drawn under the grass.
