@@ -105,6 +105,8 @@ function createMarkerTexture(scene: Phaser.Scene): void {
  */
 export class StationHighlight {
 	private readonly lit: Phaser.GameObjects.Image | null = null;
+	/** Further strips of the lightened copy, made by `split`. */
+	private strips: Phaser.GameObjects.Image[] = [];
 	private readonly marker: Phaser.GameObjects.Image;
 	private markerY: number;
 	private active = false;
@@ -145,12 +147,42 @@ export class StationHighlight {
 
 		this.active = active;
 		this.lit?.setVisible(active);
+
+		for (const strip of this.strips) {
+			strip.setVisible(active);
+		}
+
 		this.marker.setVisible(active);
 	}
 
 	/** Moves the lightened copy to another depth, for an item drawn in front of or behind the avatar by turns. */
 	setDepth(depth: number): void {
 		this.lit?.setDepth(depth);
+
+		for (const strip of this.strips) {
+			strip.setDepth(depth);
+		}
+
+	}
+
+	/**
+	 * Cuts the lightened copy into upright strips (x and width in pixels from the item's left), for an item drawn as
+	 * strips each sorted against the avatar on its own line. Returns them in order, for their depths to follow the item's.
+	 */
+	split(strips: { x: number; width: number }[]): Phaser.GameObjects.Image[] {
+		const lit = this.lit;
+
+		if (!lit || this.removed) {
+			return [];
+		}
+
+		const images = strips.map((strip, index) => {
+			const image = index === 0 ? lit : lit.scene.add.image(lit.x, lit.y, lit.texture.key).setOrigin(0, 0).setDepth(lit.depth).setVisible(this.active);
+			image.setCrop(strip.x, 0, strip.width, lit.height);
+			return image;
+		});
+		this.strips.push(...images.slice(1));
+		return images;
 	}
 
 	/** Moves the marker so its tip sits just above (`x`, `top`), for an item that moves, such as the garden birds. */
@@ -180,6 +212,11 @@ export class StationHighlight {
 
 		this.removed = true;
 		this.lit?.destroy();
+
+		for (const strip of this.strips) {
+			strip.destroy();
+		}
+
 		this.marker.destroy();
 	}
 

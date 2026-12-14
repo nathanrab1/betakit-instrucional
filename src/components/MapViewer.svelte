@@ -121,6 +121,12 @@
 	let balanceLoaded = $state(false);
 	let balanceDialog: HTMLDialogElement | undefined = $state();
 	let balanceFrame: HTMLIFrameElement | undefined = $state();
+	/** The idea table in the Criatividade: near it, and the idea generator open; it stays loaded once opened. */
+	let ideasNear = $state(false);
+	let ideasOpen = $state(false);
+	let ideasLoaded = $state(false);
+	let ideasDialog: HTMLDialogElement | undefined = $state();
+	let ideasFrame: HTMLIFrameElement | undefined = $state();
 	/** The "mapa" window: the map in small with each place's symbol; a click on a place goes there. */
 	let mapOpen = $state(false);
 	let mapDialog: HTMLDialogElement | undefined = $state();
@@ -292,7 +298,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -481,6 +487,14 @@
 
 					if (state.busy) {
 						marbleLoaded = true;
+					}
+				},
+				onIdeasChange: (state) => {
+					ideasNear = state.near;
+					ideasOpen = state.busy;
+
+					if (state.busy) {
+						ideasLoaded = true;
 					}
 				},
 				onBalanceChange: (state) => {
@@ -862,6 +876,31 @@
 		}
 	});
 
+	function useIdeas(): void {
+		session?.useIdeas();
+	}
+
+	/** The idea generator dialog's close event: the avatar can walk again. */
+	function closeIdeas(): void {
+		session?.closeIdeas();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = ideasDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (ideasOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => ideasFrame?.focus());
+		} else if (!ideasOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function useNoticeBoard(): void {
 		session?.useNoticeBoard();
 	}
@@ -1130,6 +1169,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && ideasNear && !ideasOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useIdeas}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 7h6v10H3zM9 5h6v12H9zM15 7h6v10h-6zM11 9h2v3h-2M12 14v1" />
+				</svg>
+				gerar ideia
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && boardNear && !boardOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useNoticeBoard}>
@@ -1306,6 +1355,19 @@
 		</header>
 		{#if balanceLoaded}
 			<iframe class="computer-screen" bind:this={balanceFrame} src={publicUrl('equilibrio/')} title="jogo de equilíbrio"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={ideasDialog} aria-labelledby="ideas-title" onclose={closeIdeas}>
+		<header class="computer-bar">
+			<h2 id="ideas-title">gerador de ideias</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => ideasDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if ideasLoaded}
+			<iframe class="computer-screen" bind:this={ideasFrame} src={publicUrl('ideias/')} title="gerador de ideias"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={boardDialog} aria-labelledby="board-title" onclose={closeNoticeBoard}>

@@ -4,7 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
-import { CAT_HIGHLIGHT_RECT, HouseCat } from './houseCat';
+import { CAT_HIGHLIGHT_RECT, HouseCat, type SortedItem } from './houseCat';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
 import { Station, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
@@ -95,6 +95,7 @@ type MapHooks = {
 	onNoticeBoardChange?: (state: StationState) => void;
 	onMarbleChange?: (state: StationState) => void;
 	onBalanceChange?: (state: StationState) => void;
+	onIdeasChange?: (state: StationState) => void;
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
@@ -127,6 +128,11 @@ const BEAT_SYNTH_ITEM = 'beat_synth';
 /** The cardboard box in the Papelão room that the house cat gets into. */
 const CAT_BOX_ITEM = 'cat_box';
 const BEAT_SYNTH_TILES = { columns: 2, rows: 1 };
+/** Value of the `item` tile property of the idea table in the middle of the Criatividade room (2 × 2 tiles, free-standing). */
+const IDEA_TABLE_ITEM = 'idea_table';
+const IDEA_TABLE_TILES = { columns: 2, rows: 2 };
+/** In pixels from the idea table's top, the line of its front edge: an avatar whose feet are above it walks behind it. */
+const IDEA_TABLE_BASE = 52;
 /** Value of the `item` tile property of the sewing bench in the Criatividade room (2 × 1 tiles, against the east wall). */
 const SEWING_BENCH_ITEM = 'sewing_bench';
 const SEWING_BENCH_TILES = { columns: 2, rows: 1 };
@@ -162,12 +168,14 @@ const ROUND_TABLE_BASE = 90;
  * against any stool reaches it, and a tap on any of them walks there.
  */
 const ROUND_TABLE_BODY = { x: 0, y: 16, width: 128, height: 104 };
+/** The back stool's top edge, in pixels from the group's top: the marker floats just above it. */
+const ROUND_TABLE_TOP = 25;
 /**
- * Where the balance game's pieces stand on the tabletop (`drawBalanceShapes`), in pixels from the group's top left:
- * only they lighten when near, and the marker floats just above them.
+ * Where the balance game's pieces stand on the tabletop (`drawBalanceShapes`), in pixels from the group's top left.
+ * When near, the whole table and its stools lighten, the pieces with them.
  */
 const ROUND_TABLE_SHAPES = { x: 55, y: 45, ...BALANCE_SHAPES_SIZE };
-/** The strip whose depth the tabletop's glow follows: the middle one, in front of the front stool. */
+/** The strip whose depth the pieces follow: the middle one, in front of the front stool. */
 const ROUND_TABLE_MIDDLE_STRIP = 2;
 const BALANCE_SHAPES_TEXTURE = 'balance-shapes';
 const BALANCE_SHAPES_LIT_TEXTURE = 'balance-shapes-lit';
@@ -301,6 +309,10 @@ export type MakerspaceSession = {
 	useMarble: () => void;
 	/** Ends a marble run session and lets the avatar walk again. */
 	closeMarble: () => void;
+	/** At the idea table: opens the idea generator, reported as `busy` through `onIdeasChange`. */
+	useIdeas: () => void;
+	/** Ends an idea generator session and lets the avatar walk again. */
+	closeIdeas: () => void;
 	/** At the round table: opens the balance game, reported as `busy` through `onBalanceChange`. */
 	useBalance: () => void;
 	/** Ends a balance game session and lets the avatar walk again. */
@@ -341,14 +353,10 @@ const JOYSTICK_DEAD_ZONE = 10;
 /** A touch held still this long, in milliseconds, shows the joystick without a drag. */
 const JOYSTICK_HOLD_MS = 250;
 const FOLLOW_RESPONSE = 8;
-/** World-pixel padding around a room when the camera frames it. */
-const ROOM_FRAME_MARGIN = 24;
-const FRAME_EDGE = 16;
-const FRAME_CONTROL = 56;
 /**
- * A phone-sized screen, by its shorter side in CSS pixels. There a room is not framed whole: the camera comes
- * closer, at its own default zoom, centred on the avatar, and follows it through the room. Larger screens keep
- * the whole-room frame.
+ * A phone-sized screen, by its shorter side in CSS pixels. There the garden and the rooms are seen closer
+ * (`COMPACT_VIEW_HEIGHT`); a larger screen sees them at `GARDEN_VIEW_HEIGHT`. On both, a room is never framed whole:
+ * the view keeps the garden's zoom, centred on the avatar, and follows it through the room.
  */
 const COMPACT_SCREEN = 500;
 /** On a phone-sized screen, a room view shows this many world pixels of height, about nine tiles. */
@@ -467,10 +475,7 @@ class MapCamera {
 	private userAdjusted = false;
 	private roomBounds: RoomBounds | null = null;
 	private roomCeiling = 0;
-	/**
-	 * The room view keeps the garden's zoom and follows the avatar, instead of framing the room: set when walking in
-	 * from the garden into a room whose frame would zoom out (on a larger screen; a phone always follows).
-	 */
+	/** The room view keeps the garden's zoom and follows the avatar: set whenever a room is shown or walked into. */
 	private roomFollows = false;
 	private anim: CameraAnim | null = null;
 	/** The visit opened on the whole house and the avatar has not walked yet: its first step starts `beginIntroZoom`. */
@@ -575,51 +580,26 @@ class MapCamera {
 		this.followSuspended = true;
 	}
 
+	/**
+	 * The avatar walked through a door into a room. A room is seen at the garden's zoom on every screen (a phone's
+	 * is closer), never framed whole: the view keeps its zoom, with no camera move, and goes on following the avatar.
+	 */
 	walkToRoom(bounds: RoomBounds): void {
 		this.introPending = false;
-		const fromGarden = this.mode === 'overview';
 		this.mode = 'room';
 		this.userAdjusted = false;
 		this.followHeld = false;
-		// On a phone-sized screen the room view follows the avatar from the start.
-		this.followSuspended = !compactScreen();
-		this.roomFollows = false;
+		this.followSuspended = false;
+		this.roomFollows = true;
 		this.roomBounds = bounds;
-		const frame = this.composeRoomFrame();
-		this.roomCeiling = frame.zoom;
+		this.roomCeiling = this.composeRoomFrame().zoom;
 		this.refreshMax();
-
-		// A room wider than the garden view is never framed whole: it is seen at the garden's zoom, the one the visit
-		// starts with, and the view follows the avatar through it. Walking in from the garden needs no camera move;
-		// walking in from a closer room, such as back into the Copa, eases out to that zoom with the walking camera move.
-		const garden = compactScreen() ? null : this.composeGardenFrame();
-
-		if (garden && frame.zoom < garden.zoom) {
-			this.stopAnimExceptIntro();
-			this.roomFollows = true;
-			this.followSuspended = false;
-
-			if (!fromGarden) {
-				this.startAnim(`garden-zoom:${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`, garden);
-			}
-
-			return;
-		}
-
-		// On a phone-sized screen the zoom is the same everywhere: walking through a door keeps the current view
-		// and goes on following the avatar, without a camera move.
-		if (compactScreen()) {
-			this.stopAnimExceptIntro();
-			return;
-		}
-
-		this.startAnim(`room:${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`, frame);
+		this.stopAnimExceptIntro();
 	}
 
 	/**
-	 * The avatar walked out of a room into the garden: the garden view, with no fade and no zoom move. A room seen at
-	 * the garden's zoom (`roomFollows`), and every room on a phone-sized screen, keeps the current view and goes on
-	 * following; any other room switches to the garden view at once.
+	 * The avatar walked out of a room into the garden: the room was seen at the garden's zoom (`roomFollows`), so the
+	 * view stays as it is and goes on following, with no fade and no zoom move.
 	 */
 	walkToOverview(): void {
 		if (!compactScreen() && !this.roomFollows) {
@@ -665,13 +645,13 @@ class MapCamera {
 
 	showRoom(bounds: RoomBounds): void {
 		this.introPending = false;
-		this.roomFollows = false;
 		this.anim = null;
 		this.mode = 'room';
 		this.userAdjusted = false;
 		this.followHeld = false;
-		// On a phone-sized screen the room view follows the avatar from the start.
-		this.followSuspended = !compactScreen();
+		// The room is seen at the garden's zoom, around the avatar, and the view follows it from the start.
+		this.followSuspended = false;
+		this.roomFollows = true;
 		this.roomBounds = bounds;
 		const frame = this.composeRoomFrame();
 		this.roomCeiling = frame.zoom;
@@ -763,8 +743,7 @@ class MapCamera {
 	resumeFollow(): void {
 		const camera = this.scene.cameras.main;
 
-		// A framed room at its own zoom or wider shows the whole room, so it needs no follow; a room seen at the
-		// garden's zoom (`roomFollows`) always follows again.
+		// A room seen at the garden's zoom (`roomFollows`, every room now) always follows again.
 		if (this.mode === 'room' && !compactScreen() && !this.roomFollows && camera.zoomX <= this.roomCeiling * 1.05) {
 			return;
 		}
@@ -1134,58 +1113,9 @@ class MapCamera {
 		return compactScreen() ? COMPACT_AVATAR_DROP : 0;
 	}
 
+	/** A room's view: the garden view around the avatar (`composeGardenFrame`), so entering a room never zooms. */
 	private composeRoomFrame(): CameraFrame {
-		const camera = this.scene.cameras.main;
-		this.updateLimits(camera.width, camera.height);
-		const bounds = this.roomBounds;
-
-		if (!bounds || camera.width < 1 || camera.height < 1) {
-			return this.composeOverviewFrame();
-		}
-
-		if (compactScreen()) {
-			const target = this.target?.() ?? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-			const zoom = Math.max(this.fitZoom, camera.height / COMPACT_VIEW_HEIGHT);
-			return { zoom, centerX: target.x, centerY: target.y - this.avatarDrop() };
-		}
-
-		const rect = {
-			x: bounds.x - ROOM_FRAME_MARGIN,
-			y: bounds.y - ROOM_FRAME_MARGIN,
-			width: bounds.width + ROOM_FRAME_MARGIN * 2,
-			height: bounds.height + ROOM_FRAME_MARGIN * 2,
-		};
-		const width = camera.width;
-		const height = camera.height;
-		const inset = this.frameInset(width, height);
-		const usableWidth = Math.max(1, width - inset.left - inset.right);
-		const usableHeight = Math.max(1, height - inset.top - inset.bottom);
-		const zoomFull = Math.min(width / rect.width, height / rect.height);
-		const zoomInset = Math.min(usableWidth / rect.width, usableHeight / rect.height);
-		const zoom = zoomInset >= this.fitZoom ? zoomInset : Math.max(this.fitZoom, zoomFull);
-		const fittedToInset = zoomInset >= this.fitZoom;
-		const screenX = fittedToInset ? inset.left + usableWidth / 2 : width / 2;
-		const screenY = fittedToInset ? inset.top + usableHeight / 2 : height / 2;
-		const roomCenterX = rect.x + rect.width / 2;
-		const roomCenterY = rect.y + rect.height / 2;
-
-		return {
-			zoom,
-			centerX: roomCenterX - (screenX - width / 2) / zoom,
-			centerY: roomCenterY - (screenY - height / 2) / zoom,
-		};
-	}
-
-	private frameInset(_width: number, height: number): { top: number; right: number; bottom: number; left: number } {
-		let top = FRAME_EDGE + FRAME_CONTROL;
-		let bottom = FRAME_EDGE + FRAME_CONTROL;
-
-		if (top + bottom > height * 0.45) {
-			top = height * 0.12;
-			bottom = height * 0.12;
-		}
-
-		return { top, right: FRAME_EDGE, bottom, left: FRAME_EDGE };
+		return this.roomBounds ? this.composeGardenFrame() : this.composeOverviewFrame();
 	}
 
 	private applyFrame(frame: CameraFrame): void {
@@ -1459,11 +1389,13 @@ class MakerspaceScene extends Phaser.Scene {
 	private garmentTextures = 0;
 	private sewingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The table and its stools as upright strips of one texture (`ROUND_TABLE_STRIPS`), each sorted on its own line. */
-	private tableSort: { image: Phaser.GameObjects.Image; baseY: number }[] = [];
+	private tableSort: { image: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image | undefined; left: number; right: number; baseY: number }[] = [];
 	private tableDepths = { front: 0, back: 0 };
-	/** The round table: near it, the balance game opens. Its tabletop's glow is sorted with the table's middle strip. */
+	/** The round table: near it, the balance game opens. Its glow is cut into the table's strips, each sorted with its own. */
 	private table: Station | undefined;
-	private tableGlow: StationHighlight | undefined;
+	/** The idea table in the Criatividade room, drawn as an image sorted against the avatar. */
+	private ideas: Station | undefined;
+	private ideasSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The balance game's pieces on the tabletop, lightened while the table answers. */
 	private tableShapes: Phaser.GameObjects.Image | undefined;
 	private noticeBoard: Station | undefined;
@@ -1815,6 +1747,53 @@ class MakerspaceScene extends Phaser.Scene {
 				this.beats = beats;
 			}
 
+			const ideaTile = findItemTile(mapData, IDEA_TABLE_ITEM);
+
+			if (ideaTile) {
+				const avatar = this.avatar;
+				// The table stands free in the middle of the room and opens from any side.
+				const area = {
+					x: ideaTile.x,
+					y: ideaTile.y,
+					width: ideaTile.width * IDEA_TABLE_TILES.columns,
+					height: ideaTile.height * IDEA_TABLE_TILES.rows,
+				};
+				const ideasGlow = new StationHighlight(this, map, area, highlightDepth, 'idea-table');
+				this.highlights.push(ideasGlow);
+				// Like the sewing bench, the table leaves its tile layer for an image sorted against the avatar each
+				// frame, so an avatar above it walks behind it.
+				const ideasImage = this.itemImage(map, area, 'idea-table');
+
+				if (ideasImage) {
+					for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+						map.removeTileAtWorldXY(area.x + dx * ideaTile.width + 1, area.y + dy * ideaTile.height + 1, true, false, undefined, 'Furniture');
+					}
+
+					this.ideasSort = {
+						image: ideasImage,
+						glow: ideasGlow,
+						baseY: area.y + IDEA_TABLE_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				const ideas: Station = new Station(
+					avatar,
+					area,
+					() => {
+						ideas.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						ideasGlow.setActive(state.near && !state.busy);
+						this.hooks.onIdeasChange?.(state);
+					},
+					'around',
+				);
+				this.ideas = ideas;
+			}
+
 			const sewingTile = findItemTile(mapData, SEWING_BENCH_ITEM);
 
 			if (sewingTile) {
@@ -1899,12 +1878,12 @@ class MakerspaceScene extends Phaser.Scene {
 					height: tableTile.height * ROUND_TABLE_TILES.rows,
 				};
 				const avatar = this.avatar;
-				// Made before the table leaves its tile layer: the glow copies the tiles.
-				// Its region is on the plain white tabletop, under the pieces, so only the marker shows; the pieces lighten on
-				// their own.
-				const tableGlow = new StationHighlight(this, map, area, highlightDepth, 'round-table', ROUND_TABLE_SHAPES);
+				// Made before the table leaves its tile layer: the glow copies the tiles, the whole table and its stools; the
+				// pieces lighten on their own.
+				const tableGlow = new StationHighlight(this, map, area, highlightDepth, 'round-table');
+				// The marker floats just above the back stool, not over the empty top of the tiles.
+				tableGlow.placeMarker(area.x + area.width / 2, area.y + ROUND_TABLE_TOP);
 				this.highlights.push(tableGlow);
-				this.tableGlow = tableGlow;
 				const table: Station = new Station(
 					avatar,
 					{
@@ -1947,10 +1926,11 @@ class MakerspaceScene extends Phaser.Scene {
 					}
 
 					this.tableDepths = { front: avatarDepth + 0.2, back: highlightDepth - 0.01 };
+					const glows = tableGlow.split(ROUND_TABLE_STRIPS);
 					this.tableSort = ROUND_TABLE_STRIPS.map((strip, index) => {
 						const image = index === 0 ? tableImage : this.add.image(area.x, area.y, tableImage.texture.key).setOrigin(0, 0);
 						image.setCrop(strip.x, 0, strip.width, area.height);
-						return { image, baseY: area.y + strip.base };
+						return { image, glow: glows[index], left: area.x + strip.x, right: area.x + strip.x + strip.width, baseY: area.y + strip.base };
 					});
 				}
 			}
@@ -2217,6 +2197,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet?.destroy();
 				this.beats?.destroy();
 				this.sewing?.destroy();
+				this.ideas?.destroy();
 				this.printer?.destroy();
 				this.noticeBoard?.destroy();
 				this.pegboard?.destroy();
@@ -2250,6 +2231,7 @@ class MakerspaceScene extends Phaser.Scene {
 		this.cabinet?.update(neighbours);
 		this.beats?.update();
 		this.sewing?.update(criatividade);
+		this.ideas?.update();
 		// The cork board stands over the marble pegboard in the Sala / Cozinha, near the round table: where two reach the
 		// avatar, only the closer one answers.
 		const sala = [this.noticeBoard, this.pegboard, this.table].filter((station) => station !== undefined);
@@ -2260,6 +2242,13 @@ class MakerspaceScene extends Phaser.Scene {
 
 		if (this.totemSort && this.avatar) {
 			const sort = this.totemSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.005);
+		}
+
+		if (this.ideasSort && this.avatar) {
+			const sort = this.ideasSort;
 			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
 			sort.image.setDepth(depth);
 			sort.glow.setDepth(depth + 0.005);
@@ -2276,14 +2265,15 @@ class MakerspaceScene extends Phaser.Scene {
 			const feet = this.avatar.pose().y;
 
 			for (const part of this.tableSort) {
-				part.image.setDepth(feet < part.baseY ? this.tableDepths.front : this.tableDepths.back);
+				const depth = feet < part.baseY ? this.tableDepths.front : this.tableDepths.back;
+				part.image.setDepth(depth);
+				part.glow?.setDepth(depth + 0.004);
 			}
 
 			const middle = this.tableSort[ROUND_TABLE_MIDDLE_STRIP];
 
 			if (middle) {
-				// The pieces stand on the table, over its plain glow.
-				this.tableGlow?.setDepth(middle.image.depth + 0.004);
+				// The pieces stand on the table, over its glow.
 				this.tableShapes?.setDepth(middle.image.depth + 0.005);
 			}
 		}
@@ -2322,7 +2312,7 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		if (this.cat && this.catGlow) {
-			this.cat.update(delta, this.furnitureStations());
+			this.cat.update(delta, this.furnitureStations(), this.sortedItems());
 			const spot = this.cat.markerSpot();
 			this.catGlow.placeMarker(spot.x, spot.top);
 		}
@@ -2582,6 +2572,40 @@ class MakerspaceScene extends Phaser.Scene {
 
 	useBalance(): void {
 		this.table?.start();
+	}
+
+	useIdeas(): void {
+		this.ideas?.start();
+	}
+
+	/** Ends an idea generator session: the avatar can walk again. */
+	closeIdeas(): void {
+		if (!this.ideas?.isBusy) {
+			return;
+		}
+
+		this.ideas.setBusy(false);
+		this.avatar?.resume();
+	}
+
+	/** The furniture sorted against the avatar, as it stands this frame, for the cat to be sorted against it too. */
+	private sortedItems(): SortedItem[] {
+		const items: SortedItem[] = [];
+		const add = (image: Phaser.GameObjects.Image, baseY: number, left = image.x, right = image.x + image.width): void => {
+			items.push({ left, right, top: image.y, baseY, depth: image.depth });
+		};
+
+		for (const sort of [this.totemSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort]) {
+			if (sort) {
+				add(sort.image, sort.baseY);
+			}
+		}
+
+		for (const part of this.tableSort) {
+			add(part.image, part.baseY, part.left, part.right);
+		}
+
+		return items;
 	}
 
 	/** Ends a balance game session: the avatar can walk again. */
@@ -3116,6 +3140,8 @@ export function createMakerspaceGame(
 		useMarble: () => scene.useMarble(),
 		closeMarble: () => scene.closeMarble(),
 		useBalance: () => scene.useBalance(),
+		useIdeas: () => scene.useIdeas(),
+		closeIdeas: () => scene.closeIdeas(),
 		closeBalance: () => scene.closeBalance(),
 		useTutorial: () => scene.useTutorial(),
 		closeTutorial: () => scene.closeTutorial(),

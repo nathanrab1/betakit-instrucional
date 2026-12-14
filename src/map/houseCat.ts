@@ -205,6 +205,21 @@ const AREA_WIDTH = 20;
 const AREA_HEIGHT = 14;
 /** The cat is drawn this far above or below the avatar's depth, by whether it stands in front of it or behind. */
 const DEPTH_STEP = 0.1;
+/** How far the cat is drawn under a sorted item it stands behind, or over (above its glow and drawings) one it stands in front of. */
+const BEHIND_ITEM = 0.003;
+const BEFORE_ITEM = 0.008;
+
+/**
+ * Furniture drawn as an image sorted against the avatar (the pegboard, the round table's strips…): its span in map
+ * pixels, its line (an avatar whose feet are above it walks behind it) and the depth it has this frame.
+ */
+export interface SortedItem {
+	left: number;
+	right: number;
+	top: number;
+	baseY: number;
+	depth: number;
+}
 /** A place off the map, so the shared highlight finds no furniture tiles to lighten: the cat lightens itself. */
 export const CAT_HIGHLIGHT_RECT: StationRect = { x: -64, y: -64, width: 16, height: 16 };
 
@@ -281,6 +296,8 @@ export class HouseCat {
 	private readonly boxSpot: RoutePoint | null;
 	private readonly boxFront: RoutePoint | null;
 	private lit = false;
+	/** Whether the cat stands behind sorted furniture, which hides its snores too. */
+	private behindItem = false;
 	private removed = false;
 	private readonly still = reducedMotion();
 
@@ -334,7 +351,7 @@ export class HouseCat {
 	 * `delta` moves a walking or running cat along its route. `others` are the furniture stations: where any of
 	 * them reaches the avatar, the cat does not answer, so one place never offers two actions.
 	 */
-	update(delta: number, others: readonly Station[]): void {
+	update(delta: number, others: readonly Station[], items: readonly SortedItem[] = []): void {
 		if (this.removed) {
 			return;
 		}
@@ -354,7 +371,27 @@ export class HouseCat {
 		}
 
 		const front = this.y > this.avatar.pose().y;
-		this.sprite.setDepth(this.depth + (front ? DEPTH_STEP : -DEPTH_STEP));
+		let depth = this.depth + (front ? DEPTH_STEP : -DEPTH_STEP);
+		// Furniture is sorted against the avatar only: the cat over or behind one of them follows its line too, so it
+		// walks behind the pegboard like the avatar and not over it.
+		const half = this.sprite.width / 2;
+		this.behindItem = false;
+		const top = this.sprite.y - this.sprite.height;
+
+		for (const item of items) {
+			if (this.sprite.x + half <= item.left || this.sprite.x - half >= item.right || this.y <= item.top || top >= item.baseY + 32) {
+				continue;
+			}
+
+			if (this.y < item.baseY) {
+				depth = Math.min(depth, item.depth - BEHIND_ITEM);
+				this.behindItem = true;
+			} else {
+				depth = Math.max(depth, item.depth + BEFORE_ITEM);
+			}
+		}
+
+		this.sprite.setDepth(depth);
 		this.balloon?.setPosition(this.sprite.x, this.sprite.y - ART[this.pose].length - 1);
 		this.balloon?.setDepth(this.depth + DEPTH_STEP * 2);
 		this.placeArea();
@@ -417,7 +454,8 @@ export class HouseCat {
 		const headX = this.facing === 'right' ? this.x + 4 : this.x - 4;
 		const z = this.scene.add.image(Math.round(headX), Math.round(this.y - ART.sleep.length - 2), SNORE_TEXTURE);
 		z.setOrigin(0.5, 1);
-		z.setDepth(this.depth + DEPTH_STEP * 2);
+		// Asleep behind furniture, its snores are hidden with it.
+		z.setDepth(this.behindItem ? this.sprite.depth + BEHIND_ITEM / 3 : this.depth + DEPTH_STEP * 2);
 		this.scene.tweens.add({
 			targets: z,
 			y: z.y - 10,

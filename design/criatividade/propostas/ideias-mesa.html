@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>sala Criatividade — mesa do gerador de ideias</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px;max-width:1240px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:44px;font-size:15px}
+.pair{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Mesa do gerador de ideias</h1>
+<p class="lead">Uma mesa pequena (2 × 2 tiles) no meio da sala Criatividade, tiles 25–26 × 11–12, ao lado de onde o avatar aparece. Perto dela, “gerar ideia” abre o gerador: três cartas viradas sorteiam um material, uma ferramenta e um objetivo. Muda só o que fica em cima da mesa. À esquerda, ampliada; à direita, na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',Y='#FAD01D',GOLD='#E8C223',B='#0254FF',W='#FFFFFF',RED='#E2363A',GRN='#2E9E57',PURPLE='#6D18FF',DPURPLE='#5410C8',LG='#C9CCD3',MG='#9A98A2',DG='#5A5862',TOP='#F4F1E8',LIP='#D9D4C5',WOOD='#A0683C',DWOOD='#6B3A1E';
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+const box=(c,x,y,w,h,fill)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,fill);};
+// A question mark, 3 × 5.
+const ask=(c,x,y,col)=>{px(c,x,y,3,1,col);px(c,x+2,y+1,1,1,col);px(c,x+1,y+2,2,1,col);px(c,x+1,y+4,1,1,col);};
+// The table: a light top seen from above, its front edge, two legs and a shadow; the objects stand on it.
+function table(c){
+ px(c,4,58,56,3,'rgba(13,14,18,.22)');
+ box(c,6,50,5,10,MG);box(c,53,50,5,10,MG);
+ box(c,2,30,60,22,TOP);px(c,3,48,58,3,LIP);px(c,2,51,60,1,INK);
+}
+// A card lying on its back: purple with a white border and a yellow question mark.
+function card(c,x,y,w=12,h=16,tilt=0){
+ box(c,x,y,w,h,PURPLE);px(c,x+2,y+2,w-4,h-4,W);px(c,x+3,y+3,w-6,h-6,PURPLE);ask(c,x+Math.floor(w/2)-1,y+Math.floor(h/2)-2,Y);
+}
+// A lit bulb, 7 wide, with its grey base and rays.
+function bulb(c,cx,top){
+ const rows=['0011100','0111110','1111111','1111111','1111111','0111110','0011100'];
+ const on=(yy,xx)=>rows[yy]?.[xx]==='1';
+ rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')px(c,cx-3+x,top+y,1,1,Y);}));
+ for(let y=-1;y<=rows.length;y++)for(let x=-1;x<=7;x++){if(!on(y,x)&&(on(y-1,x)||on(y+1,x)||on(y,x-1)||on(y,x+1)))px(c,cx-3+x,top+y,1,1,INK);}
+ px(c,cx-1,top+1,1,2,W);
+ px(c,cx-1,top+7,3,1,MG);px(c,cx-1,top+8,3,1,DG);px(c,cx-1,top+9,3,1,MG);
+ px(c,cx,top-3,1,1,GOLD);px(c,cx-5,top-1,1,1,GOLD);px(c,cx+5,top-1,1,1,GOLD);px(c,cx-6,top+3,1,1,GOLD);px(c,cx+6,top+3,1,1,GOLD);
+}
+const DRAW={
+ // 1. Three cards in a row, on their backs, waiting to be turned.
+ cartas(c){table(c);card(c,9,32);card(c,26,32);card(c,43,32);},
+ // 2. A small purple machine: three windows where the cards turn, a yellow crank on its side and a bulb on top.
+ maquina(c){table(c);
+  box(c,10,20,40,26,PURPLE);px(c,11,21,38,3,'#8A4BFF');px(c,11,42,38,3,DPURPLE);
+  [13,25,37].forEach(x=>{box(c,x,27,10,12,W);ask(c,x+3,30,PURPLE);});
+  px(c,50,30,5,2,INK);px(c,50,31,4,1,MG);box(c,53,24,3,8,MG);box(c,52,21,5,5,Y);
+  px(c,29,17,2,3,INK);bulb(c,30,6);},
+ // 3. An open chest of ideas: a yellow box with a "?" on its front, a bulb and cards springing out of it.
+ bau(c){table(c);
+  card(c,13,16,10,13);card(c,39,16,10,13);
+  box(c,12,28,40,18,Y);px(c,13,29,38,3,GOLD);px(c,13,42,38,3,GOLD);box(c,10,24,44,6,'#F28C28');
+  box(c,27,33,10,10,W);ask(c,31,35,PURPLE);px(c,31,40,1,1,PURPLE);
+  bulb(c,32,10);},
+ // 4. A fan of three cards in the colours of the categories, already turned, and a bulb above them.
+ leque(c){table(c);
+  box(c,12,30,12,16,RED);px(c,14,32,8,2,W);px(c,14,36,6,1,W);px(c,14,38,7,1,W);
+  box(c,26,27,12,16,B);px(c,28,29,8,2,W);px(c,28,33,6,1,W);px(c,28,35,7,1,W);
+  box(c,40,30,12,16,GRN);px(c,42,32,8,2,W);px(c,42,36,6,1,W);px(c,42,38,7,1,W);
+  bulb(c,32,10);},
+};
+const OPTIONS=[
+ {n:'1',k:'cartas',title:'Três cartas viradas',text:'Três cartas roxas de costas, com um ponto de interrogação amarelo, lado a lado na mesa: as mesmas do gerador.'},
+ {n:'2',k:'maquina',title:'Máquina de ideias',text:'Uma maquininha roxa com três janelas onde as cartas giram, uma manivela amarela do lado e uma lâmpada acesa em cima.'},
+ {n:'3',k:'bau',title:'Baú de ideias',text:'Uma caixa amarela aberta com um “?” na frente, e de dentro saltam duas cartas e uma lâmpada acesa.'},
+ {n:'4',k:'leque',title:'Cartas abertas e lâmpada',text:'Três cartas já viradas, uma de cada categoria (vermelha, azul e verde), embaixo de uma lâmpada acesa.'},
+];
+(async()=>{
+ const map=window.MAP ?? await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src=window.IMGS?.[t.name] ?? '../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const X0=22,Y0=8,C=12,R=9,S=1.5,AT=[25,11];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=64;DRAW[o.k](art.getContext('2d'));
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const big=document.createElement('canvas');big.width=224;big.height=224;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#DCE6F7';bc.fillRect(0,0,224,224);bc.drawImage(art,0,0,224,224);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;room.style.width=(C*32*S*0.62)+'px';const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  const pair=document.createElement('div');pair.className='pair';pair.append(big,room);d.append(pair);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>
