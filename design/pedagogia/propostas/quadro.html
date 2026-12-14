@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Quadro da Pedagogia</title>
+<style>
+@font-face{font-family:"Virgil";src:url("../../../src/assets/fonts/virgil/Virgil.woff2") format("woff2")}
+@font-face{font-family:"Montserrat";font-weight:400 700;src:url("../../../src/assets/fonts/montserrat/montserrat-latin.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0}body{background:#EEEADE;color:#3E3C44;font-family:Montserrat,sans-serif;width:1360px;padding:40px}
+h1{font-family:Virgil;font-weight:400;font-size:48px;color:#0D0E12;margin-bottom:8px}.lead{font-size:18px;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.opt{background:#fff;border:3px solid #0D0E12;box-shadow:8px 8px 0 #0D0E12;padding:18px;position:relative}
+.num{position:absolute;top:-3px;left:-3px;background:#FAD01D;border:3px solid #0D0E12;font:700 32px/1 Montserrat;color:#0D0E12;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+h2{font:700 20px Montserrat;color:#0D0E12;margin:0 0 4px 64px}.opt p{margin:0 0 14px 64px;min-height:44px;font-size:15px}
+.row{display:flex;gap:14px;align-items:flex-end;justify-content:center}canvas{display:block;image-rendering:pixelated;border:3px solid #0D0E12}
+</style></head><body>
+<h1>Quadro da Pedagogia</h1>
+<p class="lead">A mesma parede cinza curta, moldura e rodapé dos outros quadros, no canto de cima à esquerda da Pedagogia (tiles 22–23 × 16–17). Muda só a pintura. À esquerda, ampliado; à direita, na sala.</p>
+<div class="grid" id="grid"></div>
+<script>
+const INK='#0D0E12',RED='#E2363A',Y='#FAD01D',GOLD='#E8C223',B='#0254FF',W='#FFFFFF',G='#3E3C44',LG='#C9CCD3',MG='#9A9CA6',ORA='#F28C28',GRN='#2E9E57';
+// The painting's canvas inside the frame, in the 64 × 64 item: x 23–40, y 10–33 (as in the LED and laser paintings).
+const CV={x:23,y:10,w:18,h:24};
+const px=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+function poly(c,pts,col){
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ for(let y=Math.floor(Math.min(...ys));y<=Math.ceil(Math.max(...ys));y++)for(let x=Math.floor(Math.min(...xs));x<=Math.ceil(Math.max(...xs));x++){
+  const qx=x+.5,qy=y+.5;let inside=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [xi,yi]=pts[i],[xj,yj]=pts[j];if((yi>qy)!==(yj>qy)&&qx<(xj-xi)*(qy-yi)/(yj-yi)+xi)inside=!inside;}
+  if(inside)px(c,x,y,1,1,col);}
+}
+function line(c,x0,y0,x1,y1,col){const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));for(let k=0;k<=n;k++)px(c,Math.round(x0+(x1-x0)*k/n),Math.round(y0+(y1-y0)*k/n),1,1,col);}
+
+const PURPLE='#6D18FF',DB='#0240C8',CREAM='#E9D3B0',WOOD='#A0683C',DWOOD='#6B3A1E',BOARD='#2F5E4E',PINK='#F29BB0',LGREEN='#7CC86E';
+// An outlined box: ink edge, `col` inside.
+const box=(c,x,y,w,h,col)=>{px(c,x,y,w,h,INK);px(c,x+1,y+1,w-2,h-2,col);};
+const FONT={A:['010','101','111','101','101'],B:['110','101','110','101','110'],C:['011','100','100','100','011'],'1':['010','110','010','010','111'],'+':['000','010','111','010','000'],'2':['110','001','010','100','111'],'=':['000','111','000','111','000']};
+const text=(c,s,x,y,col)=>{[...s].forEach((ch,i)=>FONT[ch]?.forEach((r,yy)=>[...r].forEach((v,xx)=>{if(v==='1')px(c,x+i*4+xx,y+yy,1,1,col);})));};
+const bulb=(c,cx,top)=>{ // a yellow light bulb, 7 wide, with a gray screw base and rays
+ const rows=['0011100','0111110','1111111','1111111','1111111','0111110','0011100'];
+ rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')px(c,cx-3+x,top+y,1,1,Y);}));
+ // ink outline around the lit glass
+ for(let y=-1;y<=rows.length;y++)for(let x=-1;x<=7;x++){const on=(yy,xx)=>rows[yy]?.[xx]==='1';if(!on(y,x)&&(on(y-1,x)||on(y+1,x)||on(y,x-1)||on(y,x+1)))px(c,cx-3+x,top+y,1,1,INK);}
+ px(c,cx-1,top+7,3,1,MG);px(c,cx-1,top+8,3,1,G);px(c,cx-1,top+9,3,1,MG);px(c,cx,top+10,1,1,INK);
+ px(c,cx,top-3,1,1,GOLD);px(c,cx-5,top-1,1,1,GOLD);px(c,cx+5,top-1,1,1,GOLD);px(c,cx-6,top+3,1,1,GOLD);px(c,cx+6,top+3,1,1,GOLD);
+};
+const openBook=(c,x,y,cover)=>{ // an open book 16 wide, 10 tall, from (x, y)
+ box(c,x,y,8,9,W);box(c,x+8,y,8,9,W);px(c,x+1,y,6,1,INK);px(c,x+9,y,6,1,INK);
+ px(c,x,y,1,1,'transparent');
+ for(const ly of [2,4,6]){px(c,x+2,y+ly,4,1,LG);px(c,x+10,y+ly,4,1,LG);}
+ px(c,x-1,y+8,18,2,INK);px(c,x,y+8,16,1,cover);
+};
+
+const PAINT={
+ lousa(c){
+  px(c,23,12,18,15,DWOOD);px(c,24,13,16,13,BOARD);
+  text(c,'ABC',26,15,W);text(c,'1+1',26,21,'#D8E8D8');
+  px(c,23,27,18,2,DWOOD);px(c,35,26,3,1,W);
+ },
+ maca(c){
+  box(c,24,26,16,5,B);px(c,37,27,2,3,CREAM);box(c,25,22,14,5,Y);px(c,36,23,2,3,CREAM);
+  const rows=['0110110','1111111','1111111','1111111','0111110','0011100'];
+  rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')px(c,29+x,15+y,1,1,RED);}));
+  for(let y=-1;y<=6;y++)for(let x=-1;x<=7;x++){const on=(yy,xx)=>rows[yy]?.[xx]==='1';if(!on(y,x)&&(on(y-1,x)||on(y+1,x)||on(y,x-1)||on(y,x+1)))px(c,29+x,15+y,1,1,INK);}
+  px(c,30,16,1,2,'#F06A6D');px(c,32,12,1,3,DWOOD);px(c,33,12,3,2,GRN);
+ },
+ lapis(c){
+  // a ruler across the bottom and a pencil standing diagonally over it
+  box(c,23,26,18,5,Y);for(let x=25;x<40;x+=2)px(c,x,27,1,x%4===1?2:1,INK);
+  for(let k=0;k<13;k++){px(c,27+k,24-k,2,2,GOLD);}
+  for(let k=0;k<13;k++){px(c,26+k,24-k,1,1,INK);px(c,29+k,25-k,1,1,INK);}
+  px(c,39,11,2,2,PINK);px(c,25,25,2,1,CREAM);px(c,24,26,1,1,INK);
+ },
+ capelo(c){
+  // a graduation cap: a flat ink diamond, its cap below, a yellow tassel
+  for(let k=0;k<5;k++){px(c,32-2*k-1,15+k,4*k+2,1,INK);}
+  for(let k=0;k<4;k++){px(c,24+2*k,20+k,16-4*k,1,INK);}
+  box(c,27,21,10,6,G);px(c,28,21,8,1,INK);
+  px(c,32,17,1,1,Y);px(c,33,17,4,1,Y);px(c,37,17,1,8,Y);px(c,36,25,3,2,GOLD);
+ },
+ lampada(c){ bulb(c,32,14); },
+ planta(c){
+  box(c,27,24,10,8,'#C8643C');px(c,26,24,12,2,INK);px(c,27,24,10,1,'#E07A4E');
+  px(c,32,15,1,9,GRN);
+  px(c,28,17,4,2,LGREEN);px(c,27,18,1,1,INK);px(c,33,19,4,2,LGREEN);px(c,37,20,1,1,INK);
+  px(c,30,13,5,2,LGREEN);px(c,31,12,3,1,LGREEN);
+ },
+};
+
+const OPTIONS=[{n:'1',k:'lousa',title:'Lousa',text:'Uma lousa verde com moldura de madeira, “ABC” e “1+1” em giz.'},
+{n:'2',k:'maca',title:'Maçã do professor',text:'Uma maçã vermelha em cima de dois livros, azul e amarelo.'},
+{n:'3',k:'lapis',title:'Lápis e régua',text:'Um lápis amarelo inclinado sobre uma régua.'},
+{n:'4',k:'capelo',title:'Capelo',text:'O chapéu de formatura, com a borla amarela.'},
+{n:'5',k:'lampada',title:'Lâmpada da ideia',text:'Uma lâmpada amarela acesa, com raios: ter uma ideia.'},
+{n:'6',k:'planta',title:'Planta crescendo',text:'Um broto num vaso: aprender é fazer crescer.'}];
+(async()=>{
+ // Served from the repository root, the page reads the prepared map; a capture script may hand both in instead.
+ const map=window.MAP??await (await fetch('../../../public/maps/makerspace.json')).json();const imgs={};
+ for(const t of map.tilesets){const i=new Image();i.src=window.IMGS?.[t.name]??'../../../public/maps/'+t.image;await i.decode();imgs[t.name]=i;}
+ const fc=document.createElement('canvas');fc.width=imgs.furniture.width;fc.height=imgs.furniture.height;fc.getContext('2d').drawImage(imgs.furniture,0,0);
+ const X0=21,Y0=15,C=8,R=7,S=1,AT=[22,16];
+ for(const o of OPTIONS){
+  const art=document.createElement('canvas');art.width=64;art.height=64;const ac=art.getContext('2d');
+  [218,219,220,221].forEach((t,k)=>ac.drawImage(fc,(t%16)*32,Math.floor(t/16)*32,32,32,(k%2)*32,Math.floor(k/2)*32,32,32));
+  px(ac,CV.x,CV.y,CV.w,CV.h,W);PAINT[o.k](ac);
+  const d=document.createElement('div');d.className='opt';d.innerHTML=`<div class="num">${o.n}</div><h2>${o.title}</h2><p>${o.text}</p>`;
+  const row=document.createElement('div');row.className='row';
+  const big=document.createElement('canvas');big.width=224;big.height=224;const bc=big.getContext('2d');bc.imageSmoothingEnabled=false;bc.fillStyle='#C9C9C4';bc.fillRect(0,0,224,224);bc.drawImage(art,0,0,224,224);
+  const room=document.createElement('canvas');room.width=C*32*S;room.height=R*32*S;const ctx=room.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.scale(S,S);
+  for(const l of map.layers){if(l.type!=='tilelayer')continue;
+   for(let y=Y0;y<Y0+R;y++)for(let x=X0;x<X0+C;x++){const gid=l.data[y*map.width+x]&0x1fffffff;if(!gid)continue;const ts=[...map.tilesets].reverse().find(t=>gid>=t.firstgid);const id=gid-ts.firstgid,cc=ts.columns;ctx.drawImage(imgs[ts.name],(id%cc)*32,Math.floor(id/cc)*32,32,32,(x-X0)*32,(y-Y0)*32,32,32);}
+   if(l.name==='Furniture')ctx.drawImage(art,(AT[0]-X0)*32,(AT[1]-Y0)*32);}
+  row.append(big,room);d.appendChild(row);document.getElementById('grid').appendChild(d);
+ }
+ document.body.dataset.ready=1;
+})();
+</script></body></html>
