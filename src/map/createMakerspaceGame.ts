@@ -21,7 +21,7 @@ import { CORK_ON_BOARD, NOTE_COLORS, readNotes, sampleNotes } from '../notes/not
 import { bellNote, railColor, readRun, sampleRun } from '../marble/marbleStore';
 import type { LaserCut } from '../laser/cutMessage';
 import { createNavigationGrid } from './pathfinding';
-import { readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
+import { indoorAt, readRoomCatalog, roomAtPointer, type RoomBounds, type RoomCatalog } from './rooms';
 import { SpatialNavigator, WALK_TRANSITION_MS, type SpatialView } from './spatialNavigation';
 import { OBJECT_LAYERS, cutPaintingIcon, drawMiniMap, drawPaletteIcon, drawTreeIcon } from './miniMap';
 
@@ -2115,6 +2115,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.highlights.push(dogGlow);
 				const spawn = this.avatar.pose();
 				const inGarden = (x: number, y: number): boolean =>
+					indoorAt(catalog, x, y) === null &&
 					gardenZones.some((zone) => x >= zone.x && x <= zone.x + zone.width && y >= zone.y && y <= zone.y + zone.height);
 				const start =
 					[
@@ -2128,6 +2129,7 @@ class MakerspaceScene extends Phaser.Scene {
 				const dog = new GardenDog(
 					this,
 					gardenZones,
+					(x, y) => indoorAt(catalog, x, y) !== null,
 					navigation,
 					avatarDepth,
 					this.avatar,

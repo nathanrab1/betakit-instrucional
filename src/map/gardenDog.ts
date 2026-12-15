@@ -164,6 +164,8 @@ const RETARGET_MS = 400;
 const SIT_MS: readonly [number, number] = [2500, 6000];
 const SNIFF_MS: readonly [number, number] = [1400, 3000];
 const SNIFF_CHANCE = 0.35;
+/** A route is checked to stay in the garden at points this far apart. */
+const ROUTE_CHECK = 6;
 /** Going about alone, it picks spots this far from the zone's edges. */
 const ZONE_INSET = 24;
 /** The throw: how far, how long the ball flies, how high it arcs, and its two bounces. */
@@ -271,6 +273,8 @@ export class GardenDog {
 		private readonly scene: Phaser.Scene,
 		/** The garden's rectangles: the dog stays inside them. */
 		private readonly zones: readonly StationRect[],
+		/** Whether a point is inside a room of the house: the garden's east strip overlaps the Criatividade room. */
+		private readonly indoors: (x: number, y: number) => boolean,
 		private readonly navigation: NavigationGrid,
 		/** The avatar's depth: the dog in front of the avatar is drawn over it, behind it under it. */
 		private readonly depth: number,
@@ -489,14 +493,14 @@ export class GardenDog {
 
 	/** Sets off along a route to `to`; false when there is none. */
 	private go(to: RoutePoint, running: boolean, mode?: Mode): boolean {
-		const route = this.navigation.findRoute(this.x, this.y, to.x, to.y);
+		const route = this.routeOutside(to);
 
-		if (!route.ok || route.waypoints.length === 0) {
+		if (!route) {
 			return false;
 		}
 
 		this.stopClock();
-		this.route = route.waypoints.map((point) => ({ x: point.x, y: point.y }));
+		this.route = route;
 		this.goal = { x: to.x, y: to.y };
 		this.mode = mode ?? (running ? 'run' : 'walk');
 		this.stride = 0;
@@ -775,7 +779,7 @@ export class GardenDog {
 			for (const [dx, dy] of directions) {
 				const point = { x: Math.round(pose.x + dx * THROW_DISTANCE * scale), y: Math.round(pose.y + dy * THROW_DISTANCE * scale) };
 
-				if (this.free(point) && this.navigation.findRoute(this.x, this.y, point.x, point.y).ok) {
+				if (this.free(point) && this.routeOutside(point) !== null) {
 					return point;
 				}
 			}
@@ -796,7 +800,38 @@ export class GardenDog {
 	}
 
 	private inGarden(x: number, y: number): boolean {
-		return this.zones.some((zone) => x >= zone.x && x <= zone.x + zone.width && y >= zone.y && y <= zone.y + zone.height);
+		return (
+			!this.indoors(x, y) &&
+			this.zones.some((zone) => x >= zone.x && x <= zone.x + zone.width && y >= zone.y && y <= zone.y + zone.height)
+		);
+	}
+
+	/** A route to `to` that stays in the garden all the way (never a shortcut through the house), or null. */
+	private routeOutside(to: RoutePoint): RoutePoint[] | null {
+		const route = this.navigation.findRoute(this.x, this.y, to.x, to.y);
+
+		if (!route.ok || route.waypoints.length === 0) {
+			return null;
+		}
+
+		const points = route.waypoints.map((point) => ({ x: point.x, y: point.y }));
+		let from: RoutePoint = { x: this.x, y: this.y };
+
+		for (const point of points) {
+			const steps = Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / ROUTE_CHECK);
+
+			for (let step = 1; step <= steps; step += 1) {
+				const t = step / steps;
+
+				if (!this.inGarden(from.x + (point.x - from.x) * t, from.y + (point.y - from.y) * t)) {
+					return null;
+				}
+			}
+
+			from = point;
+		}
+
+		return points;
 	}
 
 	private free(point: RoutePoint): boolean {
@@ -810,7 +845,7 @@ export class GardenDog {
 			const x = Math.round(zone.x + ZONE_INSET + Math.random() * Math.max(0, zone.width - ZONE_INSET * 2));
 			const y = Math.round(zone.y + ZONE_INSET + Math.random() * Math.max(0, zone.height - ZONE_INSET * 2));
 
-			if (this.free({ x, y }) && this.navigation.findRoute(this.x, this.y, x, y).ok) {
+			if (this.free({ x, y }) && this.routeOutside({ x, y }) !== null) {
 				return { x, y };
 			}
 		}

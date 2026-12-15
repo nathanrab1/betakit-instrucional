@@ -685,10 +685,11 @@
 	 * the left, smaller, and the game takes the full height on the right.
 	 */
 	@media (max-height: 480px) {
+		/* A phone held sideways: the title, the count and the tray on the left, the game, then the hint on the right. */
 		main {
 			display: grid;
-			grid-template-columns: auto minmax(0, 1fr);
-			grid-template-rows: auto minmax(0, 1fr) auto;
+			grid-template-columns: auto auto minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
 			gap: var(--space-2) var(--space-3);
 			padding: var(--space-3);
 		}
@@ -725,10 +726,24 @@
 			font-size: var(--text-body-md);
 		}
 
+		/* The turn buttons stand beside the piece, one above the other, so the column fits a short screen. */
 		.tray {
 			grid-column: 1;
 			grid-row: 2;
-			align-self: center;
+			align-self: start;
+			display: grid;
+			grid-template-columns: auto auto;
+			justify-content: start;
+			align-items: center;
+			gap: var(--space-1) var(--space-2);
+		}
+
+		.tray .label {
+			grid-column: 1 / -1;
+		}
+
+		.turns {
+			flex-direction: column;
 		}
 
 		.turns button {
@@ -738,14 +753,16 @@
 
 		.stage {
 			grid-column: 2;
-			grid-row: 1 / span 3;
+			grid-row: 1 / -1;
 			justify-self: start;
 		}
 
 		.hint {
-			grid-column: 1;
-			grid-row: 3;
-			max-width: 11rem;
+			grid-column: 3;
+			grid-row: 1 / -1;
+			align-self: start;
+			max-width: 14rem;
+			margin: 0;
 			line-height: var(--leading-tight);
 			text-align: left;
 		}
@@ -760,6 +777,13 @@
 			min-height: 32px;
 			padding: var(--space-1) var(--space-3);
 			font-size: var(--text-body-sm);
+		}
+	}
+
+	/* Too narrow beside the game for the hint: it goes, the game stays whole. */
+	@media (max-height: 480px) and (max-width: 700px) {
+		.hint {
+			display: none;
 		}
 	}
 </style>

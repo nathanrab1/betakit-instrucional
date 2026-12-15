@@ -2,6 +2,9 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- On a phone the map goes full screen on the first touch, hiding the address bar (where the browser allows it; a computer is unchanged), and the site can be installed on the home screen as the “beta kit” app (manifest and purple icon), which opens without the browser's bars, also on iPhone.
+- The balance game fits a phone held sideways: the turn buttons stand beside the piece and the hint moves to the right of the game (left out when too narrow), so nothing overlaps.
+- The garden dog no longer goes into the house: the garden's east strip overlaps the Criatividade room, so the dog followed the avatar in there; rooms no longer count as garden, and the dog takes only routes that stay outside.
 - A caramel dog lives in the garden (option 1 of `design/jardim/propostas/4-cachorro.png`). It follows the avatar loosely there, sitting by it, now and then stopping to sniff the grass and then running to catch up; when the avatar goes indoors it stays in the garden. Near it, “jogar bolinha” (or E) throws a yellow ball: the dog runs for it, brings it back in its mouth, drops it by the avatar and sits with a heart. The cat and the dog share the sorting against furniture (`sortedDepth`).
 - The cat walks behind furniture like the avatar: above the marble pegboard, the round table, the cork board and the other sorted furniture, it is hidden by them instead of drawn over them, and so are its snores.
 - Near the Sala / Cozinha's round table, the whole table and its four stools now light up, not only the balance game's pieces; the marker floats just above the back stool.

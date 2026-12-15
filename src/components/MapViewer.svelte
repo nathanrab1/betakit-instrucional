@@ -295,6 +295,21 @@
 			host?.focus({ preventScroll: true });
 		};
 		host?.addEventListener('pointerdown', handoffFromMap);
+		// On a touch screen the first touch puts the page in full screen, hiding the browser's address bar. Browsers
+		// allow it only in answer to a touch, and only once here: leaving full screen is the participant's choice.
+		const fullScreen = (): void => {
+			const root = document.documentElement;
+
+			if (!document.fullscreenElement && typeof root.requestFullscreen === 'function') {
+				root.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+			}
+		};
+		const touchScreen = window.matchMedia('(pointer: coarse)').matches;
+		const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+
+		if (touchScreen && !installed) {
+			window.addEventListener('touchend', fullScreen, { once: true, capture: true });
+		}
 
 		let cancelled = false;
 		let coverTimer = 0;
@@ -613,6 +628,7 @@
 		return () => {
 			orientation.removeEventListener('change', syncOrientation);
 			host?.removeEventListener('pointerdown', handoffFromMap);
+			window.removeEventListener('touchend', fullScreen, { capture: true });
 			window.removeEventListener('keydown', onEscape);
 			window.removeEventListener('message', onMessage);
 			window.clearTimeout(coverTimer);

@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import "../styles/cover.css";
 import { publicUrl } from "../lib/publicUrl";
+import AppHead from "../components/AppHead.astro";
 
 const avatarHref = publicUrl("avatar/");
 ---
@@ -11,6 +12,7 @@ const avatarHref = publicUrl("avatar/");
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width" />
 		<title>beta kit — um livro instrucional habitável</title>
+		<AppHead />
 	</head>
 	<body>
 		<div class="field" aria-hidden="true">

@@ -1,6 +1,7 @@
 ---
 import "../../styles/global.css";
 import MapViewer from "../../components/MapViewer.svelte";
+import AppHead from "../../components/AppHead.astro";
 ---
 
 <html lang="pt-BR">
@@ -8,6 +9,7 @@ import MapViewer from "../../components/MapViewer.svelte";
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
 		<title>beta kit — mapa</title>
+		<AppHead />
 	</head>
 	<body>
 		<MapViewer client:only="svelte" />

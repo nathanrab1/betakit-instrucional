@@ -1,0 +1,16 @@
+---
+/**
+ * The installable app's head tags: the manifest (opens full screen from the home screen), the icons, and the iOS
+ * tags that make the home screen app open without the browser's bars.
+ */
+import { publicUrl } from "../lib/publicUrl";
+---
+
+<link rel="manifest" href={publicUrl("manifest.webmanifest")} />
+<link rel="icon" type="image/png" sizes="192x192" href={publicUrl("icons/app-192.png")} />
+<link rel="apple-touch-icon" href={publicUrl("icons/apple-touch-icon.png")} />
+<meta name="theme-color" content="#6D18FF" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="beta kit" />
