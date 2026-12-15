@@ -1466,7 +1466,10 @@
 			</svg>
 			mapa
 		</button>
-		{#if fullScreenAvailable}
+	</div>
+	{#if fullScreenAvailable}
+		<!-- Full screen: its own button in the top right corner, on a phone only. -->
+		<div class="controls corner">
 			<button type="button" aria-label={fullScreenOn ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={fullScreenOn} onclick={toggleFullScreen}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					{#if fullScreenOn}
@@ -1476,8 +1479,8 @@
 					{/if}
 				</svg>
 			</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 </div>
 <dialog
 	class="computer mini-map"
@@ -1843,6 +1846,12 @@
 		display: flex;
 		gap: var(--space-2);
 		touch-action: manipulation;
+	}
+
+	/* The full screen button stands alone in the top right corner. */
+	.controls.corner {
+		top: max(var(--space-4), env(safe-area-inset-top));
+		bottom: auto;
 	}
 
 	.action button,
