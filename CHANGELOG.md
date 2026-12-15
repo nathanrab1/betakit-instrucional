@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- On a phone a square “tela cheia” button after “mapa” enters and leaves full screen, besides the first touch; it does not show on a computer.
 - On a phone the map goes full screen on the first touch, hiding the address bar (where the browser allows it; a computer is unchanged), and the site can be installed on the home screen as the “beta kit” app (manifest and purple icon), which opens without the browser's bars, also on iPhone.
 - The balance game fits a phone held sideways: the turn buttons stand beside the piece and the hint moves to the right of the game (left out when too narrow), so nothing overlaps.
 - The garden dog no longer goes into the house: the garden's east strip overlaps the Criatividade room, so the dog followed the avatar in there; rooms no longer count as garden, and the dog takes only routes that stay outside.

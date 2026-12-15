@@ -149,6 +149,9 @@
 	let portrait = $state(
 		typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches,
 	);
+	/** On a touch screen, outside the installed app: the "tela cheia" button shows, and whether full screen is on. */
+	let fullScreenAvailable = $state(false);
+	let fullScreenOn = $state(false);
 	let session: MakerspaceSession | undefined;
 	let stage: HTMLDivElement | undefined = $state();
 
@@ -296,19 +299,22 @@
 		};
 		host?.addEventListener('pointerdown', handoffFromMap);
 		// On a touch screen the first touch puts the page in full screen, hiding the browser's address bar. Browsers
-		// allow it only in answer to a touch, and only once here: leaving full screen is the participant's choice.
+		// allow it only in answer to a touch, and only once here: after that the "tela cheia" button enters and leaves.
 		const fullScreen = (): void => {
-			const root = document.documentElement;
-
-			if (!document.fullscreenElement && typeof root.requestFullscreen === 'function') {
-				root.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+			if (!document.fullscreenElement) {
+				enterFullScreen();
 			}
+		};
+		const syncFullScreen = (): void => {
+			fullScreenOn = document.fullscreenElement !== null;
 		};
 		const touchScreen = window.matchMedia('(pointer: coarse)').matches;
 		const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+		fullScreenAvailable = touchScreen && !installed && document.fullscreenEnabled === true;
 
-		if (touchScreen && !installed) {
+		if (fullScreenAvailable) {
 			window.addEventListener('touchend', fullScreen, { once: true, capture: true });
+			document.addEventListener('fullscreenchange', syncFullScreen);
 		}
 
 		let cancelled = false;
@@ -629,6 +635,7 @@
 			orientation.removeEventListener('change', syncOrientation);
 			host?.removeEventListener('pointerdown', handoffFromMap);
 			window.removeEventListener('touchend', fullScreen, { capture: true });
+			document.removeEventListener('fullscreenchange', syncFullScreen);
 			window.removeEventListener('keydown', onEscape);
 			window.removeEventListener('message', onMessage);
 			window.clearTimeout(coverTimer);
@@ -639,6 +646,19 @@
 			session = undefined;
 		};
 	});
+
+	/** Full screen hides the browser's address bar on a phone; asked for in answer to a touch only. */
+	function enterFullScreen(): void {
+		document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+	}
+
+	function toggleFullScreen(): void {
+		if (document.fullscreenElement) {
+			document.exitFullscreen().catch(() => undefined);
+		} else {
+			enterFullScreen();
+		}
+	}
 
 	function zoomIn(event: MouseEvent): void {
 		session?.zoomIn();
@@ -1446,6 +1466,17 @@
 			</svg>
 			mapa
 		</button>
+		{#if fullScreenAvailable}
+			<button type="button" aria-label={fullScreenOn ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={fullScreenOn} onclick={toggleFullScreen}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					{#if fullScreenOn}
+						<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+					{:else}
+						<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+					{/if}
+				</svg>
+			</button>
+		{/if}
 	</div>
 </div>
 <dialog
