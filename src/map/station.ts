@@ -226,6 +226,8 @@ export class Station {
 		private readonly reach: StationReach = 'front',
 		/** For an `around` station: how far beside and above its tile the feet still reach it. */
 		private readonly aroundDistance: number = REACH_AROUND,
+		/** How far below its tile the feet still reach it. */
+		private readonly frontDistance: number = REACH_FRONT,
 	) {
 		window.addEventListener('keydown', this.onKeyDown);
 	}
@@ -326,7 +328,7 @@ export class Station {
 			pose.x >= rect.x - side &&
 			pose.x <= rect.x + rect.width + side &&
 			pose.y >= top &&
-			pose.y <= rect.y + rect.height + REACH_FRONT
+			pose.y <= rect.y + rect.height + this.frontDistance
 		);
 	}
 

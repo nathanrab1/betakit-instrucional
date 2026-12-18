@@ -8,14 +8,15 @@ import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
 import { CAT_HIGHLIGHT_RECT, HouseCat, type SortedItem } from './houseCat';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
 import { loadEasel, loadWall, saveEasel, saveWallPainting } from '../painting/paintingStore';
-import { Station, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
+import { Station, findItemArea, findItemTile, widenOverItems, type StationRect, type StationState } from './station';
 import { LaserCutter } from './laserCutter';
 import { Printer3d } from './printer3d';
 import type { PrintJob } from '../print3d/printMessage';
 import { BALANCE_SHAPES_SIZE, drawBalanceShapes } from './balanceShapes';
 import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
-import { EaselStation, findEasel, findGalleryWall } from './easelStation';
+import { EaselStation, WALL_SLOTS, findEasel, findGalleryWall } from './easelStation';
+import { FRAME, FRAME_TOP, slotCenter } from '../painting/galleryWall';
 import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
 import { composeWithShirt, isShirtWorn, setShirtWorn } from '../embroidery/wornShirt';
 import { drawLightPixels, readLight, sampleShapes } from '../light/lightStore';
@@ -107,6 +108,11 @@ type MapHooks = {
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
 	onMannequinChange?: (state: StationState, worn: boolean) => void;
+	/**
+	 * In front of a painting, a room's corner painting or one hung on the gallery wall: `near` offers “apreciar arte”,
+	 * and `busy` shows it large. `art` is the painting near or shown, or null when none is.
+	 */
+	onPaintingChange?: (state: StationState, art: PaintingArt | null) => void;
 };
 
 export type { SpatialView, StationState };
@@ -140,6 +146,10 @@ const IDEA_TABLE_ITEM = 'idea_table';
 const IDEA_TABLE_TILES = { columns: 2, rows: 2 };
 /** In pixels from the idea table's top, the line of its front edge: an avatar whose feet are above it walks behind it. */
 const IDEA_TABLE_BASE = 52;
+/** The table's drawing within its 2 × 2 tiles, in pixels: the station counts from it, not from the tiles' empty top. */
+const IDEA_TABLE_BODY = { x: 2, y: 30, width: 60, height: 31 };
+/** The idea generator answers within one tile of the table's drawing, on every side. */
+const IDEA_TABLE_REACH = 32;
 /** Value of the `item` tile property of the sewing bench in the Criatividade room (2 × 1 tiles, against the east wall). */
 const SEWING_BENCH_ITEM = 'sewing_bench';
 const SEWING_BENCH_TILES = { columns: 2, rows: 1 };
@@ -264,6 +274,30 @@ const ROOM_PAINTINGS = [
 /** The room with no corner painting whose symbol the game draws: a watercolour palette. */
 const PALETTE_ROOM = 'criatividade';
 
+/**
+ * A painting to show large. `image` is a PNG data URL: with `framed`, the whole frame at one pixel per map pixel (a
+ * room's corner painting, cut from the map); otherwise only the painted canvas (a gallery painting), framed when shown.
+ * `name` is the downloaded file's name, without `.png`.
+ */
+export type PaintingArt = { image: string; framed: boolean; name: string };
+
+/** The file a corner painting downloads as, without `.png`, by its tiles' `item`. */
+const PAINTING_FILES: Record<string, string> = {
+	cardboard_painting: 'quadro-papelao',
+	printer_painting: 'quadro-impressora-3d',
+	laser_painting: 'quadro-laser',
+	led_painting: 'quadro-led',
+	coffee_painting: 'quadro-cafe',
+	bookshelf_painting: 'quadro-livros',
+	chalkboard_painting: 'quadro-lousa',
+};
+
+/** A room's corner painting: where its frame sits in its 2 × 2 tiles, the same frame as the gallery's. */
+const CORNER_FRAME = { x: 19, y: 6 };
+
+/** A painting the avatar can stand in front of, with how to light it and what it shows. */
+type Artwork = { station: Station; art: () => PaintingArt | null };
+
 export type MakerspaceSession = {
 	zoomIn: () => void;
 	zoomOut: () => void;
@@ -358,6 +392,10 @@ export type MakerspaceSession = {
 	dressMannequin: (image: string) => void;
 	/** At the mannequin: the avatar puts on its knit top, or gives it back, reported through `onMannequinChange`. */
 	useMannequin: () => void;
+	/** In front of a painting: shows it large, reported as `busy` through `onPaintingChange`. */
+	viewPainting: () => void;
+	/** Puts the large painting away and lets the avatar walk again. */
+	closePainting: () => void;
 	/**
 	 * A station's dialog covers the map, or no longer does: while covered the game loop sleeps, drawing nothing and
 	 * running no update, and wakes where it left off.
@@ -1404,6 +1442,12 @@ class MakerspaceScene extends Phaser.Scene {
 	private computer: Station | undefined;
 	private tv: TvStation | undefined;
 	private easel: EaselStation | undefined;
+	/** The gallery's frames, then the rooms' corner paintings; their states combine into one `onPaintingChange` report. */
+	private artworks: Artwork[] = [];
+	/** The corner paintings' stations, which answer only where no furniture does. */
+	private cornerPaintings: Station[] = [];
+	private paintingStates = new Map<Station, StationState>();
+	private paintingReport = '';
 	private bench: Station | undefined;
 	private cabinet: Station | undefined;
 	private beats: Station | undefined;
@@ -1690,9 +1734,51 @@ class MakerspaceScene extends Phaser.Scene {
 				// lightened copy, so a painting in progress stays visible, and still under the avatar.
 				const easelGlow = new StationHighlight(this, map, easelArea, highlightDepth, 'easel', EASEL_REGION);
 				this.highlights.push(easelGlow);
-				this.easel = new EaselStation(this, easelArea, this.avatar, findGalleryWall(mapData), highlightDepth + 0.05, (state) => {
-					easelGlow.setActive(state.near && !state.busy);
-					this.hooks.onEaselChange?.(state);
+				const galleryWall = findGalleryWall(mapData);
+				// A hung frame shows the marker above it, and its wood lightens. The lightened wall behind it stays hidden
+				// under the frame, which sits above the highlights.
+				const frameGlows = Array.from({ length: galleryWall ? WALL_SLOTS : 0 }, (_, slot) => {
+					const glow = new StationHighlight(
+						this,
+						map,
+						{ x: galleryWall!.x + slotCenter(slot) - FRAME.width / 2, y: galleryWall!.y + FRAME_TOP, width: FRAME.width, height: FRAME.height },
+						highlightDepth,
+						`painting-${slot}`,
+					);
+					this.highlights.push(glow);
+					return glow;
+				});
+				this.easel = new EaselStation(
+					this,
+					easelArea,
+					this.avatar,
+					galleryWall,
+					highlightDepth + 0.05,
+					(state) => {
+						easelGlow.setActive(state.near && !state.busy);
+						this.hooks.onEaselChange?.(state);
+					},
+					(slot, state) => {
+						const lit = state.near && !state.busy;
+						frameGlows[slot]?.setActive(lit);
+						this.easel?.setFrameLit(slot, lit);
+						const viewer = this.easel?.viewers[slot];
+
+						if (viewer) {
+							this.paintingStates.set(viewer, state);
+						}
+
+						this.reportPainting();
+					},
+				);
+				this.easel.viewers.forEach((station, slot) => {
+					this.artworks.push({
+						station,
+						art: () => {
+							const image = this.easel?.painting(slot) ?? null;
+							return image ? { image, framed: false, name: `quadro-${slot + 1}` } : null;
+						},
+					});
 				});
 				// Paintings hung in earlier visits come back to their spots, and a painting left on the easel to it.
 				loadWall().forEach((image, slot) => {
@@ -1701,6 +1787,45 @@ class MakerspaceScene extends Phaser.Scene {
 					}
 				});
 				this.easel.setPainting(loadEasel());
+			}
+
+			// Each room's corner painting: in front of it, “apreciar arte” shows it large, cut whole from the map's drawing.
+			for (const item of ROOM_PAINTINGS) {
+				const area = findItemArea(mapData, item);
+				const sheet = document.createElement('canvas');
+				sheet.width = area?.width ?? 0;
+				sheet.height = area?.height ?? 0;
+				const context = sheet.getContext('2d');
+
+				if (!area || !context || !drawItemTiles(map, area, context)) {
+					continue;
+				}
+
+				const framed = document.createElement('canvas');
+				framed.width = FRAME.width;
+				framed.height = FRAME.height;
+				framed.getContext('2d')?.drawImage(sheet, -CORNER_FRAME.x, -CORNER_FRAME.y);
+				const art: PaintingArt = { image: framed.toDataURL('image/png'), framed: true, name: PAINTING_FILES[item] ?? 'quadro' };
+				const frame = { x: area.x + CORNER_FRAME.x, y: area.y + CORNER_FRAME.y, width: FRAME.width, height: FRAME.height };
+				const glow = new StationHighlight(this, map, area, highlightDepth, item, { x: CORNER_FRAME.x, y: CORNER_FRAME.y, width: FRAME.width, height: FRAME.height });
+				this.highlights.push(glow);
+				const avatar = this.avatar;
+				// From the frame down to the wall's foot, so the feet below the wall reach it.
+				const station: Station = new Station(
+					avatar,
+					{ ...frame, height: area.y + area.height - frame.y },
+					() => {
+						station.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						glow.setActive(state.near && !state.busy);
+						this.paintingStates.set(station, state);
+						this.reportPainting();
+					},
+				);
+				this.cornerPaintings.push(station);
+				this.artworks.push({ station, art: () => art });
 			}
 
 			const benchTile = findItemTile(mapData, ELECTRONICS_BENCH_ITEM);
@@ -1825,7 +1950,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 				const ideas: Station = new Station(
 					avatar,
-					area,
+					{ x: area.x + IDEA_TABLE_BODY.x, y: area.y + IDEA_TABLE_BODY.y, width: IDEA_TABLE_BODY.width, height: IDEA_TABLE_BODY.height },
 					() => {
 						ideas.setBusy(true);
 						avatar.suspend();
@@ -1835,6 +1960,8 @@ class MakerspaceScene extends Phaser.Scene {
 						this.hooks.onIdeasChange?.(state);
 					},
 					'around',
+					IDEA_TABLE_REACH,
+					IDEA_TABLE_REACH,
 				);
 				this.ideas = ideas;
 			}
@@ -2297,7 +2424,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 			// The animals come first: a tap on the cat where it lies beside furniture goes to the cat, and so for the dog.
 			const stations = (): Station[] =>
-				[this.cat?.station, this.dog?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
+				[this.cat?.station, this.dog?.station, ...this.furnitureStations(), ...this.cornerPaintings].filter((station) => station !== undefined);
 
 			this.cameraControl.setPointerHooks({
 				onSelect: (x, y) => {
@@ -2363,6 +2490,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.sewing?.destroy();
 				this.mannequinStation?.destroy();
 				this.lightTable?.destroy();
+				this.cornerPaintings.forEach((station) => station.destroy());
 				this.ideas?.destroy();
 				this.printer?.destroy();
 				this.noticeBoard?.destroy();
@@ -2390,7 +2518,9 @@ class MakerspaceScene extends Phaser.Scene {
 		this.printer?.update();
 		this.tv?.update();
 		// The easel, the sewing bench and the mannequin stand close: where two reach the avatar, only the closer one answers.
-		const criatividade = [this.easel?.station, this.sewing, this.mannequinStation, this.lightTable].filter((station) => station !== undefined);
+		const criatividade = [this.easel?.station, ...(this.easel?.hungViewers() ?? []), this.sewing, this.mannequinStation, this.lightTable, this.ideas].filter(
+			(station) => station !== undefined,
+		);
 		this.easel?.update(criatividade);
 		this.mannequinStation?.update(criatividade, this.mannequinGarment !== null);
 		this.lightTable?.update(criatividade);
@@ -2398,9 +2528,13 @@ class MakerspaceScene extends Phaser.Scene {
 		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
+		// A corner painting gives way to any furniture, or pet, within reach, so one place never answers twice.
+		const furniture = [this.cat?.station, this.dog?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
+		const free = !furniture.some((station) => station.reaches());
+		this.cornerPaintings.forEach((station) => station.update(this.cornerPaintings, free));
 		this.beats?.update();
 		this.sewing?.update(criatividade);
-		this.ideas?.update();
+		this.ideas?.update(criatividade);
 		// The cork board stands over the marble pegboard in the Sala / Cozinha, near the round table: where two reach the
 		// avatar, only the closer one answers.
 		const sala = [this.noticeBoard, this.pegboard, this.table].filter((station) => station !== undefined);
@@ -2971,6 +3105,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.printer,
 			this.tv?.station,
 			this.easel?.station,
+			...(this.easel?.hungViewers() ?? []),
 			this.bench,
 			this.cabinet,
 			this.beats,
@@ -3008,6 +3143,40 @@ class MakerspaceScene extends Phaser.Scene {
 	hangPainting(slot: number, image: string): void {
 		saveWallPainting(slot, image);
 		this.easel?.hang(slot, image);
+		this.reportPainting();
+	}
+
+	viewPainting(): void {
+		// Only the painting the avatar stands in front of is near; the others ignore the start.
+		this.easel?.hungViewers().forEach((viewer) => viewer.start());
+		this.cornerPaintings.forEach((station) => station.start());
+	}
+
+	closePainting(): void {
+		this.easel?.closeView();
+		const shown = this.cornerPaintings.find((station) => station.isBusy);
+
+		if (shown) {
+			shown.setBusy(false);
+			this.avatar?.resume();
+		}
+	}
+
+	/** Reports the painting shown large, or else the one the avatar stands in front of; changes only. */
+	private reportPainting(): void {
+		const busy = this.artworks.find(({ station }) => this.paintingStates.get(station)?.busy);
+		const near = this.artworks.find(({ station }) => this.paintingStates.get(station)?.near);
+		const art = (busy ?? near)?.art() ?? null;
+		const state = { near: near !== undefined, busy: busy !== undefined };
+		// The image too: a painting hung again at the same spot replaces the one reported.
+		const report = `${state.near}:${state.busy}:${art?.name}:${art?.image}`;
+
+		if (report === this.paintingReport) {
+			return;
+		}
+
+		this.paintingReport = report;
+		this.hooks.onPaintingChange?.(state, art);
 	}
 
 	/**
@@ -3426,6 +3595,8 @@ export function createMakerspaceGame(
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		dressMannequin: (image) => scene.dressMannequin(image),
 		useMannequin: () => scene.useMannequin(),
+		viewPainting: () => scene.viewPainting(),
+		closePainting: () => scene.closePainting(),
 		closeTv: () => scene.closeTv(),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {

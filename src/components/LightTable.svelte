@@ -9,6 +9,7 @@
 		readLight,
 		sampleShapes,
 		shapePath,
+		starArm,
 		writeLight,
 		type LightId,
 		type LightShape,
@@ -20,7 +21,7 @@
 	/** Keyboard steps, in wall units: arrows move, + and − resize; with Shift, four times as far. */
 	const KEY_STEP = 6;
 	/** A new shape's size, in wall units. */
-	const START_SIZE: Record<ShapeKind, number> = { circle: 140, square: 110, heart: 130 };
+	const START_SIZE: Record<ShapeKind, number> = { circle: 140, square: 110, heart: 130, star: 140 };
 	/** How far apart new shapes of one kind land, so a second one does not hide the first. */
 	const NEW_SHIFT = 16;
 	/** The chosen square's handles, in wall units. */
@@ -401,6 +402,10 @@
 	function handles(shape: LightShape): { x: number; y: number }[] {
 		const rx = shape.w / 2;
 		const ry = shape.h / 2;
+
+		if (shape.kind === 'star') {
+			return [starArm(shape)];
+		}
 
 		if (shape.kind !== 'square') {
 			return [{ x: shape.x + rx, y: shape.kind === 'heart' ? shape.y - ry * 0.35 : shape.y }];
@@ -1006,6 +1011,13 @@
 		.name,
 		.add .plus {
 			display: none;
+		}
+
+		/* Four shape buttons, as small as the colour squares, fit the narrow panel's row. */
+		.add {
+			width: 36px;
+			height: 36px;
+			min-height: 36px;
 		}
 
 		.add .mini {

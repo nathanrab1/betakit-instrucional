@@ -4,8 +4,9 @@
 	import { publicUrl } from '../lib/publicUrl';
 	import OrientationNotice from './OrientationNotice.svelte';
 	import MapTutorial from './MapTutorial.svelte';
+	import PaintingViewer from './PaintingViewer.svelte';
 	import { createMakerspaceGame } from '../map/createMakerspaceGame';
-	import type { MakerspaceSession, MiniMapView } from '../map/createMakerspaceGame';
+	import type { MakerspaceSession, MiniMapView, PaintingArt } from '../map/createMakerspaceGame';
 	import type { MapManifest } from '../map/createMakerspaceGame';
 	import { JOYSTICK_REACH, type JoystickView } from '../map/createMakerspaceGame';
 	import { COVER_FADE_MS } from '../map/spatialNavigation';
@@ -103,6 +104,12 @@
 	let embroideryLoaded = $state(false);
 	let embroideryDialog: HTMLDialogElement | undefined = $state();
 	let embroideryFrame: HTMLIFrameElement | undefined = $state();
+	/** A painting (a room's corner painting or one on the gallery wall): in front of it, and shown large; which one. */
+	let paintingNear = $state(false);
+	let paintingOpen = $state(false);
+	let paintingArt = $state<PaintingArt | null>(null);
+	let paintingDialog: HTMLDialogElement | undefined = $state();
+	let paintingViewer: PaintingViewer | undefined = $state();
 	/** The light table: near it, and the light wall open; it stays loaded once opened. */
 	let lightNear = $state(false);
 	let lightOpen = $state(false);
@@ -331,7 +338,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -553,6 +560,11 @@
 					if (state.busy) {
 						boardLoaded = true;
 					}
+				},
+				onPaintingChange: (state, art) => {
+					paintingNear = state.near;
+					paintingOpen = state.busy;
+					paintingArt = art;
 				},
 				onLightChange: (state) => {
 					lightNear = state.near;
@@ -1048,6 +1060,31 @@
 		}
 	});
 
+	function viewPainting(): void {
+		session?.viewPainting();
+	}
+
+	/** The painting dialog's close event: the avatar can walk again. */
+	function closePainting(): void {
+		session?.closePainting();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = paintingDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (paintingOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => paintingViewer?.focus());
+		} else if (!paintingOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
 	function usePrinter(): void {
 		session?.usePrinter();
 	}
@@ -1247,6 +1284,16 @@
 					<circle cx="12" cy="15" r="5" />
 				</svg>
 				misturar luzes
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && paintingNear && !paintingOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={viewPainting}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 4h16v16H4zM8 8h8v8H8z" />
+				</svg>
+				apreciar arte
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
@@ -1463,6 +1510,17 @@
 		{#if lightLoaded}
 			<iframe class="computer-screen" bind:this={lightFrame} src={publicUrl('luz/')} title="mesa de luz"></iframe>
 		{/if}
+	</dialog>
+	<dialog class="computer painting-view" bind:this={paintingDialog} aria-labelledby="painting-title" onclose={closePainting}>
+		<header class="computer-bar">
+			<h2 id="painting-title">apreciar arte</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => paintingDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		<PaintingViewer bind:this={paintingViewer} art={paintingOpen ? paintingArt : null} />
 	</dialog>
 	<dialog class="computer" bind:this={printerDialog} aria-labelledby="printer-title" onclose={closePrinter}>
 		<header class="computer-bar">
@@ -1979,6 +2037,12 @@
 		gap: var(--space-2);
 		padding: 0 var(--space-3);
 		font-size: var(--text-body-md);
+	}
+
+	/* A painting shown large: a smaller window than the station apps, taller than wide like the frame. */
+	.computer.painting-view {
+		width: min(560px, calc(100vw - 2 * var(--space-6)));
+		height: min(760px, calc(100dvh - 2 * var(--space-6)));
 	}
 
 	/* The "mapa" window: as wide as the screen allows for the map's shape, under its bar, on any screen. */

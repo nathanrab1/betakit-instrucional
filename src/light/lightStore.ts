@@ -1,5 +1,5 @@
 /**
- * The light table: shapes of red, green and blue light (circles, squares stretched into rectangles, hearts) on a dark
+ * The light table: shapes of red, green and blue light (circles, squares stretched into rectangles, hearts, stars) on a dark
  * wall, kept in this browser's localStorage so they survive a reload, like the embroidery. Where shapes overlap their
  * light adds up: red and green make yellow, green and blue cyan, blue and red magenta, all three white. A missing or
  * broken record falls back to the three circles of the first visit; a browser that refuses storage only loses the
@@ -22,12 +22,13 @@ export const LIGHTS = [
 
 /**
  * The shapes, in panel order. Labels are user-facing (pt-BR). Only the square `stretches`: its width and height change
- * apart, making a rectangle; the circle and the heart grow and shrink evenly.
+ * apart, making a rectangle; the circle, the heart and the star grow and shrink evenly.
  */
 export const SHAPES = [
 	{ id: 'circle', label: 'círculo', stretches: false },
 	{ id: 'square', label: 'quadrado', stretches: true },
 	{ id: 'heart', label: 'coração', stretches: false },
+	{ id: 'star', label: 'estrela', stretches: false },
 ] as const;
 
 export type LightId = (typeof LIGHTS)[number]['id'];
@@ -48,6 +49,34 @@ const HEART: [number, number][][] = [
 	[[0.7, -1], [1, -0.75], [1, -0.35]],
 	[[1, 0.2], [0.6, 0.55], [0, 1]],
 ];
+
+/** A five-pointed star's inner points, as a share of its outer points' distance from its centre. */
+const STAR_INNER = 0.4;
+/** A five-pointed star with a point up spans 2 cos 18° across and 1 + cos 36° from top to bottom, its outer radius 1. */
+const STAR_WIDTH = 2 * Math.cos(Math.PI / 10);
+const STAR_HEIGHT = 1 + Math.cos(Math.PI / 5);
+
+/**
+ * A star filling the box, a point up: its arms touch the box's sides and its top and lower points the top and
+ * bottom edges, so its middle sits a little below the star's own centre.
+ */
+function starPath(x: number, y: number, w: number, h: number): string {
+	const radiusX = w / STAR_WIDTH;
+	const radiusY = h / STAR_HEIGHT;
+	const centerY = y - h / 2 + radiusY;
+	const points = Array.from({ length: 10 }, (_, index) => {
+		const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+		const scale = index % 2 === 0 ? 1 : STAR_INNER;
+		return `${x + Math.cos(angle) * radiusX * scale} ${centerY + Math.sin(angle) * radiusY * scale}`;
+	});
+	return `M${points.join('L')}Z`;
+}
+
+/** Where the star's right arm points, in the box: for the shape's resize handle. */
+export function starArm(shape: LightShape): { x: number; y: number } {
+	const radiusY = shape.h / STAR_HEIGHT;
+	return { x: shape.x + shape.w / 2, y: shape.y - shape.h / 2 + radiusY - Math.sin(Math.PI / 10) * radiusY };
+}
 
 /** The first visit's wall: three circles overlapping in the middle, showing every mix at once. */
 export function sampleShapes(): LightShape[] {
@@ -73,6 +102,10 @@ export function shapePath(shape: LightShape): string {
 
 	if (shape.kind === 'circle') {
 		return `M${x - rx} ${y}A${rx} ${ry} 0 1 0 ${x + rx} ${y}A${rx} ${ry} 0 1 0 ${x - rx} ${y}Z`;
+	}
+
+	if (shape.kind === 'star') {
+		return starPath(x, y, shape.w, shape.h);
 	}
 
 	const point = ([px, py]: [number, number]): string => `${x + px * rx} ${y + py * ry}`;

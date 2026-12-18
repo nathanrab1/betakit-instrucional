@@ -20,16 +20,26 @@ const SLOT_FIRST = 32;
 const SLOT_SPACING = 64;
 
 export const FRAME_COLORS = { ink: '#0D0E12', wood: '#C8894A', shadow: 'rgba(13, 14, 18, 0.22)' };
+/** The gallery wall's gray, as its tiles paint it, behind a painting shown large. */
+export const WALL_GRAY = '#9C99A3';
+/** A downloaded painting: the framed painting at this many image pixels per map pixel (520 × 640). */
+export const DOWNLOAD_SCALE = 20;
 
 /** The horizontal centre of a spot, from the wall's left edge. */
 export function slotCenter(slot: number): number {
 	return SLOT_FIRST + slot * SLOT_SPACING;
 }
 
-/** Draws a frame with its painting, its top-left at `left`, `top`, at one canvas pixel per map pixel. */
-export function drawFrame(context: CanvasRenderingContext2D, left: number, top: number, painting: CanvasImageSource): void {
-	context.fillStyle = FRAME_COLORS.shadow;
-	context.fillRect(left + 2, top + 2, FRAME.width, FRAME.height);
+/**
+ * Draws a frame with its painting, its top-left at `left`, `top`, at one canvas pixel per map pixel. Without
+ * `shadow`, the frame alone, as a downloaded painting shows it.
+ */
+export function drawFrame(context: CanvasRenderingContext2D, left: number, top: number, painting: CanvasImageSource, shadow = true): void {
+	if (shadow) {
+		context.fillStyle = FRAME_COLORS.shadow;
+		context.fillRect(left + 2, top + 2, FRAME.width, FRAME.height);
+	}
+
 	context.fillStyle = FRAME_COLORS.ink;
 	context.fillRect(left, top, FRAME.width, FRAME.height);
 	context.fillStyle = FRAME_COLORS.wood;
@@ -38,6 +48,39 @@ export function drawFrame(context: CanvasRenderingContext2D, left: number, top: 
 	const inner = FRAME.border - 1;
 	context.fillRect(left + inner, top + inner, FRAME.width - inner * 2, FRAME.height - inner * 2);
 	context.drawImage(painting, left + FRAME.border, top + FRAME.border, PAINTING.width, PAINTING.height);
+}
+
+/**
+ * The framed painting, without its shadow, as a canvas `scale` pixels per map pixel with hard pixel edges: the
+ * large view and the downloaded PNG.
+ */
+export function framedPainting(painting: CanvasImageSource, scale: number): HTMLCanvasElement {
+	const small = document.createElement('canvas');
+	small.width = FRAME.width;
+	small.height = FRAME.height;
+	const smallContext = small.getContext('2d');
+
+	if (smallContext) {
+		smallContext.imageSmoothingEnabled = false;
+		drawFrame(smallContext, 0, 0, painting, false);
+	}
+
+	return scaledPixels(small, FRAME.width, FRAME.height, scale);
+}
+
+/** A `width` × `height` picture enlarged `scale` times, each pixel a hard-edged square. */
+export function scaledPixels(picture: CanvasImageSource, width: number, height: number, scale: number): HTMLCanvasElement {
+	const large = document.createElement('canvas');
+	large.width = width * scale;
+	large.height = height * scale;
+	const context = large.getContext('2d');
+
+	if (context) {
+		context.imageSmoothingEnabled = false;
+		context.drawImage(picture, 0, 0, large.width, large.height);
+	}
+
+	return large;
 }
 
 type TileLayer = { type: string; name: string; data: number[] };
