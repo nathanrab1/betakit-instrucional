@@ -22,9 +22,10 @@ export type Piece = {
 
 /**
  * Grippy and calm, so stacking is easier: full friction, a very high friction at rest (a piece holds before it
- * slides), and air friction that spends the energy of a bump or a sway.
+ * slides), and strong air friction that spends the energy of a bump or a sway quickly. Matter's usual slop (the
+ * overlap allowed between resting bodies) keeps a stack from trembling as it corrects tiny overlaps.
  */
-const OPTIONS = { friction: 1, frictionStatic: 4, frictionAir: 0.05, restitution: 0, density: 0.002, slop: 0.02, label: 'piece' };
+const OPTIONS = { friction: 1, frictionStatic: 4, frictionAir: 0.1, restitution: 0, density: 0.002, slop: 0.05, label: 'piece' };
 
 /** A box from (left, top) of `width` × `height`, as a Matter rectangle and its corners. */
 function box(left: number, top: number, width: number, height: number): MatterJS.BodyType {

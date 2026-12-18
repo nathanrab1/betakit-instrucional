@@ -1928,7 +1928,13 @@ class MakerspaceScene extends Phaser.Scene {
 					width: ideaTile.width * IDEA_TABLE_TILES.columns,
 					height: ideaTile.height * IDEA_TABLE_TILES.rows,
 				};
-				const ideasGlow = new StationHighlight(this, map, area, highlightDepth, 'idea-table');
+				// The marker floats over the drawing, not over the tiles' empty top.
+				const ideasGlow = new StationHighlight(this, map, area, highlightDepth, 'idea-table', {
+					x: 0,
+					y: IDEA_TABLE_BODY.y,
+					width: area.width,
+					height: area.height - IDEA_TABLE_BODY.y,
+				});
 				this.highlights.push(ideasGlow);
 				// Like the sewing bench, the table leaves its tile layer for an image sorted against the avatar each
 				// frame, so an avatar above it walks behind it.

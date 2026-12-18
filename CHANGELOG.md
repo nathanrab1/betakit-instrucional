@@ -2,6 +2,8 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- The balance game's stack no longer trembles forever without giving the next piece: the pieces spend a bump faster (air friction 0.1 instead of 0.05), allow Matter's usual small overlap (slop 0.05 instead of 0.02), and the engine runs more solver passes and lets a piece that has barely moved sleep until something touches it. In 40 simulated games, none got stuck (5 did before) and more than twice as many pieces were stacked.
+- The idea table's yellow marker floats just above the table's drawing, not above the empty top of its tiles.
 - The light table has a fourth shape, a five-pointed star (“estrela”), which grows and shrinks evenly like the circle and the heart; on a phone held sideways the four shape buttons fit the panel's row.
 - Every painting is art to look at: in front of a room's corner painting (the LED, the cardboard box, the laser, the 3D printer, the coffee, the bookshelf, the chalkboard) or of a painting hung on the Criatividade's gallery wall, the frame lights up with the marker above it, and “apreciar arte” (or E, or a tap on the frame) shows it large, in its wood frame on the gray gallery wall, with “baixar png”: the framed painting at 20 px per square (520 × 640, hard pixel edges), named after it (`quadro-led.png`, `quadro-1.png`). Where furniture reaches the avatar too, the furniture answers.
 - The idea table answers only within one tile of its drawing, on every side, instead of from the empty top of its tiles, and it no longer lights up together with the gallery painting above it.

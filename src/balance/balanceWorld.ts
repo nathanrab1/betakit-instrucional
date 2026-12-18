@@ -42,7 +42,11 @@ const LOUDEST_TOUCH = 4;
 const QUIETEST_TOUCH = 0.4;
 
 export class BalanceWorld {
-	readonly engine = Engine.create();
+	/**
+	 * More solver passes than Matter's default (6 and 4) settle a stack's contacts more firmly; sleeping stops a piece
+	 * that has barely moved for a while, so a stack cannot tremble forever. A new touch wakes it.
+	 */
+	readonly engine = Engine.create({ positionIterations: 10, velocityIterations: 8, enableSleeping: true });
 	/** The engine's world, typed as the composite it is (Phaser's Matter types call it a separate `World`). */
 	private readonly world = this.engine.world as unknown as MatterJS.CompositeType & { gravity: { scale: number } };
 	readonly base: MatterJS.BodyType;
@@ -162,7 +166,9 @@ export class BalanceWorld {
 		}
 
 		if (this.phase === 'falling') {
-			const still = this.pieces.every(({ body }) => body.speed < STILL_SPEED && Math.abs(body.angularSpeed) < STILL_TURN);
+			const still = this.pieces.every(
+				({ body }) => body.isSleeping || (body.speed < STILL_SPEED && Math.abs(body.angularSpeed) < STILL_TURN),
+			);
 			this.stillFor = still ? this.stillFor + ms : 0;
 
 			if (this.stillFor >= STILL_TIME) {
