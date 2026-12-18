@@ -20,6 +20,11 @@ const KNIT_SAMPLE = { x: 6, y: 15 };
  */
 const FRONT = { x: 11, below: 3, width: 9, height: 6 };
 const COLLAR_COLUMN = 16;
+/**
+ * The T-shirt sprite's “v” of neck lines below the collar, on the facing-down frames: rows below the collar's top row
+ * and the columns they span. The worn knit top has a plain round neck, so these outline pixels take the knit's colour.
+ */
+const NECK_LINES = { rows: [1, 2], left: 12, right: 19 };
 const TONES = ['outline', 'shadow', 'base', 'highlight'] as const;
 type Rgb = [number, number, number];
 type Ramp = Record<(typeof TONES)[number], Rgb>;
@@ -179,9 +184,10 @@ async function knitSheet(
 
 	const fitted = fitPrint(print, FRONT.width, FRONT.height);
 	const down = manifest.directionOrder.indexOf('down');
+	const outline = rgb(reference.outline);
 
-	if (fitted.length > 0 && down >= 0) {
-		const width = fitted[0].length;
+	if (down >= 0) {
+		const width = fitted[0]?.length ?? 0;
 		const offsetX = FRONT.x + Math.floor((FRONT.width - width) / 2);
 		const offsetY = FRONT.below + Math.floor((FRONT.height - fitted.length) / 2);
 
@@ -197,6 +203,17 @@ async function knitSheet(
 
 			if (collar === manifest.frameHeight) {
 				continue;
+			}
+
+			for (const below of NECK_LINES.rows) {
+				for (let x = NECK_LINES.left; x <= NECK_LINES.right; x += 1) {
+					const index = ((frameY + collar + below) * pixels.width + frameX + x) * 4;
+					const sourceColor: Rgb = [source.data[index], source.data[index + 1], source.data[index + 2]];
+
+					if (source.data[index + 3] !== 0 && same(sourceColor, outline)) {
+						[data[index], data[index + 1], data[index + 2]] = ramp.base;
+					}
+				}
 			}
 
 			fitted.forEach((row, y) => {
