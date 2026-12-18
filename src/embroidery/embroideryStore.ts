@@ -4,9 +4,13 @@
  * none, and a browser that refuses storage only loses the keeping.
  */
 
-/** The fabric, in stitches across and down. */
-export const COLUMNS = 24;
-export const ROWS = 16;
+/**
+ * The fabric, in stitches across and down: the size of the print on the front of the T-shirt the avatar wears from
+ * the mannequin (`src/embroidery/wornShirt.ts`), so every stitch shows there one map pixel to one stitch. A record kept
+ * from the older, larger fabric no longer fits and falls back to the heart.
+ */
+export const COLUMNS = 9;
+export const ROWS = 6;
 
 /** The threads, in palette order. Names are user-facing (pt-BR). */
 export const THREADS = [

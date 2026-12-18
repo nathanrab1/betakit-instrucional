@@ -55,6 +55,9 @@ export function interactiveFocus(): boolean {
 
 export class AvatarPresence {
 	private readonly sprite: Phaser.GameObjects.Sprite;
+	/** The sheet the sprite draws from: a copy of the participant's own, redrawn when the avatar changes clothes. */
+	private readonly texture: Phaser.Textures.CanvasTexture;
+	private readonly ownSheet: HTMLCanvasElement;
 	private readonly obstacles: CollisionRect[];
 	/** The map's default spawn, where the visit starts: the garden entrance. */
 	readonly spawn: AvatarSpawn;
@@ -113,11 +116,18 @@ export class AvatarPresence {
 			);
 		}
 
-		const texture = scene.textures.addCanvas('participant-avatar', avatar.sheet);
+		this.ownSheet = avatar.sheet;
+		const canvas = document.createElement('canvas');
+		canvas.width = avatar.sheet.width;
+		canvas.height = avatar.sheet.height;
+		canvas.getContext('2d')?.drawImage(avatar.sheet, 0, 0);
+		const texture = scene.textures.addCanvas('participant-avatar', canvas);
 
 		if (!texture) {
 			throw new Error('Could not register the avatar canvas.');
 		}
+
+		this.texture = texture;
 
 		scene.textures.addSpriteSheet('', texture, {
 			frameWidth: avatar.manifest.frameWidth,
@@ -155,6 +165,21 @@ export class AvatarPresence {
 		scene.events.once('shutdown', () => {
 			this.destroy();
 		});
+	}
+
+	/**
+	 * Dresses the avatar in another sheet of the same layout, as the knit top worn from the mannequin; null puts its
+	 * own clothes back. The animations keep playing from the redrawn frames.
+	 */
+	setSheet(sheet: HTMLCanvasElement | null): void {
+		if (this.removed) {
+			return;
+		}
+
+		const context = this.texture.getContext();
+		context.clearRect(0, 0, this.texture.width, this.texture.height);
+		context.drawImage(sheet ?? this.ownSheet, 0, 0);
+		this.texture.refresh();
 	}
 
 	setRouteStarted(listener: () => void): void {

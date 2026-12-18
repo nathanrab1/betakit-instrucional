@@ -17,6 +17,8 @@ import { StationHighlight, drawItemTiles } from './stationHighlight';
 import { TvStation, findTvScreen, findTvSofa, tvCornerArea } from './tvStation';
 import { EaselStation, findEasel, findGalleryWall } from './easelStation';
 import { GARMENT, GARMENT_ON_MANNEQUIN, loadMannequin } from '../embroidery/garment';
+import { composeWithShirt, isShirtWorn, setShirtWorn } from '../embroidery/wornShirt';
+import { drawLightPixels, readLight, sampleShapes } from '../light/lightStore';
 import { CORK_ON_BOARD, NOTE_COLORS, readNotes, sampleNotes } from '../notes/noteStore';
 import { bellNote, railColor, readRun, sampleRun } from '../marble/marbleStore';
 import type { LaserCut } from '../laser/cutMessage';
@@ -92,6 +94,7 @@ type MapHooks = {
 	onCabinetChange?: (state: StationState) => void;
 	onBeatsChange?: (state: StationState) => void;
 	onEmbroideryChange?: (state: StationState) => void;
+	onLightChange?: (state: StationState) => void;
 	onPrinterChange?: (state: StationState) => void;
 	onNoticeBoardChange?: (state: StationState) => void;
 	onMarbleChange?: (state: StationState) => void;
@@ -102,6 +105,8 @@ type MapHooks = {
 	onBirdsChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
+	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
+	onMannequinChange?: (state: StationState, worn: boolean) => void;
 };
 
 export type { SpatialView, StationState };
@@ -138,6 +143,13 @@ const IDEA_TABLE_BASE = 52;
 /** Value of the `item` tile property of the sewing bench in the Criatividade room (2 × 1 tiles, against the east wall). */
 const SEWING_BENCH_ITEM = 'sewing_bench';
 const SEWING_BENCH_TILES = { columns: 2, rows: 1 };
+/** Value of the `item` tile property of the light table in the Criatividade room's bottom-right corner (2 × 2 tiles). */
+const LIGHT_TABLE_ITEM = 'light_table';
+const LIGHT_TABLE_TILES = { columns: 2, rows: 2 };
+/** In pixels from the light table's top, the line of its tabletop's front: an avatar whose feet are above it walks behind it. */
+const LIGHT_TABLE_BASE = 43;
+/** The light table's dark panel, in pixels from its top-left: the game draws the wall's light there. */
+const LIGHT_PANEL = { x: 10, y: 8, width: 44, height: 23 };
 /** Value of the `item` tile property of the mannequin left of the sewing bench (its top tile; it stands two tiles tall). */
 const MANNEQUIN_ITEM = 'mannequin';
 /** In pixels from the mannequin's top, the line of its base: an avatar whose feet are above it walks behind it. */
@@ -166,10 +178,12 @@ const ROUND_TABLE_BASE = 90;
  * in front of a side stool, or of the table's end, show behind it.
  */
 /**
- * The table's station rect, in pixels from the group's top left: the table and its stools, so the avatar standing
- * against any stool reaches it, and a tap on any of them walks there.
+ * The table's station rect, in pixels from the group's top left: the box of the table's and stools' collisions
+ * (`obstacle_020`–`024`), down to the table's front edge, so the avatar answers only right beside them: within
+ * `ROUND_TABLE_REACH` above and beside it, and up to the front stool's foot below (the reach below a rect is 48 px).
  */
-const ROUND_TABLE_BODY = { x: 0, y: 16, width: 128, height: 104 };
+const ROUND_TABLE_BODY = { x: 18, y: 30, width: 92, height: 62 };
+const ROUND_TABLE_REACH = 16;
 /** The back stool's top edge, in pixels from the group's top: the marker floats just above it. */
 const ROUND_TABLE_TOP = 25;
 /**
@@ -297,6 +311,10 @@ export type MakerspaceSession = {
 	closeBeats: () => void;
 	/** At the sewing bench: opens the cross-stitch embroidery, reported as `busy` through `onEmbroideryChange`. */
 	useEmbroidery: () => void;
+	/** At the light table: opens the light wall, reported as `busy` through `onLightChange`. */
+	useLight: () => void;
+	/** Ends a light table session: the avatar can walk again, and the table's panel shows the wall as it was left. */
+	closeLight: () => void;
 	/** Ends an embroidery session and lets the avatar walk again. */
 	closeEmbroidery: () => void;
 	/** At the Impressão 3D room computer: opens the 3D printer's bed, reported as `busy` through `onPrinterChange`. */
@@ -333,8 +351,13 @@ export type MakerspaceSession = {
 	throwBall: () => void;
 	/** Hangs a painting in a frame at one of the wall spots in the Criatividade room. */
 	hangPainting: (slot: number, image: string) => void;
-	/** Dresses the mannequin beside the sewing bench in a knit top from the embroidery (a PNG data URL). */
+	/**
+	 * Dresses the mannequin beside the sewing bench in a knit top from the embroidery (a PNG data URL); a top the
+	 * avatar wore from it goes back and the avatar wears its own clothes again.
+	 */
 	dressMannequin: (image: string) => void;
+	/** At the mannequin: the avatar puts on its knit top, or gives it back, reported through `onMannequinChange`. */
+	useMannequin: () => void;
 	/**
 	 * A station's dialog covers the map, or no longer does: while covered the game loop sleeps, drawing nothing and
 	 * running no update, and wakes where it left off.
@@ -1413,7 +1436,21 @@ class MakerspaceScene extends Phaser.Scene {
 	private boardSort:
 		| { image: Phaser.GameObjects.Image; glow: StationHighlight; notes: Phaser.GameObjects.Graphics; cork: { x: number; y: number }; baseY: number; front: number; back: number }
 		| undefined;
-	private mannequinSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
+	private mannequinSort:
+		| { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number }
+		| undefined;
+	/** The light table: a station that opens the light wall, sorted against the avatar, its panel showing the wall. */
+	private lightTable: Station | undefined;
+	private lightSort:
+		| { image: Phaser.GameObjects.Image; glow: StationHighlight; panel: Phaser.GameObjects.Image; baseY: number; front: number; back: number }
+		| undefined;
+	/** The mannequin as a station: near it, the avatar puts on its knit top or gives it back. */
+	private mannequinStation: Station | undefined;
+	private mannequinState: StationState = { near: false, busy: false };
+	/** The knit top dressed on the mannequin (a PNG data URL), whether it hangs there or the avatar wears it. */
+	private mannequinGarment: string | null = null;
+	/** The avatar wears the mannequin's knit top, so the mannequin stands bare. */
+	private shirtWorn = false;
 	private tutorial: Station | undefined;
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
@@ -1464,11 +1501,13 @@ class MakerspaceScene extends Phaser.Scene {
 			const map = this.make.tilemap({ key: 'makerspace' });
 			const worldWidth = map.width * map.tileWidth;
 			const worldHeight = map.height * map.tileHeight;
+			// The paper stops one tile inside the map's edge: at a fractional zoom a hairline can open between the map's
+			// edge tiles and the grass around it, and there the grass below shows instead of a light line of paper.
 			const paper = this.add.rectangle(
 				worldWidth / 2,
 				worldHeight / 2,
-				worldWidth,
-				worldHeight,
+				Math.max(0, worldWidth - map.tileWidth * 2),
+				Math.max(0, worldHeight - map.tileHeight * 2),
 				hexColor(this.manifest.backgroundColor),
 			);
 			paper.setDepth(-10);
@@ -1854,6 +1893,8 @@ class MakerspaceScene extends Phaser.Scene {
 			if (this.mannequin) {
 				const spot = this.mannequin;
 				const area = { x: spot.x, y: spot.y, width: spot.width, height: spot.height * 2 };
+				const mannequinGlow = new StationHighlight(this, map, area, highlightDepth, 'mannequin');
+				this.highlights.push(mannequinGlow);
 				const mannequinImage = this.itemImage(map, area, 'mannequin');
 
 				if (mannequinImage) {
@@ -1861,16 +1902,94 @@ class MakerspaceScene extends Phaser.Scene {
 					map.removeTileAtWorldXY(area.x + 1, area.y + area.height / 2 + 1, true, false, undefined, 'Furniture');
 					this.mannequinSort = {
 						image: mannequinImage,
+						glow: mannequinGlow,
 						baseY: area.y + MANNEQUIN_BASE,
 						front: avatarDepth + 0.2,
 						back: highlightDepth - 0.01,
 					};
 				}
-			}
-			const worn = loadMannequin();
 
-			if (worn) {
-				this.dressMannequin(worn);
+				// While it wears a knit top, the avatar can put it on there; while the avatar wears it, give it back.
+				this.mannequinStation = new Station(
+					this.avatar,
+					area,
+					() => {
+						if (this.shirtWorn) {
+							this.takeOffShirt();
+						} else {
+							this.wearShirt();
+						}
+					},
+					(state) => {
+						mannequinGlow.setActive(state.near);
+						this.mannequinState = state;
+						this.hooks.onMannequinChange?.(state, this.shirtWorn);
+					},
+					'around',
+				);
+			}
+			const lightTile = findItemTile(mapData, LIGHT_TABLE_ITEM);
+
+			if (lightTile) {
+				const avatar = this.avatar;
+				const area = {
+					x: lightTile.x,
+					y: lightTile.y,
+					width: lightTile.width * LIGHT_TABLE_TILES.columns,
+					height: lightTile.height * LIGHT_TABLE_TILES.rows,
+				};
+				const lightGlow = new StationHighlight(this, map, area, highlightDepth, 'light-table');
+				this.highlights.push(lightGlow);
+				// Like the sewing bench, the table leaves its tile layer for an image sorted against the avatar, so the
+				// avatar standing above it is hidden by its panel. The panel shows the wall's light as it was left.
+				const lightImage = this.itemImage(map, area, 'light-table');
+				const panelCanvas = this.textures.exists('light-panel')
+					? this.textures.get('light-panel')
+					: this.textures.createCanvas('light-panel', LIGHT_PANEL.width, LIGHT_PANEL.height);
+
+				if (lightImage && panelCanvas) {
+					for (const [column, row] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+						map.removeTileAtWorldXY(area.x + column * lightTile.width + 1, area.y + row * lightTile.height + 1, true, false, undefined, 'Furniture');
+					}
+
+					const panel = this.add.image(area.x + LIGHT_PANEL.x, area.y + LIGHT_PANEL.y, 'light-panel').setOrigin(0, 0);
+					this.lightSort = {
+						image: lightImage,
+						glow: lightGlow,
+						panel,
+						baseY: area.y + LIGHT_TABLE_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+					this.drawLightPanel();
+				}
+
+				const light: Station = new Station(
+					avatar,
+					area,
+					() => {
+						light.setBusy(true);
+						avatar.suspend();
+					},
+					(state) => {
+						lightGlow.setActive(state.near && !state.busy);
+						this.hooks.onLightChange?.(state);
+					},
+					'around',
+				);
+				this.lightTable = light;
+			}
+
+			const garment = loadMannequin();
+
+			if (garment) {
+				this.hangGarment(garment);
+
+				if (isShirtWorn()) {
+					this.wearShirt();
+				}
+			} else {
+				setShirtWorn(false);
 			}
 
 			// The round table and its stools in the Sala / Cozinha: one image sorted against the avatar, like the totem.
@@ -1909,6 +2028,7 @@ class MakerspaceScene extends Phaser.Scene {
 						this.hooks.onBalanceChange?.(state);
 					},
 					'around',
+					ROUND_TABLE_REACH,
 				);
 				this.table = table;
 
@@ -2241,6 +2361,8 @@ class MakerspaceScene extends Phaser.Scene {
 				this.cabinet?.destroy();
 				this.beats?.destroy();
 				this.sewing?.destroy();
+				this.mannequinStation?.destroy();
+				this.lightTable?.destroy();
 				this.ideas?.destroy();
 				this.printer?.destroy();
 				this.noticeBoard?.destroy();
@@ -2267,9 +2389,11 @@ class MakerspaceScene extends Phaser.Scene {
 		this.computer?.update();
 		this.printer?.update();
 		this.tv?.update();
-		// The easel and the sewing bench stand close: where both reach the avatar, only the closer one answers.
-		const criatividade = [this.easel?.station, this.sewing].filter((station) => station !== undefined);
+		// The easel, the sewing bench and the mannequin stand close: where two reach the avatar, only the closer one answers.
+		const criatividade = [this.easel?.station, this.sewing, this.mannequinStation, this.lightTable].filter((station) => station !== undefined);
 		this.easel?.update(criatividade);
+		this.mannequinStation?.update(criatividade, this.mannequinGarment !== null);
+		this.lightTable?.update(criatividade);
 		// The cabinet stands close to the bench, so their reaches overlap: only the closer one answers.
 		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
@@ -2339,10 +2463,19 @@ class MakerspaceScene extends Phaser.Scene {
 			sort.run.setDepth(depth + 0.006);
 		}
 
+		if (this.lightSort && this.avatar) {
+			const sort = this.lightSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+			sort.panel.setDepth(depth + 0.005);
+		}
+
 		if (this.mannequinSort && this.avatar) {
 			const sort = this.mannequinSort;
 			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
 			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
 			this.garmentDepth = depth + 0.005;
 			this.garment?.setDepth(this.garmentDepth);
 		}
@@ -2646,7 +2779,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.totemSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort]) {
+		for (const sort of [this.totemSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -2842,6 +2975,8 @@ class MakerspaceScene extends Phaser.Scene {
 			this.cabinet,
 			this.beats,
 			this.sewing,
+			this.mannequinGarment ? this.mannequinStation : undefined,
+			this.lightTable,
 			this.noticeBoard,
 			this.pegboard,
 			this.table,
@@ -2875,13 +3010,93 @@ class MakerspaceScene extends Phaser.Scene {
 		this.easel?.hang(slot, image);
 	}
 
-	/** Puts a knit top on the mannequin, replacing the one it wore. The editor has already kept it in the browser. */
+	/**
+	 * Puts a knit top on the mannequin, replacing the one it wore. The editor has already kept it in the browser. A
+	 * top the avatar wore from the mannequin goes back with it: the avatar wears its own clothes again.
+	 */
 	dressMannequin(image: string): void {
+		if (this.shirtWorn) {
+			this.takeOffShirt();
+		}
+
+		this.hangGarment(image);
+	}
+
+	useLight(): void {
+		this.lightTable?.start();
+	}
+
+	/** Ends a light table session: the avatar can walk again, and the panel shows the wall as it was left. */
+	closeLight(): void {
+		if (!this.lightTable?.isBusy) {
+			return;
+		}
+
+		this.lightTable.setBusy(false);
+		this.avatar?.resume();
+		this.drawLightPanel();
+	}
+
+	/** Draws the light wall kept in the browser (or the first visit's three circles) onto the table's panel. */
+	private drawLightPanel(): void {
+		const texture = this.textures.get('light-panel') as Phaser.Textures.CanvasTexture;
+
+		if (!texture || !('getContext' in texture)) {
+			return;
+		}
+
+		drawLightPixels(texture.getContext(), LIGHT_PANEL.width, LIGHT_PANEL.height, readLight() ?? sampleShapes());
+		texture.refresh();
+	}
+
+	useMannequin(): void {
+		this.mannequinStation?.start();
+	}
+
+	/** The avatar puts on the mannequin's knit top, and the mannequin stands bare. Kept between visits. */
+	private wearShirt(): void {
+		const garment = this.mannequinGarment;
+		const avatar = this.avatar;
+
+		if (!garment || !avatar) {
+			return;
+		}
+
+		this.shirtWorn = true;
+		setShirtWorn(true);
+		this.garment?.setVisible(false);
+		this.hooks.onMannequinChange?.(this.mannequinState, true);
+		const { manifest, palette, config, assetUrl } = this.participant;
+		composeWithShirt(manifest, palette, config, assetUrl, garment)
+			.then((sheet) => {
+				// Given back, or another top dressed, while it was being drawn: leave the avatar as it is now.
+				if (this.sys.isActive() && this.shirtWorn && this.mannequinGarment === garment) {
+					avatar.setSheet(sheet);
+				}
+			})
+			.catch((error: unknown) => {
+				console.error('Could not dress the avatar in the knit top.', error);
+			});
+	}
+
+	/** The avatar gives the knit top back to the mannequin and wears its own clothes again. */
+	private takeOffShirt(): void {
+		this.shirtWorn = false;
+		setShirtWorn(false);
+		this.garment?.setVisible(true);
+		this.avatar?.setSheet(null);
+		this.hooks.onMannequinChange?.(this.mannequinState, false);
+	}
+
+	/** Shows a knit top on the mannequin (hidden while the avatar wears it). */
+	private hangGarment(image: string): void {
 		const spot = this.mannequin;
 
 		if (!spot) {
 			return;
 		}
+
+		this.mannequinGarment = image;
 
 		this.garmentTextures += 1;
 		const key = `mannequin-garment-${this.garmentTextures}`;
@@ -2901,6 +3116,7 @@ class MakerspaceScene extends Phaser.Scene {
 			}
 
 			this.garment.setDisplaySize(GARMENT.width, GARMENT.height);
+			this.garment.setVisible(!this.shirtWorn);
 
 			if (old && old !== key && this.textures.exists(old)) {
 				this.textures.remove(old);
@@ -3187,6 +3403,8 @@ export function createMakerspaceGame(
 		useBeats: () => scene.useBeats(),
 		closeBeats: () => scene.closeBeats(),
 		useEmbroidery: () => scene.useEmbroidery(),
+		useLight: () => scene.useLight(),
+		closeLight: () => scene.closeLight(),
 		closeEmbroidery: () => scene.closeEmbroidery(),
 		usePrinter: () => scene.usePrinter(),
 		closePrinter: () => scene.closePrinter(),
@@ -3207,6 +3425,7 @@ export function createMakerspaceGame(
 		paintEasel: (image) => scene.paintEasel(image),
 		hangPainting: (slot, image) => scene.hangPainting(slot, image),
 		dressMannequin: (image) => scene.dressMannequin(image),
+		useMannequin: () => scene.useMannequin(),
 		closeTv: () => scene.closeTv(),
 		useComputer: () => computer?.start(),
 		closeComputer: () => {

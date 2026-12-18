@@ -11,7 +11,7 @@ export const GARMENT = { width: 30, height: 26 };
 /** From the mannequin's top tile's top-left, where the garment's top-left goes. */
 export const GARMENT_ON_MANNEQUIN = { x: 1, y: 10 };
 /** The chest area the print is fitted into, in garment pixels. */
-const PRINT = { x: 9, y: 7, width: 12, height: 11 };
+export const PRINT = { x: 9, y: 7, width: 12, height: 11 };
 
 /** Knit colours, in picker order. Names are user-facing (pt-BR). */
 export const KNITS = [

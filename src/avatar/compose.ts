@@ -44,7 +44,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 	return pending;
 }
 
-async function originalPixels(url: string, width: number, height: number): Promise<ImageData> {
+export async function originalPixels(url: string, width: number, height: number): Promise<ImageData> {
 	const cached = sourcePixels.get(url);
 
 	if (cached) {
@@ -195,11 +195,17 @@ export function resolveLayers(
 	return resolved;
 }
 
+/**
+ * Draws the avatar's sheet, layer by layer. `layerSheetFor`, when given, may draw a layer itself instead (it gets the
+ * layer and the url of its source sheet, and returns null to keep the usual recolouring), as for the knit top worn
+ * from the mannequin.
+ */
 export async function composeAvatar(
 	manifest: AvatarManifest,
 	palette: AvatarPalette,
 	config: AvatarConfig,
 	resolveUrl: (relativePath: string) => string,
+	layerSheetFor?: (layer: ResolvedLayer, url: string) => Promise<HTMLCanvasElement | null>,
 ): Promise<HTMLCanvasElement> {
 	const canvas = document.createElement('canvas');
 	canvas.width = manifest.sheetWidth;
@@ -208,7 +214,8 @@ export async function composeAvatar(
 	context.clearRect(0, 0, canvas.width, canvas.height);
 
 	for (const layer of resolveLayers(manifest, palette, config)) {
-		const sheet = await layerSheet(manifest, palette, layer, resolveUrl(layer.path));
+		const url = resolveUrl(layer.path);
+		const sheet = (await layerSheetFor?.(layer, url)) ?? (await layerSheet(manifest, palette, layer, url));
 		context.drawImage(sheet, 0, 0);
 	}
 

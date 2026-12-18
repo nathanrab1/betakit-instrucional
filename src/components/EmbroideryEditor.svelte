@@ -4,7 +4,7 @@
 	import { DRESS_MESSAGE, GARMENT, KNITS, drawGarment, saveMannequin, type DressMessage } from '../embroidery/garment';
 
 	/** A stitch's side, in px: it grows to fill the screen, between these limits. */
-	const CELL_MAX = 48;
+	const CELL_MAX = 80;
 	const CELL_MIN = 12;
 	const INK = '#0D0E12';
 

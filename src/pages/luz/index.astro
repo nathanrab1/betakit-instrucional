@@ -1,0 +1,22 @@
+---
+import "../../styles/global.css";
+import LightTable from "../../components/LightTable.svelte";
+---
+
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, viewport-fit=cover" />
+		<title>beta kit — mesa de luz</title>
+	</head>
+	<body>
+		<LightTable client:only="svelte" />
+	</body>
+</html>
+
+<style is:global>
+	html,
+	body {
+		margin: 0;
+	}
+</style>

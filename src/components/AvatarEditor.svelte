@@ -3,6 +3,7 @@
 	import { animationFor, composeAvatar, drawFrame } from '../avatar/compose';
 	import { optionLabel } from '../avatar/labels';
 	import { readAvatarSession, writeAvatarSession } from '../avatar/session';
+	import { setShirtWorn } from '../embroidery/wornShirt';
 	import type { AvatarConfig, AvatarManifest, AvatarOption, AvatarPalette } from '../avatar/types';
 	import { defaultConfig, randomConfig, validateConfig, validateManifest, validatePalette } from '../avatar/validate';
 	import { publicUrl } from '../lib/publicUrl';
@@ -122,6 +123,13 @@
 	function persist(): void {
 		if (!manifest || !palette || !config) {
 			return;
+		}
+
+		// New clothes take off the knit top worn from the mannequin: it goes back to the mannequin.
+		const before = readAvatarSession(manifest, palette);
+
+		if (before && Object.keys(config).some((key) => before[key] !== config?.[key])) {
+			setShirtWorn(false);
 		}
 
 		writeAvatarSession(manifest, palette, config);

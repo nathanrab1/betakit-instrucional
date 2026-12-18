@@ -80,6 +80,9 @@
 	/** The garden dog: near it, and fetching the ball. */
 	let dogNear = $state(false);
 	let dogFetching = $state(false);
+	/** The mannequin: near it while it has a knit top to give, and whether the avatar wears that top. */
+	let mannequinNear = $state(false);
+	let shirtWorn = $state(false);
 	/** The tutorial totem left of the entrance: near it, and the tutorial opens. */
 	let tutorialNear = $state(false);
 	let tutorialOpen = $state(false);
@@ -100,6 +103,12 @@
 	let embroideryLoaded = $state(false);
 	let embroideryDialog: HTMLDialogElement | undefined = $state();
 	let embroideryFrame: HTMLIFrameElement | undefined = $state();
+	/** The light table: near it, and the light wall open; it stays loaded once opened. */
+	let lightNear = $state(false);
+	let lightOpen = $state(false);
+	let lightLoaded = $state(false);
+	let lightDialog: HTMLDialogElement | undefined = $state();
+	let lightFrame: HTMLIFrameElement | undefined = $state();
 	/** The Impressão 3D room computer: near it, and the 3D printer's bed open; it stays loaded once opened. */
 	let printerNear = $state(false);
 	let printerOpen = $state(false);
@@ -322,7 +331,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -501,6 +510,10 @@
 					catNear = state.near;
 					catPetting = state.busy;
 				},
+				onMannequinChange: (state, worn) => {
+					mannequinNear = state.near;
+					shirtWorn = worn;
+				},
 				onDogChange: (state) => {
 					dogNear = state.near;
 					dogFetching = state.busy;
@@ -539,6 +552,14 @@
 
 					if (state.busy) {
 						boardLoaded = true;
+					}
+				},
+				onLightChange: (state) => {
+					lightNear = state.near;
+					lightOpen = state.busy;
+
+					if (state.busy) {
+						lightLoaded = true;
 					}
 				},
 				onEmbroideryChange: (state) => {
@@ -807,6 +828,10 @@
 		session?.throwBall();
 	}
 
+	function useMannequin(): void {
+		session?.useMannequin();
+	}
+
 	function useTree(): void {
 		session?.useTree();
 	}
@@ -994,6 +1019,31 @@
 			dialog.showModal();
 			void tick().then(() => embroideryFrame?.focus());
 		} else if (!embroideryOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
+	function useLight(): void {
+		session?.useLight();
+	}
+
+	/** The light table dialog's close event: the avatar can walk again, and the table shows the wall. */
+	function closeLight(): void {
+		session?.closeLight();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = lightDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (lightOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => lightFrame?.focus());
+		} else if (!lightOpen && dialog.open) {
 			dialog.close();
 		}
 	});
@@ -1188,6 +1238,18 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && lightNear && !lightOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useLight}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="9" cy="10" r="5" />
+					<circle cx="15" cy="10" r="5" />
+					<circle cx="12" cy="15" r="5" />
+				</svg>
+				misturar luzes
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && printerNear && !printerOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={usePrinter}>
@@ -1287,6 +1349,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && mannequinNear && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useMannequin}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M9 3 4 6l2 4 2-1v12h8V9l2 1 2-4-5-3a3 3 0 0 1-6 0z" />
+				</svg>
+				{shirtWorn ? 'devolver camiseta' : 'vestir camiseta'}
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && catNear && !catPetting && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={petCat}>
@@ -1377,6 +1449,19 @@
 		</header>
 		{#if embroideryLoaded}
 			<iframe class="computer-screen" bind:this={embroideryFrame} src={publicUrl('bordado/')} title="bordado em ponto-cruz"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={lightDialog} aria-labelledby="light-title" onclose={closeLight}>
+		<header class="computer-bar">
+			<h2 id="light-title">mesa de luz</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => lightDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if lightLoaded}
+			<iframe class="computer-screen" bind:this={lightFrame} src={publicUrl('luz/')} title="mesa de luz"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={printerDialog} aria-labelledby="printer-title" onclose={closePrinter}>

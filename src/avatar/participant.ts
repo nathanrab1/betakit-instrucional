@@ -1,13 +1,16 @@
 import { composeAvatar } from './compose';
 import { readAvatarSession } from './session';
-import type { AvatarConfig, AvatarManifest } from './types';
+import type { AvatarConfig, AvatarManifest, AvatarPalette } from './types';
 import { defaultConfig, validateConfig, validateManifest, validatePalette } from './validate';
 import { publicUrl } from '../lib/publicUrl';
 
 export type ParticipantAvatar = {
 	manifest: AvatarManifest;
+	palette: AvatarPalette;
 	config: AvatarConfig;
 	sheet: HTMLCanvasElement;
+	/** Resolves a sprite path from the manifest, to compose the sheet again (as with the knit top worn from the mannequin). */
+	assetUrl: (relativePath: string) => string;
 };
 
 function assetUrl(relativePath: string): string {
@@ -37,5 +40,5 @@ export async function loadParticipantAvatar(): Promise<ParticipantAvatar> {
 	validateConfig(manifest, palette, config);
 	const sheet = await composeAvatar(manifest, palette, config, assetUrl);
 
-	return { manifest, config, sheet };
+	return { manifest, palette, config, sheet, assetUrl };
 }
