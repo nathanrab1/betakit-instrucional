@@ -93,6 +93,12 @@
 	let kiteLoaded = $state(false);
 	let kiteDialog: HTMLDialogElement | undefined = $state();
 	let kiteFrame: HTMLIFrameElement | undefined = $state();
+	/** The telescope beside the laser room: near it, and the constellation game open; it stays loaded once opened. */
+	let telescopeNear = $state(false);
+	let telescopeOpen = $state(false);
+	let telescopeLoaded = $state(false);
+	let telescopeDialog: HTMLDialogElement | undefined = $state();
+	let telescopeFrame: HTMLIFrameElement | undefined = $state();
 	/** The garden swing: near it, and the avatar riding it. */
 	let swingNear = $state(false);
 	let swingRiding = $state(false);
@@ -359,7 +365,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || telescopeOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -560,6 +566,14 @@
 
 					if (state.busy) {
 						kiteLoaded = true;
+					}
+				},
+				onTelescopeChange: (state) => {
+					telescopeNear = state.near;
+					telescopeOpen = state.busy;
+
+					if (state.busy) {
+						telescopeLoaded = true;
 					}
 				},
 				onCatChange: (state) => {
@@ -939,6 +953,31 @@
 			dialog.showModal();
 			void tick().then(() => kiteFrame?.focus());
 		} else if (!kiteOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
+	function useTelescope(): void {
+		session?.useTelescope();
+	}
+
+	/** The constellation game dialog's close event: the avatar can walk again. */
+	function closeTelescope(): void {
+		session?.closeTelescope();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = telescopeDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (telescopeOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => telescopeFrame?.focus());
+		} else if (!telescopeOpen && dialog.open) {
 			dialog.close();
 		}
 	});
@@ -1571,6 +1610,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && telescopeNear && !telescopeOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useTelescope}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.3l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" />
+				</svg>
+				olhar no telescópio
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && dogNear && !dogFetching && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={throwBall}>
@@ -1771,6 +1820,19 @@
 		</header>
 		{#if kiteLoaded}
 			<iframe class="computer-screen" bind:this={kiteFrame} src={publicUrl('pipa/')} title="jogo de soltar pipa no vento"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={telescopeDialog} aria-labelledby="telescope-title" onclose={closeTelescope}>
+		<header class="computer-bar">
+			<h2 id="telescope-title">telescópio</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => telescopeDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if telescopeLoaded}
+			<iframe class="computer-screen" bind:this={telescopeFrame} src={publicUrl('telescopio/')} title="céu do telescópio para criar constelações"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={ideasDialog} aria-labelledby="ideas-title" onclose={closeIdeas}>

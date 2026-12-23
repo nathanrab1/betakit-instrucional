@@ -63,6 +63,8 @@ export class PixelCanvas {
 		readonly canvas: HTMLCanvasElement,
 		readonly width: number,
 		readonly height: number,
+		/** Fill the parent exactly at any size, not only by whole steps: for a drawing that need not stay crisp, such as the telescope's sky. */
+		private readonly fill = false,
 	) {
 		const context = canvas.getContext('2d');
 
@@ -79,8 +81,9 @@ export class PixelCanvas {
 		// Leave room for the canvas border and hard shadow drawn around it.
 		const room = 16;
 		const available = parent ? Math.min((parent.clientWidth - room) / this.width, (parent.clientHeight - room) / this.height) : 1;
-		const shown = available >= 2 ? Math.floor(available) : Math.max(0.25, available);
-		this.scale = available >= 2 ? shown : shown * (window.devicePixelRatio || 1);
+		const whole = available >= 2 && !this.fill;
+		const shown = whole ? Math.floor(available) : Math.max(0.25, available);
+		this.scale = whole ? shown : shown * (window.devicePixelRatio || 1);
 		this.canvas.width = Math.round(this.width * this.scale);
 		this.canvas.height = Math.round(this.height * this.scale);
 		this.canvas.style.width = `${this.width * shown}px`;

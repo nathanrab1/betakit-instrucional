@@ -7,6 +7,7 @@ import { GardenBirds } from './gardenBirds';
 import { GardenSwing, SWING_BASE, SWING_MARKER_TOP, findGardenSwing } from './gardenSwing';
 import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
 import { GardenKite, KITE_BASE, KITE_MARKER_TOP, findGardenKite } from './gardenKite';
+import { GardenTelescope, TELESCOPE_BASE, TELESCOPE_MARKER_TOP, findGardenTelescope } from './gardenTelescope';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -117,6 +118,8 @@ type MapHooks = {
 	onSwingChange?: (state: StationState) => void;
 	/** The kite's reel: near it, and its game open (`busy`). */
 	onKiteChange?: (state: StationState) => void;
+	/** The telescope beside the laser room: near it, and its constellation game open (`busy`). */
+	onTelescopeChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -406,6 +409,10 @@ export type MakerspaceSession = {
 	useKite: () => void;
 	/** Ends a kite game session and lets the avatar walk again. */
 	closeKite: () => void;
+	/** Opens the constellation game, when the avatar stands by the telescope. */
+	useTelescope: () => void;
+	/** Ends a constellation game session and lets the avatar walk again. */
+	closeTelescope: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1537,6 +1544,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private kite: GardenKite | undefined;
 	/** The kite's reel drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private kiteSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
+	private telescope: GardenTelescope | undefined;
+	/** The telescope drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private telescopeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The swing set drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private swingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The bubble jar drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2531,6 +2541,36 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const telescopeArea = findGardenTelescope(mapData);
+
+			if (telescopeArea) {
+				// The telescope stands on the grass beside the laser room. Like the kite's reel, its two tiles become one image sorted against the
+				// avatar, so the avatar can walk behind its tripod.
+				const telescopeGlow = new StationHighlight(this, map, telescopeArea, highlightDepth, 'garden-telescope');
+				this.highlights.push(telescopeGlow);
+				telescopeGlow.placeMarker(telescopeArea.x + telescopeArea.width / 2, telescopeArea.y + TELESCOPE_MARKER_TOP);
+				const telescopeImage = this.itemImage(map, telescopeArea, 'garden-telescope');
+
+				if (telescopeImage) {
+					for (let y = telescopeArea.y; y < telescopeArea.y + telescopeArea.height; y += map.tileHeight) {
+						map.removeTileAtWorldXY(telescopeArea.x + 1, y + 1, true, false, undefined, 'Furniture');
+					}
+
+					this.telescopeSort = {
+						image: telescopeImage,
+						glow: telescopeGlow,
+						baseY: telescopeArea.y + TELESCOPE_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				this.telescope = new GardenTelescope(this.avatar, telescopeArea, (state) => {
+					telescopeGlow.setActive(state.near && !state.busy);
+					this.hooks.onTelescopeChange?.(state);
+				});
+			}
+
 			const swingArea = findGardenSwing(mapData);
 
 			if (swingArea) {
@@ -2717,6 +2757,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.bubbles?.destroy();
 				this.swing?.destroy();
 				this.kite?.destroy();
+				this.telescope?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2832,7 +2873,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station, this.telescope?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2864,6 +2905,15 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.kite?.update(delta, garden);
+
+		if (this.telescopeSort && this.avatar) {
+			const sort = this.telescopeSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+		}
+
+		this.telescope?.update(garden);
 
 		if (this.treeSort && this.avatar) {
 			const sort = this.treeSort;
@@ -3177,7 +3227,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.telescopeSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3387,6 +3437,15 @@ class MakerspaceScene extends Phaser.Scene {
 		this.kite?.close();
 	}
 
+	useTelescope(): void {
+		this.telescope?.station.start();
+	}
+
+	/** Ends a constellation game session: the avatar can walk again. */
+	closeTelescope(): void {
+		this.telescope?.close();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3421,6 +3480,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.bubbles?.station,
 			this.swing?.station,
 			this.kite?.station,
+			this.telescope?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3899,6 +3959,8 @@ export function createMakerspaceGame(
 		useSwing: () => scene.useSwing(),
 		useKite: () => scene.useKite(),
 		closeKite: () => scene.closeKite(),
+		useTelescope: () => scene.useTelescope(),
+		closeTelescope: () => scene.closeTelescope(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
