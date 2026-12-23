@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { ParticipantAvatar } from '../avatar/participant';
 import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
-import { TreeStation, findGardenTree, type TreeState } from './treeStation';
+import { TREE_LOWER_TOP, TREE_TRUNK_BASE, TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
 import { GardenSwing, SWING_BASE, SWING_MARKER_TOP, findGardenSwing } from './gardenSwing';
 import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
@@ -1519,6 +1519,8 @@ class MakerspaceScene extends Phaser.Scene {
 	/** The totem drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private tree: TreeStation | undefined;
+	/** The tree's lower part drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private treeSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
 	private fountain: GardenFountain | undefined;
@@ -2366,9 +2368,38 @@ class MakerspaceScene extends Phaser.Scene {
 			const treeArea = findGardenTree(mapData);
 
 			if (treeArea) {
-				// The canopy is on the Foreground layer, so the tree's glow and its apples are drawn above it.
-				const treeGlow = new StationHighlight(this, map, treeArea, avatarDepth + 0.55, 'garden-tree');
+				// The canopy is on the Foreground layer, so the tree's glow and its apples are drawn above it. The glow
+				// lightens the canopy only: the lower part is lifted out below.
+				const treeGlow = new StationHighlight(this, map, treeArea, avatarDepth + 0.55, 'garden-tree', {
+					x: 0,
+					y: 0,
+					width: treeArea.width,
+					height: TREE_LOWER_TOP,
+				});
 				this.highlights.push(treeGlow);
+				// The tree's lower part, the trunk with the canopy's lowest edge and the shadow, leaves the Foreground and
+				// Furniture layers for one image sorted against the avatar by the trunk's foot, so the avatar can walk
+				// right in front of the trunk, drawn over it, and behind it, under it.
+				const lower = { x: treeArea.x, y: treeArea.y + TREE_LOWER_TOP, width: treeArea.width, height: treeArea.height - TREE_LOWER_TOP };
+				const lowerImage = this.itemImage(map, lower, 'garden-tree-lower');
+
+				if (lowerImage) {
+					for (let y = 0; y < lower.height; y += map.tileHeight) {
+						for (let x = 0; x < lower.width; x += map.tileWidth) {
+							for (const layer of ['Foreground', 'Furniture']) {
+								map.removeTileAtWorldXY(lower.x + x + 1, lower.y + y + 1, true, false, undefined, layer);
+							}
+						}
+					}
+
+					this.treeSort = {
+						image: lowerImage,
+						baseY: treeArea.y + TREE_TRUNK_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
 				this.tree = new TreeStation(this, treeArea, this.avatar, avatarDepth + 0.2, avatarDepth + 0.6, (state) => {
 					treeGlow.setActive(state.near && !state.busy);
 					this.hooks.onTreeChange?.(state);
@@ -2787,6 +2818,11 @@ class MakerspaceScene extends Phaser.Scene {
 
 		this.bubbles?.update(delta, garden);
 
+		if (this.treeSort && this.avatar) {
+			const sort = this.treeSort;
+			sort.image.setDepth(this.avatar.pose().y < sort.baseY ? sort.front : sort.back);
+		}
+
 		if (this.swingSort && this.avatar) {
 			const sort = this.swingSort;
 			// While the avatar rides, its hidden sprite waits under the seat; the frame takes the front depth, and the
@@ -3094,7 +3130,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.totemSort, this.fountainSort, this.bubblesSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}

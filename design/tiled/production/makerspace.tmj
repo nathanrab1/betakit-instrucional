@@ -6893,9 +6893,9 @@
      "name": "obstacle_012",
      "type": "obstacle",
      "x": 500,
-     "y": 928,
+     "y": 934,
      "width": 22,
-     "height": 48,
+     "height": 16,
      "rotation": 0,
      "visible": true,
      "properties": [

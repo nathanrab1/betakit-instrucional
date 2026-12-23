@@ -10,6 +10,16 @@ export const WATERING_MS = 2400;
 export const WATERINGS_FOR_APPLES = 3;
 /** How long eating an apple lasts: the page shows the big apple taking its four bites. */
 export const EATING_MS = 3600;
+/**
+ * The trunk's base, from the tree's top-left corner: its collision (`obstacle_012`). Only there is the tree used: the
+ * feet must be near it, and a tap on it walks the avatar to it, while a tap on the canopy walks the avatar behind it
+ * like anywhere on the grass.
+ */
+const TRUNK = { x: 52, y: 134, width: 22, height: 16 };
+/** In pixels from the tree's top, the line of the trunk's foot: an avatar whose feet are above it is behind the trunk. */
+export const TREE_TRUNK_BASE = 149;
+/** In pixels from the tree's top, where its lower part begins: the trunk, below the canopy's round clusters. */
+export const TREE_LOWER_TOP = 96;
 
 /** The station's state, and what the tree offers: watering, or once the apples have grown, eating one. */
 export type TreeState = StationState & {
@@ -115,7 +125,7 @@ export function findGardenTree(data: unknown): StationRect | null {
 }
 
 /**
- * The garden tree. From any side, "regar a árvore" waters it: the avatar holds a blue watering can that tilts
+ * The garden tree. From any side of its trunk's base, "regar a árvore" waters it: the avatar holds a blue watering can that tilts
  * toward the tree and pours drops for `WATERING_MS`, then puts it away. The third watering makes apples grow on
  * the canopy. Then the action is "comer uma maçã": for `EATING_MS` the page shows a big apple taking four bites,
  * and at the end the apples leave the tree, which can be watered again. Nothing is stored.
@@ -147,7 +157,7 @@ export class TreeStation {
 		pixelTexture(scene, APPLE_TEXTURE, APPLE_ART, APPLE_PALETTE);
 		this.station = new Station(
 			avatar,
-			area,
+			{ x: area.x + TRUNK.x, y: area.y + TRUNK.y, width: TRUNK.width, height: TRUNK.height },
 			() => (this.apples.length > 0 ? this.eat() : this.water()),
 			(state) => {
 				this.stationState = state;
