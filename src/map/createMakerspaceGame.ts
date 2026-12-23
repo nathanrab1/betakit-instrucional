@@ -1545,7 +1545,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private totemSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private tree: TreeStation | undefined;
 	/** The tree's lower part drawn as one image, in front of the avatar or behind it by where the avatar stands. */
-	private treeSort: { image: Phaser.GameObjects.Image; baseY: number; front: number; back: number } | undefined;
+	private treeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
 	private fountain: GardenFountain | undefined;
@@ -2415,6 +2415,11 @@ class MakerspaceScene extends Phaser.Scene {
 				// Furniture layers for one image sorted against the avatar by the trunk's foot, so the avatar can walk
 				// right in front of the trunk, drawn over it, and behind it, under it.
 				const lower = { x: treeArea.x, y: treeArea.y + TREE_LOWER_TOP, width: treeArea.width, height: treeArea.height - TREE_LOWER_TOP };
+				// The lower part's own glow, copied before its tiles leave the layers, lights with the canopy's and is sorted with the trunk;
+				// its marker sits on the canopy's, so one shows.
+				const lowerGlow = new StationHighlight(this, map, lower, highlightDepth, 'garden-tree-lower');
+				lowerGlow.placeMarker(treeArea.x + treeArea.width / 2, treeArea.y);
+				this.highlights.push(lowerGlow);
 				const lowerImage = this.itemImage(map, lower, 'garden-tree-lower');
 
 				if (lowerImage) {
@@ -2428,6 +2433,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 					this.treeSort = {
 						image: lowerImage,
+						glow: lowerGlow,
 						baseY: treeArea.y + TREE_TRUNK_BASE,
 						front: avatarDepth + 0.2,
 						back: highlightDepth - 0.01,
@@ -2436,6 +2442,7 @@ class MakerspaceScene extends Phaser.Scene {
 
 				this.tree = new TreeStation(this, treeArea, this.avatar, avatarDepth + 0.2, avatarDepth + 0.6, (state) => {
 					treeGlow.setActive(state.near && !state.busy);
+					lowerGlow.setActive(state.near && !state.busy);
 					this.hooks.onTreeChange?.(state);
 				});
 			}
@@ -2975,7 +2982,9 @@ class MakerspaceScene extends Phaser.Scene {
 
 		if (this.treeSort && this.avatar) {
 			const sort = this.treeSort;
-			sort.image.setDepth(this.avatar.pose().y < sort.baseY ? sort.front : sort.back);
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
 		}
 
 		if (this.swingSort && this.avatar) {
