@@ -8,9 +8,12 @@ import { Station, findItemArea, type StationRect, type StationState } from './st
  * game draws what moves: the rope hanging from the top of the A, the blue seat at its end, seen edge-on, and the avatar
  * sitting on it in profile (the avatar sheets' swing frames).
  *
- * The swing is a station used from any side: "balançar" sits the avatar on the seat, facing right, and swings it left
- * and right, gently at first; the avatar stretches its legs as it swings forward and tucks them as it swings back.
- * "descer" (or E again) slows the swing down and puts the avatar on the grass in front of it. Under reduced motion the
+ * The swing is a station used from any side: "balançar" sits the avatar on the still seat, facing right; the avatar
+ * stretches its legs as it swings forward and tucks them as it swings back. It is a pendulum: left alone it slows down
+ * until it hangs still. With nothing on screen to tell, the participant can
+ * push it with the left and right arrows (or A/D), or by holding the left or right half of the map: pushing the way it
+ * already swings makes it swing higher, in rhythm until it goes right over the top of the A, again and again.
+ * "descer" (or E again) brakes the swing and puts the avatar on the grass in front of it. Under reduced motion the
  * avatar just sits on the still seat.
  */
 export const GARDEN_SWING_ITEM = 'garden_swing';
@@ -25,11 +28,15 @@ const ROPE_LENGTH = 46;
 /** The seat seen edge-on: its length, and how far below the rope's end it hangs, under the rider's thighs. */
 const SEAT_LENGTH = 12;
 const SEAT_DROP = 2;
-/** The swing's widest angle (radians), one back-and-forth (seconds), and how long it takes to start and to stop. */
-const SWING = 0.42;
-const PERIOD = 1.9;
-const START = 1.4;
-const STOP = 0.9;
+/** The pendulum: gravity over the rope's length (rad/s², from a 1.9 s back-and-forth), and the damping a second. */
+const GRAVITY = (Math.PI * 2 / 1.9) ** 2;
+const DAMPING = 0.3;
+/** A participant's push (rad/s²), weaker than gravity, so only pushing in rhythm swings it high; the damping "descer" adds. */
+const PUSH = 3;
+const BRAKE = 4;
+/** The fastest it may turn (rad/s), and how close to hanging still (radians, rad/s) it is when the avatar gets down. */
+const MAX_SPEED = 12;
+const REST = { angle: 0.05, speed: 0.15 };
 /**
  * In the swing frames (see the avatar generator's `SitPose`): where the rope meets the seat, under the thighs, and the
  * rows of the hands holding the rope, which the rope passes in front of.
@@ -61,9 +68,12 @@ export class GardenSwing {
 	private readonly front: Phaser.GameObjects.Graphics;
 	private rider: Phaser.GameObjects.Image | null = null;
 	private ride: Ride = 'off';
-	/** Seconds since the ride began, and how far the swing swings now, 0 to 1 of `SWING`. */
-	private clock = 0;
-	private strength = 0;
+	/** The rope's angle (radians, above 0 to the right) and its speed. */
+	private angle = 0;
+	private speed = 0;
+	/** The participant's pushes: keys held for each side, and pointers pressed on the map, each on a side (-1 or 1). */
+	private readonly keys = { left: false, right: false };
+	private readonly presses = new Map<number, number>();
 	private readonly still = reducedMotion();
 	private removed = false;
 
@@ -79,6 +89,11 @@ export class GardenSwing {
 		this.front = scene.add.graphics();
 		// Listening before the station does, the E that sits the avatar down is not also taken as "descer".
 		window.addEventListener('keydown', this.onKeyDown);
+		window.addEventListener('keyup', this.onKeyUp);
+		window.addEventListener('blur', this.letGo);
+		scene.input.on('pointerdown', this.onPointerDown);
+		scene.input.on('pointerup', this.onPointerUp);
+		scene.input.on('pointerupoutside', this.onPointerUp);
 		this.station = new Station(avatar, area, () => this.sit(), onChange, 'around');
 		this.draw(0, 0);
 		scene.events.once('shutdown', () => this.destroy());
@@ -106,28 +121,54 @@ export class GardenSwing {
 			return;
 		}
 
-		const seconds = delta / 1000;
-		this.clock += seconds;
-
-		if (this.ride === 'on') {
-			this.strength = Math.min(1, this.strength + seconds / START);
-		} else {
-			this.strength = Math.max(0, this.strength - seconds / STOP);
-
-			if (this.strength === 0 || this.still) {
-				this.getDown();
-				return;
-			}
-		}
-
 		if (this.still) {
+			if (this.ride === 'stopping') {
+				this.getDown();
+			}
+
 			return;
 		}
 
-		const phase = (this.clock / PERIOD) * Math.PI * 2;
-		const reach = SWING * this.strength;
-		// The angle goes as the sine of the phase, so its speed goes as the cosine: above 0, the swing moves right.
-		this.draw(reach * Math.sin(phase), reach * Math.cos(phase));
+		// Small steps, so a fast loop stays smooth and steady.
+		const seconds = Math.min(delta / 1000, 0.05);
+		const steps = Math.ceil(seconds / 0.005);
+
+		for (let i = 0; i < steps; i += 1) {
+			this.step(seconds / steps);
+		}
+
+		if (this.ride === 'stopping' && Math.abs(this.speed) < REST.speed && Math.abs(this.angle) < REST.angle) {
+			this.getDown();
+			return;
+		}
+
+		this.draw(this.angle, this.speed);
+	}
+
+	/** One step of the pendulum: gravity, damping, and the participant's push, or the brake of "descer". */
+	private step(seconds: number): void {
+		const stopping = this.ride === 'stopping';
+		const push = stopping ? 0 : this.pushing() * PUSH;
+		const damping = stopping ? DAMPING + BRAKE : DAMPING;
+		const accel = -GRAVITY * Math.sin(this.angle) - damping * this.speed + push;
+		this.speed = Phaser.Math.Clamp(this.speed + accel * seconds, -MAX_SPEED, MAX_SPEED);
+		this.angle = this.wrapped(this.angle + this.speed * seconds);
+	}
+
+	/** The angle brought back within half a turn of hanging straight down, after a loop. */
+	private wrapped(angle: number): number {
+		return Phaser.Math.Angle.Wrap(angle);
+	}
+
+	/** Which way the participant pushes: the last pointer pressed wins over the keys. */
+	private pushing(): number {
+		const pressed = [...this.presses.values()];
+
+		if (pressed.length > 0) {
+			return pressed[pressed.length - 1];
+		}
+
+		return (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
 	}
 
 	/** "descer": the swing slows down, and the avatar gets down once it stands still. */
@@ -144,6 +185,11 @@ export class GardenSwing {
 
 		this.removed = true;
 		window.removeEventListener('keydown', this.onKeyDown);
+		window.removeEventListener('keyup', this.onKeyUp);
+		window.removeEventListener('blur', this.letGo);
+		this.scene.input?.off('pointerdown', this.onPointerDown);
+		this.scene.input?.off('pointerup', this.onPointerUp);
+		this.scene.input?.off('pointerupoutside', this.onPointerUp);
 		this.station.destroy();
 		this.back.destroy();
 		this.front.destroy();
@@ -151,8 +197,21 @@ export class GardenSwing {
 		this.avatar.setHidden(false);
 	}
 
+	/** The side a key pushes to, if it is one of the arrows or A/D. */
+	private static side(key: string): 'left' | 'right' | null {
+		if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+			return 'left';
+		}
+
+		if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+			return 'right';
+		}
+
+		return null;
+	}
+
 	private readonly onKeyDown = (event: KeyboardEvent): void => {
-		if (this.ride !== 'on' || event.repeat || (event.key !== 'e' && event.key !== 'E')) {
+		if (this.ride !== 'on') {
 			return;
 		}
 
@@ -162,15 +221,52 @@ export class GardenSwing {
 			return;
 		}
 
-		this.leave();
+		const side = GardenSwing.side(event.key);
+
+		if (side) {
+			this.keys[side] = true;
+			event.preventDefault();
+			return;
+		}
+
+		if (!event.repeat && (event.key === 'e' || event.key === 'E')) {
+			this.leave();
+		}
+	};
+
+	private readonly onKeyUp = (event: KeyboardEvent): void => {
+		const side = GardenSwing.side(event.key);
+
+		if (side) {
+			this.keys[side] = false;
+		}
+	};
+
+	/** A press on the left half of the map pushes the swing left, on the right half right, while it is held. */
+	private readonly onPointerDown = (pointer: Phaser.Input.Pointer): void => {
+		if (this.ride !== 'on') {
+			return;
+		}
+
+		this.presses.set(pointer.id, pointer.x < this.scene.scale.width / 2 ? -1 : 1);
+	};
+
+	private readonly onPointerUp = (pointer: Phaser.Input.Pointer): void => {
+		this.presses.delete(pointer.id);
+	};
+
+	private readonly letGo = (): void => {
+		this.keys.left = this.keys.right = false;
+		this.presses.clear();
 	};
 
 	private sit(): void {
 		this.station.setBusy(true);
 		this.avatar.suspend();
 		this.ride = 'on';
-		this.clock = 0;
-		this.strength = 0;
+		this.angle = 0;
+		this.speed = 0;
+		this.letGo();
 		// The avatar's own sprite waits, hidden, under the seat, so the camera stays on the swing; the rider is a copy.
 		const seat = this.seatAt(0);
 		this.avatar.place(seat.x, seat.y + 6, 'right');
@@ -183,6 +279,9 @@ export class GardenSwing {
 
 	private getDown(): void {
 		this.ride = 'off';
+		this.angle = 0;
+		this.speed = 0;
+		this.letGo();
 		this.rider?.destroy();
 		this.rider = null;
 		this.draw(0, 0);
@@ -206,13 +305,13 @@ export class GardenSwing {
 		const seat = this.seatAt(angle);
 		const g = this.back;
 		g.clear();
-		// The rope, one pixel a row, from the top of the A down to the seat.
+		// The rope, one pixel at a time, from the top of the A to the seat, at any angle: over the top in a loop too.
 		g.fillStyle(ROPE, 1);
 		const end = { x: seat.x + Math.sin(angle) * SEAT_DROP, y: seat.y + Math.cos(angle) * SEAT_DROP };
-		const rows = Math.round(end.y - top.y);
+		const steps = Math.max(1, Math.round(Math.max(Math.abs(end.x - top.x), Math.abs(end.y - top.y))));
 
-		for (let i = 0; i <= rows; i += 1) {
-			g.fillRect(Math.round(top.x + ((end.x - top.x) * i) / rows), Math.round(top.y + i), 1, 1);
+		for (let i = 0; i <= steps; i += 1) {
+			g.fillRect(Math.round(top.x + ((end.x - top.x) * i) / steps), Math.round(top.y + ((end.y - top.y) * i) / steps), 1, 1);
 		}
 
 		// The seat, edge-on and square to the rope: a short blue board with a dark underside and an ink outline.

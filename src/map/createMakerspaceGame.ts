@@ -2684,7 +2684,8 @@ class MakerspaceScene extends Phaser.Scene {
 					const avatar = this.avatar;
 					const spatial = this.spatial;
 
-					if (!avatar || !spatial) {
+					// On the swing a press on the map pushes it (`GardenSwing`): it neither walks nor picks anything.
+					if (!avatar || !spatial || this.swing?.riding) {
 						return;
 					}
 
