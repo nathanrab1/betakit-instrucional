@@ -6,6 +6,7 @@ import { TREE_LOWER_TOP, TREE_TRUNK_BASE, TreeStation, findGardenTree, type Tree
 import { GardenBirds } from './gardenBirds';
 import { GardenSwing, SWING_BASE, SWING_MARKER_TOP, findGardenSwing } from './gardenSwing';
 import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
+import { GardenKite, KITE_BASE, KITE_MARKER_TOP, findGardenKite } from './gardenKite';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -114,6 +115,8 @@ type MapHooks = {
 	onBubblesChange?: (state: StationState) => void;
 	/** The swing: near it, and the avatar riding it (`busy`). */
 	onSwingChange?: (state: StationState) => void;
+	/** The kite's reel: near it, and its game open (`busy`). */
+	onKiteChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -399,6 +402,10 @@ export type MakerspaceSession = {
 	closeBubbles: () => void;
 	/** Sits the avatar on the garden swing, or gets it down when it rides. */
 	useSwing: () => void;
+	/** Opens the kite game, when the avatar stands by the kite's reel. */
+	useKite: () => void;
+	/** Ends a kite game session and lets the avatar walk again. */
+	closeKite: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1527,6 +1534,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private flowers: GardenFlowers | undefined;
 	private bubbles: GardenBubbles | undefined;
 	private swing: GardenSwing | undefined;
+	private kite: GardenKite | undefined;
+	/** The kite's reel drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private kiteSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The swing set drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private swingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The bubble jar drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2494,6 +2504,33 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const kiteArea = findGardenKite(mapData);
+
+			if (kiteArea) {
+				// The kite's reel stands low on the grass right of the swing, below the opening view; like the bubble jar, its tile becomes an image
+				// sorted against the avatar. The kite flies above everything, the Foreground included.
+				const kiteGlow = new StationHighlight(this, map, kiteArea, highlightDepth, 'garden-kite');
+				this.highlights.push(kiteGlow);
+				kiteGlow.placeMarker(kiteArea.x + kiteArea.width / 2, kiteArea.y + KITE_MARKER_TOP);
+				const kiteImage = this.itemImage(map, kiteArea, 'garden-kite');
+
+				if (kiteImage) {
+					map.removeTileAtWorldXY(kiteArea.x + 1, kiteArea.y + 1, true, false, undefined, 'Furniture');
+					this.kiteSort = {
+						image: kiteImage,
+						glow: kiteGlow,
+						baseY: kiteArea.y + KITE_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				this.kite = new GardenKite(this, kiteArea, this.avatar, avatarDepth + 0.6, (state) => {
+					kiteGlow.setActive(state.near && !state.busy);
+					this.hooks.onKiteChange?.(state);
+				});
+			}
+
 			const swingArea = findGardenSwing(mapData);
 
 			if (swingArea) {
@@ -2679,6 +2716,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.flowers?.destroy();
 				this.bubbles?.destroy();
 				this.swing?.destroy();
+				this.kite?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2794,7 +2832,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2817,6 +2855,15 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.bubbles?.update(delta, garden);
+
+		if (this.kiteSort && this.avatar) {
+			const sort = this.kiteSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+		}
+
+		this.kite?.update(delta, garden);
 
 		if (this.treeSort && this.avatar) {
 			const sort = this.treeSort;
@@ -3130,7 +3177,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3331,6 +3378,15 @@ class MakerspaceScene extends Phaser.Scene {
 		this.bubbles?.close();
 	}
 
+	useKite(): void {
+		this.kite?.station.start();
+	}
+
+	/** Ends a kite game session: the avatar can walk again. */
+	closeKite(): void {
+		this.kite?.close();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3364,6 +3420,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.flowers?.station,
 			this.bubbles?.station,
 			this.swing?.station,
+			this.kite?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3840,6 +3897,8 @@ export function createMakerspaceGame(
 		useBubbles: () => scene.useBubbles(),
 		closeBubbles: () => scene.closeBubbles(),
 		useSwing: () => scene.useSwing(),
+		useKite: () => scene.useKite(),
+		closeKite: () => scene.closeKite(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),

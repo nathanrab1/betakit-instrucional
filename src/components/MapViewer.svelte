@@ -87,6 +87,12 @@
 	let bubblesLoaded = $state(false);
 	let bubblesDialog: HTMLDialogElement | undefined = $state();
 	let bubblesFrame: HTMLIFrameElement | undefined = $state();
+	/** The kite's reel: near it, and the kite game open; it stays loaded once opened. */
+	let kiteNear = $state(false);
+	let kiteOpen = $state(false);
+	let kiteLoaded = $state(false);
+	let kiteDialog: HTMLDialogElement | undefined = $state();
+	let kiteFrame: HTMLIFrameElement | undefined = $state();
 	/** The garden swing: near it, and the avatar riding it. */
 	let swingNear = $state(false);
 	let swingRiding = $state(false);
@@ -353,7 +359,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -546,6 +552,14 @@
 
 					if (state.busy) {
 						bubblesLoaded = true;
+					}
+				},
+				onKiteChange: (state) => {
+					kiteNear = state.near;
+					kiteOpen = state.busy;
+
+					if (state.busy) {
+						kiteLoaded = true;
 					}
 				},
 				onCatChange: (state) => {
@@ -900,6 +914,31 @@
 			dialog.showModal();
 			void tick().then(() => bubblesFrame?.focus());
 		} else if (!bubblesOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
+	function useKite(): void {
+		session?.useKite();
+	}
+
+	/** The kite game dialog's close event: the avatar can walk again. */
+	function closeKite(): void {
+		session?.closeKite();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = kiteDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (kiteOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => kiteFrame?.focus());
+		} else if (!kiteOpen && dialog.open) {
 			dialog.close();
 		}
 	});
@@ -1521,6 +1560,17 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && kiteNear && !kiteOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useKite}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 2l6 7-6 9-6-9z" />
+					<path d="M12 18l2 4" />
+				</svg>
+				soltar pipa
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && dogNear && !dogFetching && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={throwBall}>
@@ -1708,6 +1758,19 @@
 		</header>
 		{#if bubblesLoaded}
 			<iframe class="computer-screen" bind:this={bubblesFrame} src={publicUrl('bolhas/')} title="jogo de arco e flecha nas bolhas"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={kiteDialog} aria-labelledby="kite-title" onclose={closeKite}>
+		<header class="computer-bar">
+			<h2 id="kite-title">pipa</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => kiteDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if kiteLoaded}
+			<iframe class="computer-screen" bind:this={kiteFrame} src={publicUrl('pipa/')} title="jogo de soltar pipa no vento"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={ideasDialog} aria-labelledby="ideas-title" onclose={closeIdeas}>
