@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- A wooden flower bed lies against the house's wall right of the entrance (option 4 of `design/jardim/propostas/5-jardim-novos.png`), with nine flowers and two butterflies, orange and blue, fluttering over it. Near it, “cheirar as flores” (or E) sends three pink hearts up from the flowers to the avatar's head while the butterflies come to circle round it, then fly back.
 - A stone fountain stands in the garden right of the tree (option 1 of `design/jardim/propostas/5-jardim-novos.png`). Its jet rises from the bowl and falls back into the basin all the time; near it, “jogar moedinha” (or E) tosses a gold coin in an arc into the basin, where it splashes, a yellow sparkle rises and the coin stays on the bottom. The avatar can walk behind the basin.
 - The balance game's stack no longer trembles forever without giving the next piece: the pieces spend a bump faster (air friction 0.1 instead of 0.05), allow Matter's usual small overlap (slop 0.05 instead of 0.02), and the engine runs more solver passes and lets a piece that has barely moved sleep until something touches it. In 40 simulated games, none got stuck (5 did before) and more than twice as many pieces were stacked.
 - The idea table's yellow marker floats just above the table's drawing, not above the empty top of its tiles.

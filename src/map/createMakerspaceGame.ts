@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
 import { CAT_HIGHLIGHT_RECT, HouseCat, type SortedItem } from './houseCat';
@@ -106,6 +107,7 @@ type MapHooks = {
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
 	onFountainChange?: (state: StationState) => void;
+	onFlowersChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -383,6 +385,8 @@ export type MakerspaceSession = {
 	feedBirds: () => void;
 	/** Tosses a coin into the garden fountain, when the avatar stands by it. */
 	tossCoin: () => void;
+	/** Smells the garden flower bed, when the avatar stands by it. */
+	smellFlowers: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1506,6 +1510,7 @@ class MakerspaceScene extends Phaser.Scene {
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
 	private fountain: GardenFountain | undefined;
+	private flowers: GardenFlowers | undefined;
 	/** The fountain drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private fountainSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private cat: HouseCat | undefined;
@@ -2400,6 +2405,19 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const flowersArea = findGardenFlowers(mapData);
+
+			if (flowersArea) {
+				// The flower bed lies against the house's wall right of the entrance, so the avatar never walks behind it; its
+				// butterflies fly over the avatar.
+				const flowersGlow = new StationHighlight(this, map, flowersArea, highlightDepth, 'garden-flowers');
+				this.highlights.push(flowersGlow);
+				this.flowers = new GardenFlowers(this, flowersArea, this.avatar, avatarDepth + 0.3, (state) => {
+					flowersGlow.setActive(state.near && !state.busy);
+					this.hooks.onFlowersChange?.(state);
+				});
+			}
+
 			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
 
 			if (gardenZones.length > 0) {
@@ -2546,6 +2564,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.tree?.destroy();
 				this.birds?.destroy();
 				this.fountain?.destroy();
+				this.flowers?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2661,7 +2680,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2674,6 +2693,7 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.fountain?.update(delta, garden);
+		this.flowers?.update(delta, garden);
 
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
@@ -3150,6 +3170,10 @@ class MakerspaceScene extends Phaser.Scene {
 		this.fountain?.station.start();
 	}
 
+	smellFlowers(): void {
+		this.flowers?.station.start();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3180,6 +3204,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.tree?.station,
 			this.birds?.station,
 			this.fountain?.station,
+			this.flowers?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3652,6 +3677,7 @@ export function createMakerspaceGame(
 		useTree: () => scene.useTree(),
 		feedBirds: () => scene.feedBirds(),
 		tossCoin: () => scene.tossCoin(),
+		smellFlowers: () => scene.smellFlowers(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
