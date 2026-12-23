@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DOG_ART, type DogPose } from './dogArt';
 import type { AvatarPresence } from './avatarPresence';
 import { sortedDepth, type SortedItem } from './houseCat';
 import type { NavigationGrid, RoutePoint } from './pathfinding';
@@ -21,99 +22,10 @@ import { Station, type StationRect, type StationState } from './station';
 const TEXTURE = 'garden-dog';
 const BALL_TEXTURE = 'garden-dog-ball';
 const BALLOON_TEXTURE = 'garden-dog-heart';
-type Pose = 'sit' | 'walk1' | 'walk2' | 'sniff';
+type Pose = DogPose;
 type Mode = 'sit' | 'sniff' | 'walk' | 'run' | 'fetch' | 'wait' | 'return' | 'present';
 
-/**
- * A ink, F caramel fur, R ear, L cream chest and belly, M cream muzzle. The side poses face right and are flipped
- * for the other side; `sniff` is the walking pose with the head down to the grass. `sit` faces the viewer.
- */
-const ART: Record<Pose, readonly string[]> = {
-	walk1: [
-		'..................AAAAA.....',
-		'.A...............AFFFFFA....',
-		'AFA.............ARRFFFFFA...',
-		'.AFA...........AFRRFFFAFAAA.',
-		'.AFA...........AFRRFFFMMMMAA',
-		'..AFA.AAAAAAAAAAFRRFFFMMMMAA',
-		'...AFAFFFFFFFFFFFRRFFFMMMMMA',
-		'....AFFFFFFFFFFFFFLLLFMMMMA.',
-		'....AFFFFFFFFFFFFLLLLAAAAA..',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFLLLLLLLLLFFFFA.......',
-		'.....AFFAFFAAAAFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'......AA.AA....AA.AA........',
-	],
-	walk2: [
-		'..................AAAAA.....',
-		'.A...............AFFFFFA....',
-		'AFA.............ARRFFFFFA...',
-		'.AFA...........AFRRFFFAFAAA.',
-		'.AFA...........AFRRFFFMMMMAA',
-		'..AFA.AAAAAAAAAAFRRFFFMMMMAA',
-		'...AFAFFFFFFFFFFFRRFFFMMMMMA',
-		'....AFFFFFFFFFFFFFLLLFMMMMA.',
-		'....AFFFFFFFFFFFFLLLLAAAAA..',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFFFFFFFFFFFLLLLA......',
-		'....AFFLLLLLLLLLFFFFA.......',
-		'....AFFAAAFFAAFFAAAFFA......',
-		'....AFFA.AFFAAFFA.AFFA......',
-		'....AFFA.AFFAAFFA.AFFA......',
-		'....AFFA.AFFAAFFA.AFFA......',
-		'.....AA...AA..AA...AA.......',
-	],
-	sniff: [
-		'............................',
-		'.A..........................',
-		'AFA.........................',
-		'.AFA..............AAAAA.....',
-		'.AFA.............AFFFFFA....',
-		'..AFA.AAAAAAAAAAARRFFFFFA...',
-		'...AFAFFFFFFFFFFFRRFFFAFAAA.',
-		'....AFFFFFFFFFFFFRRFFFMMMMAA',
-		'....AFFFFFFFFFFFFRRLLFMMMMAA',
-		'....AFFFFFFFFFFFFRRLLFMMMMMA',
-		'....AFFFFFFFFFFFFLLLLFMMMMA.',
-		'....AFFFFFFFFFFFFLLLLAAAAA..',
-		'....AFFLLLLLLLLLFFFFA.......',
-		'.....AFFAFFAAAAFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'.....AFFAFFA..AFFAFFA.......',
-		'......AA.AA....AA.AA........',
-	],
-	sit: [
-		'.....AAAAAAAAAA.......',
-		'..AAAFFFFFFFFFFAAA....',
-		'.ARRRFFFFFFFFFFRRRA...',
-		'.ARRRFFFFFFFFFFRRRA...',
-		'.ARRRFFAFFFFAFFRRRA...',
-		'.ARRRFFAFFFFAFFRRRA...',
-		'.ARRRFFMMMMMMFFRRRA...',
-		'.ARRRFFMMAAMMFFRRRA...',
-		'..AAFFFMMAAMMFFFAA....',
-		'...AFFFFMMMMFFFFA.....',
-		'...AFFFFFFFFFFFFA.....',
-		'...AFFFLLLLLLFFFA.....',
-		'...AFFFLLLLLLFFFA.....',
-		'...AFFFLLLLLLFFFA.....',
-		'.AAAFFFLLLLLLFFFAAA...',
-		'AFFFFFFFLLLLFFFFFFFA..',
-		'AFFFFFFFLLLLFFFFFFFA..',
-		'AFFFFFFFLLLLFFFFFFFA.A',
-		'AFFFFFFFLLLLFFFFFFFAAF',
-		'AFFFFFFFFFFFFFFFFFFFFA',
-		'AFFFFFFFFFFFFFFFFFFAA.',
-		'.AAAAAAAAAAAAAAAAAA...',
-	],
-};
+const ART = DOG_ART;
 /** A yellow ball with a white shine. */
 const BALL_ART = ['.AAA.', 'AWYYA', 'AYYYA', 'AYYYA', '.AAA.'];
 /** A speech balloon with a red heart, as the cat's. */

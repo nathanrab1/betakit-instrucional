@@ -81,6 +81,12 @@
 	/** The garden flower bed: near it, and smelling it. */
 	let flowersNear = $state(false);
 	let flowersSmelling = $state(false);
+	/** The bubble jar: near it, and the bubble archery game open; it stays loaded once opened. */
+	let bubblesNear = $state(false);
+	let bubblesOpen = $state(false);
+	let bubblesLoaded = $state(false);
+	let bubblesDialog: HTMLDialogElement | undefined = $state();
+	let bubblesFrame: HTMLIFrameElement | undefined = $state();
 	/** The house cat: near it, and petting it. */
 	let catNear = $state(false);
 	let catPetting = $state(false);
@@ -344,7 +350,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -526,6 +532,14 @@
 				onFlowersChange: (state) => {
 					flowersNear = state.near;
 					flowersSmelling = state.busy;
+				},
+				onBubblesChange: (state) => {
+					bubblesNear = state.near;
+					bubblesOpen = state.busy;
+
+					if (state.busy) {
+						bubblesLoaded = true;
+					}
 				},
 				onCatChange: (state) => {
 					catNear = state.near;
@@ -853,6 +867,31 @@
 	function smellFlowers(): void {
 		session?.smellFlowers();
 	}
+
+	function useBubbles(): void {
+		session?.useBubbles();
+	}
+
+	/** The bubble archery dialog's close event: the avatar can walk again. */
+	function closeBubbles(): void {
+		session?.closeBubbles();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = bubblesDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (bubblesOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => bubblesFrame?.focus());
+		} else if (!bubblesOpen && dialog.open) {
+			dialog.close();
+		}
+	});
 
 	function petCat(): void {
 		session?.petCat();
@@ -1435,6 +1474,19 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && bubblesNear && !bubblesOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useBubbles}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="8" cy="8" r="4" />
+					<circle cx="16" cy="6" r="2" />
+					<circle cx="15" cy="15" r="3" />
+					<path d="M6 21l3-6" />
+				</svg>
+				soprar bolhas
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && dogNear && !dogFetching && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={throwBall}>
@@ -1609,6 +1661,19 @@
 		</header>
 		{#if balanceLoaded}
 			<iframe class="computer-screen" bind:this={balanceFrame} src={publicUrl('equilibrio/')} title="jogo de equilíbrio"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={bubblesDialog} aria-labelledby="bubbles-title" onclose={closeBubbles}>
+		<header class="computer-bar">
+			<h2 id="bubbles-title">bolhas de sabão</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => bubblesDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if bubblesLoaded}
+			<iframe class="computer-screen" bind:this={bubblesFrame} src={publicUrl('bolhas/')} title="jogo de arco e flecha nas bolhas"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={ideasDialog} aria-labelledby="ideas-title" onclose={closeIdeas}>

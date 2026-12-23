@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -108,6 +109,8 @@ type MapHooks = {
 	onBirdsChange?: (state: StationState) => void;
 	onFountainChange?: (state: StationState) => void;
 	onFlowersChange?: (state: StationState) => void;
+	/** The bubble jar: near it, and its archery game open (`busy`). */
+	onBubblesChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -387,6 +390,10 @@ export type MakerspaceSession = {
 	tossCoin: () => void;
 	/** Smells the garden flower bed, when the avatar stands by it. */
 	smellFlowers: () => void;
+	/** Opens the bubble archery game, when the avatar stands by the bubble jar. */
+	useBubbles: () => void;
+	/** Ends a bubble archery session and lets the avatar walk again. */
+	closeBubbles: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1511,6 +1518,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private birdsGlow: StationHighlight | undefined;
 	private fountain: GardenFountain | undefined;
 	private flowers: GardenFlowers | undefined;
+	private bubbles: GardenBubbles | undefined;
+	/** The bubble jar drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private bubblesSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The fountain drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private fountainSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private cat: HouseCat | undefined;
@@ -2418,6 +2428,33 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const bubblesArea = findGardenBubbles(mapData);
+
+			if (bubblesArea) {
+				// The bubble jar on its stump stands on the open grass left of the tree. Like the totem, its tile leaves the
+				// Furniture layer for an image sorted against the avatar, so the avatar can walk behind the stump.
+				const bubblesGlow = new StationHighlight(this, map, bubblesArea, highlightDepth, 'garden-bubbles');
+				this.highlights.push(bubblesGlow);
+				bubblesGlow.placeMarker(bubblesArea.x + bubblesArea.width / 2, bubblesArea.y + BUBBLES_MARKER_TOP);
+				const bubblesImage = this.itemImage(map, bubblesArea, 'garden-bubbles');
+
+				if (bubblesImage) {
+					map.removeTileAtWorldXY(bubblesArea.x + 1, bubblesArea.y + 1, true, false, undefined, 'Furniture');
+					this.bubblesSort = {
+						image: bubblesImage,
+						glow: bubblesGlow,
+						baseY: bubblesArea.y + BUBBLES_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				this.bubbles = new GardenBubbles(this, bubblesArea, this.avatar, avatarDepth + 0.3, (state) => {
+					bubblesGlow.setActive(state.near && !state.busy);
+					this.hooks.onBubblesChange?.(state);
+				});
+			}
+
 			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
 
 			if (gardenZones.length > 0) {
@@ -2565,6 +2602,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.birds?.destroy();
 				this.fountain?.destroy();
 				this.flowers?.destroy();
+				this.bubbles?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2680,7 +2718,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2694,6 +2732,15 @@ class MakerspaceScene extends Phaser.Scene {
 
 		this.fountain?.update(delta, garden);
 		this.flowers?.update(delta, garden);
+
+		if (this.bubblesSort && this.avatar) {
+			const sort = this.bubblesSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+		}
+
+		this.bubbles?.update(delta, garden);
 
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
@@ -2990,7 +3037,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.totemSort, this.fountainSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.totemSort, this.fountainSort, this.bubblesSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3174,6 +3221,15 @@ class MakerspaceScene extends Phaser.Scene {
 		this.flowers?.station.start();
 	}
 
+	useBubbles(): void {
+		this.bubbles?.station.start();
+	}
+
+	/** Ends a bubble archery session: the avatar can walk again. */
+	closeBubbles(): void {
+		this.bubbles?.close();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3205,6 +3261,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.birds?.station,
 			this.fountain?.station,
 			this.flowers?.station,
+			this.bubbles?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3678,6 +3735,8 @@ export function createMakerspaceGame(
 		feedBirds: () => scene.feedBirds(),
 		tossCoin: () => scene.tossCoin(),
 		smellFlowers: () => scene.smellFlowers(),
+		useBubbles: () => scene.useBubbles(),
+		closeBubbles: () => scene.closeBubbles(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),

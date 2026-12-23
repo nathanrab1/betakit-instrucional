@@ -1,0 +1,105 @@
+/**
+ * The caramel garden dog's drawing (`design/jardim/propostas/4-cachorro.png`, option 1), shared by the map's dog
+ * (`gardenDog.ts`) and the bubble archery game, where it blows the bubbles. No Phaser here, so a page can use it.
+ */
+export type DogPose = 'sit' | 'walk1' | 'walk2' | 'sniff';
+
+/**
+ * A ink, F caramel fur, R ear, L cream chest and belly, M cream muzzle. The side poses face right and are flipped
+ * for the other side; `sniff` is the walking pose with the head down to the grass. `sit` faces the viewer.
+ */
+export const DOG_ART: Record<DogPose, readonly string[]> = {
+	walk1: [
+		'..................AAAAA.....',
+		'.A...............AFFFFFA....',
+		'AFA.............ARRFFFFFA...',
+		'.AFA...........AFRRFFFAFAAA.',
+		'.AFA...........AFRRFFFMMMMAA',
+		'..AFA.AAAAAAAAAAFRRFFFMMMMAA',
+		'...AFAFFFFFFFFFFFRRFFFMMMMMA',
+		'....AFFFFFFFFFFFFFLLLFMMMMA.',
+		'....AFFFFFFFFFFFFLLLLAAAAA..',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFLLLLLLLLLFFFFA.......',
+		'.....AFFAFFAAAAFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'......AA.AA....AA.AA........',
+	],
+	walk2: [
+		'..................AAAAA.....',
+		'.A...............AFFFFFA....',
+		'AFA.............ARRFFFFFA...',
+		'.AFA...........AFRRFFFAFAAA.',
+		'.AFA...........AFRRFFFMMMMAA',
+		'..AFA.AAAAAAAAAAFRRFFFMMMMAA',
+		'...AFAFFFFFFFFFFFRRFFFMMMMMA',
+		'....AFFFFFFFFFFFFFLLLFMMMMA.',
+		'....AFFFFFFFFFFFFLLLLAAAAA..',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFFFFFFFFFFFLLLLA......',
+		'....AFFLLLLLLLLLFFFFA.......',
+		'....AFFAAAFFAAFFAAAFFA......',
+		'....AFFA.AFFAAFFA.AFFA......',
+		'....AFFA.AFFAAFFA.AFFA......',
+		'....AFFA.AFFAAFFA.AFFA......',
+		'.....AA...AA..AA...AA.......',
+	],
+	sniff: [
+		'............................',
+		'.A..........................',
+		'AFA.........................',
+		'.AFA..............AAAAA.....',
+		'.AFA.............AFFFFFA....',
+		'..AFA.AAAAAAAAAAARRFFFFFA...',
+		'...AFAFFFFFFFFFFFRRFFFAFAAA.',
+		'....AFFFFFFFFFFFFRRFFFMMMMAA',
+		'....AFFFFFFFFFFFFRRLLFMMMMAA',
+		'....AFFFFFFFFFFFFRRLLFMMMMMA',
+		'....AFFFFFFFFFFFFLLLLFMMMMA.',
+		'....AFFFFFFFFFFFFLLLLAAAAA..',
+		'....AFFLLLLLLLLLFFFFA.......',
+		'.....AFFAFFAAAAFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'.....AFFAFFA..AFFAFFA.......',
+		'......AA.AA....AA.AA........',
+	],
+	sit: [
+		'.....AAAAAAAAAA.......',
+		'..AAAFFFFFFFFFFAAA....',
+		'.ARRRFFFFFFFFFFRRRA...',
+		'.ARRRFFFFFFFFFFRRRA...',
+		'.ARRRFFAFFFFAFFRRRA...',
+		'.ARRRFFAFFFFAFFRRRA...',
+		'.ARRRFFMMMMMMFFRRRA...',
+		'.ARRRFFMMAAMMFFRRRA...',
+		'..AAFFFMMAAMMFFFAA....',
+		'...AFFFFMMMMFFFFA.....',
+		'...AFFFFFFFFFFFFA.....',
+		'...AFFFLLLLLLFFFA.....',
+		'...AFFFLLLLLLFFFA.....',
+		'...AFFFLLLLLLFFFA.....',
+		'.AAAFFFLLLLLLFFFAAA...',
+		'AFFFFFFFLLLLFFFFFFFA..',
+		'AFFFFFFFLLLLFFFFFFFA..',
+		'AFFFFFFFLLLLFFFFFFFA.A',
+		'AFFFFFFFLLLLFFFFFFFAAF',
+		'AFFFFFFFFFFFFFFFFFFFFA',
+		'AFFFFFFFFFFFFFFFFFFAA.',
+		'.AAAAAAAAAAAAAAAAAA...',
+	],
+};
+
+/** A ink, F fur, R ears, L chest and belly, M muzzle. */
+export const DOG_PALETTE: Record<string, string> = {
+	A: '#0D0E12',
+	F: '#D8893A',
+	R: '#B06425',
+	L: '#F3D5A4',
+	M: '#F3D5A4',
+};
