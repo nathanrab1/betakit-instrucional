@@ -32,7 +32,8 @@ export type BadgePart =
 	| 'bubbles-round3'
 	| 'kite-60'
 	| 'balance-8'
-	| 'constellation';
+	| 'constellation'
+	| 'lamps';
 
 export type Badge = {
 	id: string;
@@ -58,13 +59,13 @@ export const BADGES: readonly Badge[] = [
 	{ id: 'light', name: 'Luz', how: 'usar a mesa de luz', parts: ['light'], color: '#FAD01D' },
 	{ id: 'gamer', name: 'Gamer', how: 'jogar videogame na TV', parts: ['tv'], color: '#9B6BE0' },
 	{ id: 'ideas', name: 'Ideias', how: 'usar o gerador de ideias, as cartas de módulos e o mural de recados', parts: ['ideas', 'modules', 'notes'], color: '#FAD01D' },
-	{ id: 'marble', name: 'Gude', how: 'montar a pista de bolinha de gude', parts: ['marble'], color: '#7FC8F8' },
+	{ id: 'offline', name: 'Brincadeira offline', how: 'montar a pista de bolinha de gude e empilhar as 8 formas', parts: ['marble', 'balance-8'], color: '#7FC8F8' },
 	{ id: 'fabrication', name: 'Fabricação digital', how: 'imprimir em 3D e cortar no laser', parts: ['print3d', 'laser'], color: '#0254FF' },
 	{ id: 'circuit', name: 'Circuito', how: 'usar a bancada de eletrônica', parts: ['bench'], color: '#E2363A' },
 	{ id: 'loop', name: 'Looping', how: 'dar um loop no balanço', parts: ['loop'], color: '#6D18FF' },
 	{ id: 'archer', name: 'Arqueiro', how: 'chegar à rodada 3 das bolhas', parts: ['bubbles-round3'], color: '#E2363A' },
 	{ id: 'kite', name: 'Pipa', how: 'deixar a pipa 60 segundos no ar', parts: ['kite-60'], color: '#FAD01D' },
-	{ id: 'balance', name: 'Equilibrista', how: 'empilhar as 8 formas', parts: ['balance-8'], color: '#0254FF' },
+	{ id: 'programmer', name: 'Programador', how: 'programar todas as luminárias', parts: ['lamps'], color: '#6D18FF' },
 	{ id: 'astronomer', name: 'Astrônomo', how: 'guardar uma constelação no céu', parts: ['constellation'], color: '#FAD01D' },
 ];
 

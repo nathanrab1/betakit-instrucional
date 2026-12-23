@@ -165,16 +165,28 @@ def shirt():
     return im
 
 
-def bulb():
+def rgb_venn():
+    """Luz: the light table's colours, three overlapping circles of light, red, green and blue, mixing to yellow, cyan
+    and magenta where two meet and white where all three do."""
     im, d = canvas()
-    d.ellipse((6, 3, 19, 16), fill=YELLOW)
-    d.rectangle((9, 15, 16, 17), fill=YELLOW)
-    d.rectangle((9, 18, 16, 21), fill=GRAY)
-    d.line((9, 19, 16, 19), fill=LIGHT_GRAY)
-    d.rectangle((11, 22, 14, 23), fill=DARK)
-    d.line((8, 6, 8, 9), fill=WHITE)
-    for a, b in (((1, 9), (3, 9)), ((22, 9), (24, 9)), ((3, 2), (4, 3)), ((21, 3), (22, 2))):
-        d.line((*a, *b), fill=YELLOW)
+    px = im.load()
+    # Each circle is one light; where lights meet their colours add up.
+    centres = ((8.0, 8.5, 1), (17.0, 8.5, 2), (12.5, 16.5, 4))
+    radius = 6.8
+    colours = {
+        1: (236, 38, 48),     # red
+        2: (40, 186, 76),     # green
+        4: (24, 84, 255),     # blue
+        3: (255, 216, 28),    # red + green: yellow
+        6: (52, 214, 250),    # green + blue: cyan
+        5: (226, 56, 214),    # red + blue: magenta
+        7: (255, 255, 255),   # all three: white
+    }
+    for y in range(SIZE):
+        for x in range(SIZE):
+            lights = sum(bit for cx, cy, bit in centres if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= radius ** 2)
+            if lights:
+                px[x, y] = colours[lights] + (255,)
     return im
 
 
@@ -199,15 +211,6 @@ def postit():
         d.line((7, y, 17 if y < 16 else 13, y), fill=GOLD)
     d.ellipse((10, 2, 14, 6), fill=RED)
     dot(d, 11, 3, WHITE)
-    return im
-
-
-def marble():
-    im, d = canvas()
-    d.ellipse((3, 3, 22, 22), fill=LIGHT_BLUE)
-    d.arc((6, 6, 19, 19), 120, 300, fill=BLUE, width=2)
-    d.arc((8, 9, 16, 17), 300, 120, fill=PURPLE, width=2)
-    d.ellipse((7, 6, 10, 9), fill=WHITE)
     return im
 
 
@@ -268,16 +271,6 @@ def kite():
     return im
 
 
-def tower():
-    im, d = canvas()
-    d.rectangle((5, 15, 20, 23), fill=BLUE)
-    d.rectangle((8, 11, 17, 14), fill=GREEN)
-    d.ellipse((9, 4, 16, 11), fill=RED)
-    d.polygon([(12, 0), (16, 4), (8, 4)], fill=YELLOW)
-    d.line((6, 16, 6, 21), fill=LIGHT_BLUE)
-    return im
-
-
 def star():
     im, d = canvas()
     d.polygon([(12, 1), (15, 9), (23, 9), (17, 14), (19, 23), (12, 18), (5, 23), (7, 14), (1, 9), (9, 9)], fill=YELLOW)
@@ -286,6 +279,32 @@ def star():
         dot(d, x, y, GOLD)
     d.line((12, 11, 15, 15), fill=GOLD)
     d.line((12, 11, 9, 15), fill=GOLD)
+    return im
+
+
+def marble_on_top():
+    """Brincadeira offline (option 2 of propostas/2-insignias-novas.png): a stack of shapes with the marble on top."""
+    im, d = canvas()
+    d.rectangle((4, 18, 21, 23), fill=BLUE)
+    d.rectangle((7, 13, 18, 17), fill=RED)
+    d.polygon([(12, 7), (17, 12), (7, 12)], fill=GREEN)
+    d.ellipse((8, 0, 16, 8), fill=LIGHT_BLUE)
+    d.arc((9, 1, 15, 7), 120, 300, fill=PURPLE, width=1)
+    d.point((10, 2), fill=WHITE)
+    return im
+
+
+def code_bulb():
+    """Programador (option 5 of propostas/2-insignias-novas.png): a bulb glowing inside code brackets."""
+    im, d = canvas()
+    d.ellipse((8, 4, 17, 13), fill=YELLOW)
+    d.rectangle((10, 13, 15, 17), fill=GRAY)
+    d.line((10, 15, 15, 15), fill=LIGHT_GRAY)
+    d.line((5, 6, 1, 11), fill=PURPLE, width=2)
+    d.line((1, 11, 5, 16), fill=PURPLE, width=2)
+    d.line((20, 6, 24, 11), fill=PURPLE, width=2)
+    d.line((24, 11, 20, 16), fill=PURPLE, width=2)
+    d.point((10, 6), fill=WHITE)
     return im
 
 
@@ -299,16 +318,16 @@ BADGES = [
     ('Artista', 'pintar e pendurar um quadro', palette),
     ('DJ', 'fazer e baixar uma batida', vinyl),
     ('Costura', 'bordar e vestir a blusa', shirt),
-    ('Luz', 'usar a mesa de luz', bulb),
+    ('Luz', 'usar a mesa de luz', rgb_venn),
     ('Gamer', 'jogar videogame na TV', gamepad),
     ('Ideias', 'ideias, módulos e mural', postit),
-    ('Gude', 'montar a pista de gude', marble),
+    ('Brincadeira offline', 'pista de gude e 8 formas', marble_on_top),
     ('Fabricação digital', 'imprimir 3D e cortar no laser', cube),
     ('Circuito', 'bancada de eletrônica', led),
     ('Looping', 'loop no balanço', loop),
     ('Arqueiro', 'rodada 3 das bolhas', target),
     ('Pipa', '60 s com a pipa no ar', kite),
-    ('Equilibrista', 'empilhar as 8 formas', tower),
+    ('Programador', 'programar as luminárias', code_bulb),
     ('Astrônomo', 'guardar uma constelação', star),
 ]
 

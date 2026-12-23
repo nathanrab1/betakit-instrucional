@@ -1189,6 +1189,12 @@
 	/** The lamp's block editor dialog's close event: the avatar can walk again and the lamp runs its program. */
 	function closeLamp(): void {
 		session?.closeLamp();
+
+		// Every lamp programmed: the badge “Programador”.
+		if (session?.lampsProgrammed()) {
+			markPart('lamps');
+		}
+
 		host?.focus({ preventScroll: true });
 	}
 

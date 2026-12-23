@@ -139,6 +139,12 @@ export class ProgrammableLamp {
 		return this.on;
 	}
 
+	/** Whether the lamp has a program that does something: a “quando” with an action under it. */
+	get programmed(): boolean {
+		const program = readProgram(this.id);
+		return stepsFor(program, 'day').length + stepsFor(program, 'night').length > 0;
+	}
+
 	/** Runs the stacks under `hat`: each action in turn, `STEP_MS` apart. */
 	run(hat: Hat): void {
 		this.cancel();

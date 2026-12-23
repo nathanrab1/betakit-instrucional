@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- Fridge badges: “Gude” and “Equilibrista” are now one badge, “Brincadeira offline” (the marble run and the 8 stacked shapes), and the new “Programador” is earned by programming every lamp. The “Luz” magnet now shows the light table's colours: red, green and blue light overlapping into yellow, cyan, magenta and white.
 - Each finished room has a floor lamp with a white shade (Eletrônica, Impressão 3D, Laser, the Sala beside the sofa and Criatividade). Near one, “programar o abajur” (or E) opens a block editor: snap “quando ficar dia” or “quando ficar noite” over “acender” or “apagar”, and mix the light's colour on each “acender” with red, green and blue sliders, like an RGB LED. Each lamp keeps its own program in this browser and follows it whenever the day/night switch is used, lighting its room in its colour without crossing the walls; “testar” plays the program on a small lamp first.
 - The night is livelier (options 1, 3 and 6 of `design/jardim/propostas/12-noite.png`): the fountain's water glows blue, a string of colored party lights droops across the garden tree, and the birds fly up to sleep in the tree, so they leave the grass and small z's rise from the canopy until the day comes back.
 - The kite game still starts calm but gets hard much faster: the level rises every 10 s instead of 15, the wind reaches full strength by level 5, later gusts never die down, and the wind keeps turning sooner and faster.

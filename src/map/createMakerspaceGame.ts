@@ -437,6 +437,8 @@ export type MakerspaceSession = {
 	useLamp: () => void;
 	/** Closes the lamp's block editor: the avatar can walk again and the lamp runs its program. */
 	closeLamp: () => void;
+	/** Whether every lamp on the map has a program that does something (the badge “Programador”). */
+	lampsProgrammed: () => boolean;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -3645,6 +3647,10 @@ class MakerspaceScene extends Phaser.Scene {
 		this.lamps.forEach((lamp) => lamp.close());
 	}
 
+	lampsProgrammed(): boolean {
+		return this.lamps.length > 0 && this.lamps.every((lamp) => lamp.programmed);
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -4174,6 +4180,7 @@ export function createMakerspaceGame(
 		closeFridge: () => scene.closeFridge(),
 		useLamp: () => scene.useLamp(),
 		closeLamp: () => scene.closeLamp(),
+		lampsProgrammed: () => scene.lampsProgrammed(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
