@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from palettes import GROUPS, FIXED, TONES, option_ramps, reference_ramp
-from sprites import FW, FH, COLS, ROWS, DIRS, ANCHOR, WALK_COLS
+from sprites import FW, FH, COLS, ROWS, DIRS, ANCHOR, WALK_COLS, SIT_COLS
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ASSET_VERSION = "1.0.0"
@@ -64,7 +64,8 @@ def manifest_json():
     for i, d in enumerate(DIRS):
         first = i * COLS
         frames[d] = {"idle": first, "walk": [first + 1, first + 2, first + 3, first + 4],
-                     "pet": [first + WALK_COLS, first + WALK_COLS + 1]}
+                     "pet": [first + WALK_COLS, first + WALK_COLS + 1],
+                     "sit": [first + SIT_COLS, first + SIT_COLS + 1]}
 
     def palette_opts(group, label_fn=lambda k: k):
         return [{"id": k, "label": label_fn(k), "paletteOption": k} for k in GROUPS[group][0]]
@@ -141,7 +142,7 @@ def manifest_json():
                    "meaning": "ground contact between the feet; set sprite origin to (16/32, 44/48)",
                    "originNormalized": {"x": ANCHOR[0] / FW, "y": ANCHOR[1] / FH}},
         "directionOrder": DIRS,
-        "frameOrder": ["idle", "walk1", "walk2", "walk3", "walk4", "pet1", "pet2"],
+        "frameOrder": ["idle", "walk1", "walk2", "walk3", "walk4", "pet1", "pet2", "sit1", "sit2"],
         "animations": {
             "frames": frames,
             "definitions": {
@@ -149,8 +150,9 @@ def manifest_json():
                 **{f"walk-{d}": {"frames": frames[d]["walk"], "frameRate": 8, "repeat": -1,
                                  "cycleMs": 500} for d in DIRS},
                 **{f"pet-{d}": {"frames": frames[d]["pet"], "frameRate": 4, "repeat": -1} for d in DIRS},
+                **{f"sit-{d}": {"frames": frames[d]["sit"], "frameRate": 1, "repeat": 0} for d in DIRS},
             },
-            "notes": "left frames are an exact horizontal mirror of right frames (already baked into the sheets; do not flip at runtime). pet1/pet2: kneeling on one knee, the near hand reaching forward and down to stroke the house cat; drawn for the side views only, the front and back rows repeat idle there.",
+            "notes": "left frames are an exact horizontal mirror of right frames (already baked into the sheets; do not flip at runtime). pet1/pet2: kneeling on one knee, the near hand reaching forward and down to stroke the house cat; drawn for the side views only, the front and back rows repeat idle there. sit1/sit2: sitting on a swing seat, hands on the rope in front of the chest, the shins hanging (sit1) or the legs stretched forward (sit2); the rope meets the seat at frame pixel (20, 39); side views only, the front and back rows repeat idle there.",
         },
         "layers": layers,
         "categories": cats,

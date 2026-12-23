@@ -53,8 +53,11 @@ export interface AvatarManifest {
 	};
 	defaultAvatar: AvatarConfig;
 	animations: {
-		/** `pet`: kneeling, stroking the house cat; drawn for the side views, idle in the others. */
-		frames: Record<string, { idle: number; walk: number[]; pet?: number[] }>;
+		/**
+		 * `pet`: kneeling, stroking the house cat; `sit`: sitting on the garden swing, legs tucked then stretched. Both
+		 * drawn for the side views, idle in the others.
+		 */
+		frames: Record<string, { idle: number; walk: number[]; pet?: number[]; sit?: number[] }>;
 		definitions: Record<string, AvatarAnimation>;
 	};
 }

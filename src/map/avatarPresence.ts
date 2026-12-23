@@ -299,6 +299,16 @@ export class AvatarPresence {
 		}
 	}
 
+	/**
+	 * Hides the avatar's sprite, or shows it again, while something else draws it, such as the garden swing with the
+	 * avatar sitting on its seat. Its position still counts, for the camera and the stations.
+	 */
+	setHidden(hidden: boolean): void {
+		if (!this.removed) {
+			this.sprite.setVisible(!hidden);
+		}
+	}
+
 	/** Gets up from kneeling, standing idle the same way. */
 	standUp(): void {
 		if (this.removed || !this.kneeling) {

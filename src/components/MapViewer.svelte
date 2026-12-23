@@ -87,6 +87,9 @@
 	let bubblesLoaded = $state(false);
 	let bubblesDialog: HTMLDialogElement | undefined = $state();
 	let bubblesFrame: HTMLIFrameElement | undefined = $state();
+	/** The garden swing: near it, and the avatar riding it. */
+	let swingNear = $state(false);
+	let swingRiding = $state(false);
 	/** The house cat: near it, and petting it. */
 	let catNear = $state(false);
 	let catPetting = $state(false);
@@ -533,6 +536,10 @@
 					flowersNear = state.near;
 					flowersSmelling = state.busy;
 				},
+				onSwingChange: (state) => {
+					swingNear = state.near;
+					swingRiding = state.busy;
+				},
 				onBubblesChange: (state) => {
 					bubblesNear = state.near;
 					bubblesOpen = state.busy;
@@ -866,6 +873,10 @@
 
 	function smellFlowers(): void {
 		session?.smellFlowers();
+	}
+
+	function useSwing(): void {
+		session?.useSwing();
 	}
 
 	function useBubbles(): void {
@@ -1241,6 +1252,9 @@
 	{#if flowersSmelling}
 		<p class="visually-hidden" role="status">cheirando as flores</p>
 	{/if}
+	{#if swingRiding}
+		<p class="visually-hidden" role="status">balançando no balanço</p>
+	{/if}
 	{#if catPetting}
 		<p class="visually-hidden" role="status">fazendo carinho no gato</p>
 	{/if}
@@ -1471,6 +1485,26 @@
 					<path d="M12 5.5a2.5 2.5 0 1 1 2.4 1.8M9.6 7.3A2.5 2.5 0 1 1 12 5.5M14.4 8.7a2.5 2.5 0 1 1-2.4 1.8M12 10.5a2.5 2.5 0 1 1-2.4-1.8M12 10.5V21M12 17c-2.5 0-4-1.5-4-3.5 2.5 0 4 1.5 4 3.5zM12 15c2.5 0 4-1.5 4-3.5-2.5 0-4 1.5-4 3.5z" />
 				</svg>
 				cheirar as flores
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && swingRiding && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useSwing}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 4v12M7 11l5 5 5-5M5 20h14" />
+				</svg>
+				descer
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && swingNear && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useSwing}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 4h18M7 4v10M17 4v10M5 14h14v3H5z" />
+				</svg>
+				balançar
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>

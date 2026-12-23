@@ -32,15 +32,17 @@ except Exception as e:  # noqa
     raise
 
 FW, FH, C, R = M["frameWidth"], M["frameHeight"], M["columns"], M["rows"]
-check("manifest geometry matches contract (32x48, 7x4, 224x192, anchor 16,44)",
+check("manifest geometry matches contract (32x48, 9x4, 288x192, anchor 16,44)",
       (FW, FH, C, R, M["sheetWidth"], M["sheetHeight"], M["anchor"]["x"], M["anchor"]["y"]) ==
-      (32, 48, 7, 4, 224, 192, 16, 44))
+      (32, 48, 9, 4, 288, 192, 16, 44))
 N = C * R
 check("direction order is down, left, right, up", M["directionOrder"] == ["down", "left", "right", "up"])
-exp = {d: (r * C, [r * C + k for k in range(1, 5)], [r * C + 5, r * C + 6]) for r, d in enumerate(["down", "left", "right", "up"])}
+exp = {d: (r * C, [r * C + k for k in range(1, 5)], [r * C + 5, r * C + 6], [r * C + 7, r * C + 8])
+       for r, d in enumerate(["down", "left", "right", "up"])}
 check("frame index convention matches spec",
       all(M["animations"]["frames"][d]["idle"] == i and M["animations"]["frames"][d]["walk"] == w
-          and M["animations"]["frames"][d]["pet"] == pt for d, (i, w, pt) in exp.items()))
+          and M["animations"]["frames"][d]["pet"] == pt and M["animations"]["frames"][d]["sit"] == st
+          for d, (i, w, pt, st) in exp.items()))
 
 # 2. paths ----------------------------------------------------------------------
 paths = set()
@@ -108,7 +110,7 @@ for p, im in sheets.items():
     for k in range(C):
         if ImageChops.difference(frame(im, C + k), ImageOps.mirror(frame(im, 2 * C + k))).getbbox():
             mirror_bad.append(f"{p}#{C + k}")
-check("all spritesheets are 224x192 RGBA PNG", not fmt_bad, "; ".join(fmt_bad))
+check("all spritesheets are 288x192 RGBA PNG", not fmt_bad, "; ".join(fmt_bad))
 check("transparent background, alpha strictly 0/255 (no antialiasing)", not alpha_bad, "; ".join(alpha_bad))
 check("every opaque pixel is a reference colour of the layer's palette group or a fixed colour",
       not stray, json.dumps(stray)[:400])
@@ -123,7 +125,9 @@ check("no floating isolated pixels (except designed glasses temple tips in 'up' 
 
 # 4. anchor / alignment ---------------------------------------------------------
 body = sheets["sprites/body/base.png"]
-for i in range(N):
+# the swing frames (columns 7 and 8 of the side rows) hang from the seat, not from the feet
+seated = {C + 7, C + 8, 2 * C + 7, 2 * C + 8}
+for i in (i for i in range(N) if i not in seated):
     f = body.crop(((i % C) * FW, (i // C) * FH, (i % C + 1) * FW, (i // C + 1) * FH))
     bb = f.getbbox()
     feet_bottom = bb[3] - 1

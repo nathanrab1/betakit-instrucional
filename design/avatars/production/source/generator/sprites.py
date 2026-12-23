@@ -2,8 +2,9 @@
 
 All art is authored here, pixel by pixel, at native resolution (32x48 frames).
 Each layer is drawn from one shared pose model, so every part follows exactly
-the same anchor, bob and limb positions in all 28 frames: per direction, idle,
-four walk frames and two petting frames (kneeling, side views only).
+the same anchor, bob and limb positions in all 36 frames: per direction, idle,
+four walk frames, two petting frames (kneeling, side views only) and two swing
+frames (sitting on a swing seat, side views only).
 
 Coordinates are local to a frame. Anchor = (16, 44): ground contact between
 the feet (pixel columns 15|16, bottom row 44).
@@ -11,8 +12,9 @@ the feet (pixel columns 15|16, bottom row 44).
 from palettes import FIXED, reference_ramp, TONE_KEYS
 
 FW, FH = 32, 48
-COLS, ROWS = 7, 4
+COLS, ROWS = 9, 4
 WALK_COLS = 5            # idle + 4 walk frames; columns 5 and 6 are the petting frames
+SIT_COLS = 7             # columns 7 and 8 are the swing frames
 DIRS = ["down", "left", "right", "up"]
 ANCHOR = (16, 44)
 
@@ -234,14 +236,55 @@ class KneelPose(Pose):
         self.front_arms = set(self.armNear)
 
 
+class SitPose(Pose):
+    """Swing pose, side view facing right ('left' is mirrored): sitting on a seat
+    under the thighs, both hands holding the rope in front of the chest. Everything
+    above the hips is the idle pose lowered by DROP rows. `kick` 0 hangs the shins
+    under the seat, 1 stretches the legs forward. The rope passes through the hands
+    at x = SEAT[0] and meets the seat at SEAT (the game hangs the frame there)."""
+    DROP = 4
+    SEAT = (20, 39)
+    LEGS = [
+        ([(16, 1), (23, 1), (22, 7)], [(15, 1), (22, 1), (20, 7)]),   # knees bent
+        ([(16, 1), (23, 1), (26, 4)], [(15, 1), (22, 1), (24, 5)]),   # legs stretched
+    ]
+
+    kneel = True        # legs and sleeves follow paths, as in the kneeling pose
+
+    def __init__(self, kick):
+        super().__init__("right", 0)
+        self.f = SIT_COLS + kick
+        self.b = b = self.DROP
+        self.hy = 10 + b
+        self.shoulder = s = 25 + b
+        self.hip = h = 34 + b
+        self.head = spans(self.hy, [(11, 20), (10, 21)] + [(9, 22)] * 11 + [(10, 22), (12, 20)])
+        self.torso = spans(24 + b, [(13, 18)] + [(12, 19)] * 10)
+        near, far = ([(x, h + dy) for x, dy in leg] for leg in self.LEGS[kick])
+        self.near_path, self.far_path = near, far
+        self.near_fx, near_bot = near[-1]
+        self.far_fx, far_bot = far[-1]
+        self.feet = [far_bot, near_bot]
+        below_hip = rect(0, h, FW - 1, FH - 1)
+        self.legNear = path(near, -2, 1, -1, 1) & below_hip
+        self.legFar = path(far, -2, 1, -1, 1) & below_hip
+        hx, hy = self.SEAT[0], s + 3
+        self.armNear = path([(16, s), (17, s + 5), (hx, hy)], -1, 1, 0, 1)
+        self.armFar = path([(15, s), (16, s + 5), (hx - 1, hy - 1)], -1, 1, 0, 1)
+        self.handNear = rect(hx - 1, hy, hx + 1, hy + 1)
+        self.front_arms = set(self.armNear)
+
+
 def frame_pose(d, f):
-    """Pose for column f of direction d. Petting frames exist for side views only;
-    front and back views repeat the idle pose there."""
+    """Pose for column f of direction d. Petting and swing frames exist for side
+    views only; front and back views repeat the idle pose there."""
     if f < WALK_COLS:
         return Pose(d, f)
-    if d in ("left", "right"):
+    if d not in ("left", "right"):
+        return Pose(d, 0)
+    if f < SIT_COLS:
         return KneelPose(f - WALK_COLS)
-    return Pose(d, 0)
+    return SitPose(f - SIT_COLS)
 
 
 # ---------------------------------------------------------------- layers
@@ -746,7 +789,7 @@ def draw_glasses(p):
 # ---------------------------------------------------------------- sheets
 
 def frame_canvases(draw_fn):
-    """Run draw_fn(pose) for all 28 frames. 'left' frames are mirrored 'right'."""
+    """Run draw_fn(pose) for all 36 frames. 'left' frames are mirrored 'right'."""
     out = []
     for d in DIRS:
         for f in range(COLS):

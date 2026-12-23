@@ -50,21 +50,29 @@ beta-kit-avatars-v1/
 | Property | Value |
 |---|---|
 | Frame | 32 × 48 px |
-| Sheet | 224 × 192 px (7 columns × 4 rows, 28 frames, no padding) |
+| Sheet | 288 × 192 px (9 columns × 4 rows, 36 frames, no padding) |
 | Format | PNG RGBA, alpha strictly 0 or 255, transparent background |
 | Anchor | **x = 16, y = 44**, local to each frame. This is the ground contact between the feet. In Phaser: `setOrigin(16/32, 44/48)` = `(0.5, 0.9167)` |
 | Visible avatar | body 16 × 35 px (bald); 18–24 px wide and 37–42 px tall with hair (afro is the largest) |
 | Rows | 0 down · 1 left · 2 right · 3 up |
-| Columns | 0 idle · 1–4 walk · 5–6 pet |
+| Columns | 0 idle · 1–4 walk · 5–6 pet · 7–8 sit |
 | Walk | 8 fps, 4 frames, 500 ms loop |
 | Pet | 4 fps, 2 frames, looped: kneeling, the hand strokes the house cat (side views only) |
+| Sit | 2 frames, shown by the game one at a time: sitting on a swing seat, the shins hanging (`sit1`) or the legs stretched forward (`sit2`) (side views only) |
 
-Frame indices (0-based): down 0 / 1-4 / 5-6 · left 7 / 8-11 / 12-13 · right 14 / 15-18 / 19-20 · up 21 / 22-25 / 26-27 (idle / walk / pet).
+Frame indices (0-based): down 0 / 1-4 / 5-6 / 7-8 · left 9 / 10-13 / 14-15 / 16-17 · right 18 / 19-22 / 23-24 / 25-26 · up 27 / 28-31 / 32-33 / 34-35 (idle / walk / pet / sit).
 
 The petting frames (added 2026-12-09) kneel on the far knee with the near knee bent in front;
 everything above the hips is the idle pose 6 px lower, and the near arm reaches forward and
 down, the hand 3 px further out in the second frame. They are drawn for the side views only:
 the front and back rows repeat idle in columns 5–6.
+
+The swing frames (added 2026-12-23, `SitPose`) sit on a seat under the thighs, both hands
+holding the rope in front of the chest; everything above the hips is the idle pose 4 px lower.
+The rope passes through the hands at x = 20 and meets the seat at (20, 39): the game hangs the
+frame from that point and turns it with the rope, so these frames are not held to the feet
+anchor. They are drawn for the side views only: the front and back rows repeat idle in
+columns 7–8.
 
 The walk cycle goes contact → passing → contact → passing. The body rises 1 px on
 passing frames. Legs alternate with the opposite arm swinging. In front and back

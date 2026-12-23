@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { GardenSwing, SWING_BASE, SWING_MARKER_TOP, findGardenSwing } from './gardenSwing';
 import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
@@ -111,6 +112,8 @@ type MapHooks = {
 	onFlowersChange?: (state: StationState) => void;
 	/** The bubble jar: near it, and its archery game open (`busy`). */
 	onBubblesChange?: (state: StationState) => void;
+	/** The swing: near it, and the avatar riding it (`busy`). */
+	onSwingChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -394,6 +397,8 @@ export type MakerspaceSession = {
 	useBubbles: () => void;
 	/** Ends a bubble archery session and lets the avatar walk again. */
 	closeBubbles: () => void;
+	/** Sits the avatar on the garden swing, or gets it down when it rides. */
+	useSwing: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1519,6 +1524,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private fountain: GardenFountain | undefined;
 	private flowers: GardenFlowers | undefined;
 	private bubbles: GardenBubbles | undefined;
+	private swing: GardenSwing | undefined;
+	/** The swing set drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private swingSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The bubble jar drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private bubblesSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The fountain drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2455,6 +2463,42 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const swingArea = findGardenSwing(mapData);
+
+			if (swingArea) {
+				// The swing set stands below the fountain. Like the totem, its tiles leave the Furniture layer for one image
+				// sorted against the avatar, so the avatar can walk behind it; the ropes, the seat and a rider are drawn above.
+				const swingGlow = new StationHighlight(this, map, swingArea, highlightDepth, 'garden-swing');
+				this.highlights.push(swingGlow);
+				swingGlow.placeMarker(swingArea.x + swingArea.width / 2, swingArea.y + SWING_MARKER_TOP);
+				const swingImage = this.itemImage(map, swingArea, 'garden-swing');
+
+				if (swingImage) {
+					for (let y = 0; y < swingArea.height; y += map.tileHeight) {
+						for (let x = 0; x < swingArea.width; x += map.tileWidth) {
+							map.removeTileAtWorldXY(swingArea.x + x + 1, swingArea.y + y + 1, true, false, undefined, 'Furniture');
+						}
+					}
+
+					this.swingSort = {
+						image: swingImage,
+						glow: swingGlow,
+						baseY: swingArea.y + SWING_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				// The rider sits in profile, facing right: the sheets' swing frames, or standing still where a sheet has none.
+				const right = this.participant?.manifest.animations.frames.right;
+				const sit = right?.sit;
+				const sitFrames: [number, number] = sit && sit.length >= 2 ? [sit[0], sit[1]] : [right?.idle ?? 0, right?.idle ?? 0];
+				this.swing = new GardenSwing(this, swingArea, this.avatar, { texture: 'participant-avatar', frames: sitFrames }, (state) => {
+					swingGlow.setActive(state.near && !state.busy);
+					this.hooks.onSwingChange?.(state);
+				});
+			}
+
 			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
 
 			if (gardenZones.length > 0) {
@@ -2603,6 +2647,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.fountain?.destroy();
 				this.flowers?.destroy();
 				this.bubbles?.destroy();
+				this.swing?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2718,7 +2763,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2741,6 +2786,18 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.bubbles?.update(delta, garden);
+
+		if (this.swingSort && this.avatar) {
+			const sort = this.swingSort;
+			// While the avatar rides, its hidden sprite waits under the seat; the frame takes the front depth, and the
+			// swing puts the rope, the seat and the rider just above it.
+			const depth = this.swing?.riding || this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+			this.swing?.setDepth(depth);
+		}
+
+		this.swing?.update(delta, garden);
 
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
@@ -3037,7 +3094,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.totemSort, this.fountainSort, this.bubblesSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.totemSort, this.fountainSort, this.bubblesSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3225,6 +3282,14 @@ class MakerspaceScene extends Phaser.Scene {
 		this.bubbles?.station.start();
 	}
 
+	useSwing(): void {
+		if (this.swing?.riding) {
+			this.swing.leave();
+		} else {
+			this.swing?.station.start();
+		}
+	}
+
 	/** Ends a bubble archery session: the avatar can walk again. */
 	closeBubbles(): void {
 		this.bubbles?.close();
@@ -3262,6 +3327,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.fountain?.station,
 			this.flowers?.station,
 			this.bubbles?.station,
+			this.swing?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3737,6 +3803,7 @@ export function createMakerspaceGame(
 		smellFlowers: () => scene.smellFlowers(),
 		useBubbles: () => scene.useBubbles(),
 		closeBubbles: () => scene.closeBubbles(),
+		useSwing: () => scene.useSwing(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
