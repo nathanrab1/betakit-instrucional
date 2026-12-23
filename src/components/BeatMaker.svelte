@@ -3,10 +3,13 @@
 	import { BPM_MAX, BPM_MIN, BPM_START, BPM_STEP, DRUMS, DrumKit, STEPS, type Drum, type DrumId } from '../beats/drums';
 	import { isBeatsStop } from '../beats/stopMessage';
 	import { readBeat, writeBeat } from '../beats/beatStore';
+	import { encodeWav } from '../beats/wav';
 
 	/** How far ahead, in seconds, hits are handed to the audio clock, and how often, in ms, the scheduler wakes. */
 	const LOOKAHEAD = 0.1;
 	const TICK_MS = 25;
+	/** How long the downloaded beat lasts, in seconds. */
+	const DOWNLOAD_SECONDS = 20;
 	/** Gap between cells, in px; the cells grow to fill the screen up to `CELL_MAX`. */
 	const GAP = 6;
 	const CELL_MAX = 64;
@@ -155,6 +158,34 @@
 		bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, bpm + delta));
 	}
 
+	/** While the download is being made. */
+	let saving = $state(false);
+
+	/** Downloads 20 s of the beat as it is, at the current BPM, as a WAV file. */
+	async function download(): Promise<void> {
+		if (saving) {
+			return;
+		}
+
+		saving = true;
+
+		try {
+			// Rendering offline makes no sound, so it does not wait for the page to be allowed to play.
+			kit ??= new DrumKit();
+			const audio = await kit.render($state.snapshot(grid), bpm, DOWNLOAD_SECONDS);
+			const url = URL.createObjectURL(encodeWav(audio));
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = `batida-${bpm}bpm.wav`;
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+		} finally {
+			saving = false;
+		}
+	}
+
 	function clear(): void {
 		grid = DRUMS.map(() => steps.map(() => false));
 	}
@@ -284,6 +315,10 @@
 			{/if}
 		</button>
 		<button type="button" onclick={clear}>limpar</button>
+		<button type="button" disabled={saving} onclick={() => void download()}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+			{saving ? 'preparando…' : 'baixar 20 s'}
+		</button>
 	</header>
 
 	<div class="stage" bind:this={stage}>
@@ -299,6 +334,7 @@
 				<li>Toque nos <b>quadradinhos</b> para ligar e desligar as batidas.</li>
 				<li>Aperte <b>tocar</b>: a barrinha roxa passa e toca o que estiver ligado, sem parar.</li>
 				<li>Use <b>−</b> e <b>+</b> para ir mais devagar ou mais rápido. <b>limpar</b> apaga tudo.</li>
+				<li><b>baixar 20 s</b> salva 20 segundos da sua batida, na velocidade escolhida, num arquivo de som (WAV).</li>
 			</ol>
 			<p>A sua batida fica salva neste navegador.</p>
 		</section>
@@ -513,6 +549,11 @@
 
 	.play {
 		min-width: 112px;
+	}
+
+	/* Every button of the bar and of the “como usar” card is the brand's yellow, like “tocar”. */
+	.bar button,
+	.help button {
 		background: var(--color-bg-highlight);
 		color: var(--color-fg-on-highlight);
 	}

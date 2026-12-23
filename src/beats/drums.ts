@@ -35,6 +35,9 @@ const RENDER_RATE = 8000;
 const BRR_BLOCK = 16;
 /** Where the playback lowpass softens the highs, like the console's interpolation. */
 const SOFTEN_HZ = 3800;
+/** The download's sample rate: plenty under the lowpass. And the fade at its very end, in seconds, against a click. */
+const DOWNLOAD_RATE = 22050;
+const DOWNLOAD_FADE = 0.05;
 
 type Render = (context: OfflineAudioContext, noise: AudioBuffer) => void;
 
@@ -197,6 +200,24 @@ async function renderDrum(id: DrumId): Promise<AudioBuffer> {
 	return brr(await context.startRendering());
 }
 
+/**
+ * The playback chain on a context: a lowpass, as the console's interpolation muffled its small samples, then the
+ * master level and a limiter. Returns the lowpass, where the pieces go in, and the master level.
+ */
+function chain(context: BaseAudioContext): { input: BiquadFilterNode; master: GainNode } {
+	const master = context.createGain();
+	master.gain.value = 0.6;
+	const limiter = context.createDynamicsCompressor();
+	limiter.threshold.value = -8;
+	master.connect(limiter).connect(context.destination);
+	const input = context.createBiquadFilter();
+	input.type = 'lowpass';
+	input.frequency.value = SOFTEN_HZ;
+	input.Q.value = 0.5;
+	input.connect(master);
+	return { input, master };
+}
+
 /** Plays the pieces, softened, on a shared audio context. */
 export class DrumKit {
 	readonly context: AudioContext;
@@ -206,18 +227,7 @@ export class DrumKit {
 
 	constructor() {
 		this.context = new AudioContext();
-		const master = this.context.createGain();
-		master.gain.value = 0.6;
-		const limiter = this.context.createDynamicsCompressor();
-		limiter.threshold.value = -8;
-		master.connect(limiter).connect(this.context.destination);
-
-		// The console's interpolation muffled its small samples: every piece goes through a lowpass.
-		this.input = this.context.createBiquadFilter();
-		this.input.type = 'lowpass';
-		this.input.frequency.value = SOFTEN_HZ;
-		this.input.Q.value = 0.5;
-		this.input.connect(master);
+		this.input = chain(this.context).input;
 
 		this.ready = Promise.all(
 			DRUMS.map(async (drum) => {
@@ -238,6 +248,34 @@ export class DrumKit {
 		source.buffer = buffer;
 		source.connect(this.input);
 		source.start(time);
+	}
+
+	/**
+	 * Renders `seconds` of the beat looping from its first step, through the same chain as playback, for a download:
+	 * `grid` is a row of steps per piece, in `DRUMS` order; hits still ringing at the end are cut by a short fade.
+	 */
+	async render(grid: readonly (readonly boolean[])[], bpm: number, seconds: number): Promise<AudioBuffer> {
+		await this.ready;
+		const context = new OfflineAudioContext(1, Math.ceil(DOWNLOAD_RATE * seconds), DOWNLOAD_RATE);
+		const { input, master } = chain(context);
+		master.gain.setValueAtTime(master.gain.value, seconds - DOWNLOAD_FADE);
+		master.gain.linearRampToValueAtTime(0, seconds);
+		const duration = 60 / bpm / 4;
+
+		for (let step = 0, time = 0; time < seconds; step += 1, time += duration) {
+			DRUMS.forEach((drum, row) => {
+				const buffer = this.samples.get(drum.id);
+
+				if (buffer && grid[row]?.[step % STEPS]) {
+					const source = context.createBufferSource();
+					source.buffer = buffer;
+					source.connect(input);
+					source.start(time);
+				}
+			});
+		}
+
+		return context.startRendering();
 	}
 
 	close(): void {
