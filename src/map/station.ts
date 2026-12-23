@@ -4,6 +4,11 @@ const GID_MASK = 0x1fffffff;
 /** Feet within this many world pixels beside a station's tile, and in front of it, count as "at the station". */
 const REACH_SIDE = 24;
 const REACH_FRONT = 48;
+/**
+ * A front station also counts feet this far up into its tile's lower edge: a collision box may stop short of the tile's
+ * foot, so an avatar pressed right against it stands a few pixels above that line (the feet's box is 8 px tall).
+ */
+const REACH_INTO = 10;
 /** A station used from every side counts feet up to one tile away beside it and above it. */
 const REACH_AROUND = 32;
 /** A tap on a station walks the avatar to this distance in front of its tile, or beside it. */
@@ -323,7 +328,7 @@ export class Station {
 		// Collisions keep the feet out of the tile itself, so the box around it is the ring of places beside it.
 		const around = this.reach === 'around';
 		const side = around ? this.aroundDistance : REACH_SIDE;
-		const top = around ? rect.y - this.aroundDistance : rect.y + rect.height;
+		const top = around ? rect.y - this.aroundDistance : rect.y + rect.height - REACH_INTO;
 		return (
 			pose.x >= rect.x - side &&
 			pose.x <= rect.x + rect.width + side &&

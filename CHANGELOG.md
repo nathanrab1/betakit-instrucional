@@ -2,6 +2,7 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- Standing pressed right against a painting (or another piece of furniture used from the front) now offers its action too, not only from a step away.
 - The whole garden tree lights up when the avatar is near its trunk, the trunk and the shadow included, not only the canopy.
 - The Copa's fridge stands at the end of the counter, where the sink was (the colored cups are gone and the coffee machine and the sink moved left). It holds 20 badges, earned by doing things in the makerspace for the first time or by challenges in its games, such as looping on the swing or keeping the kite up for a minute. Each badge is a magnet of its own shape (`design/copa/propostas/1-insignias.png`); a new one shows in a small notice, and “ver a geladeira” opens the door up close, with the magnets earned and a “?” for each still to be found. Badges are kept in this browser.
 - On the garden swing, which now starts still, the arrows, A/D or holding a side of the map push it like a pendulum: pushed in rhythm it swings higher and higher, up to looping right over the top. Nothing on screen tells; it is to be found by playing.
