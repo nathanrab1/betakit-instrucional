@@ -434,13 +434,13 @@
 		margin-right: auto;
 	}
 
-	/* The swatches sit on a white strip, so the purple thread shows on the purple bar. */
+	/* The swatches sit on a yellow strip, like the bar's buttons, so the purple thread shows on the purple bar. */
 	.threads {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		padding: var(--space-1) var(--space-2);
-		background: var(--color-white);
+		background: var(--color-bg-highlight);
 		border: var(--stroke-button) solid var(--color-border);
 	}
 
@@ -495,7 +495,7 @@
 		padding: 0;
 	}
 
-	/* A spool of thread: a round swatch; the chosen one is ringed in yellow. */
+	/* A spool of thread: a round swatch; the chosen one is ringed in the brand's purple, which shows on the yellow strip. */
 	.thread {
 		width: 36px;
 		min-height: 36px;
@@ -506,11 +506,14 @@
 	}
 
 	.thread[aria-checked='true'] {
-		outline: var(--stroke-button) solid var(--color-yellow);
+		outline: var(--stroke-button) solid var(--color-bg-brand);
 		outline-offset: 2px;
 		box-shadow: none;
 	}
 
+	/* Every button of the bar and of the “como usar” card is the brand's yellow, like the beat maker's. */
+	.bar button:not(.thread),
+	.help:not(.dress) button,
 	.primary {
 		background: var(--color-bg-highlight);
 		color: var(--color-fg-on-highlight);

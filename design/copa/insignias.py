@@ -156,12 +156,21 @@ def vinyl():
     return im
 
 
-def shirt():
+def spool_and_needle():
+    """Costura (option 2 of propostas/3-insignia-costura.png): a wooden spool of pink thread, its loose end curling up
+    to a needle standing beside it."""
     im, d = canvas()
-    d.polygon([(8, 4), (17, 4), (23, 9), (20, 13), (18, 11), (18, 22), (7, 22), (7, 11), (5, 13), (2, 9)], fill=PINK)
-    d.polygon([(10, 4), (15, 4), (12, 8)], fill=(0, 0, 0, 0))
-    for y in range(13, 21, 3):
-        d.line((9, y, 16, y), fill=(232, 112, 160, 255))
+    d.rectangle((2, 9, 13, 11), fill=CARAMEL)
+    d.rectangle((2, 22, 13, 24), fill=CARAMEL)
+    d.rectangle((4, 12, 11, 21), fill=PINK)
+    for y in range(13, 21, 2):
+        d.line((4, y, 11, y), fill=(232, 112, 160, 255))
+    d.line((5, 12, 5, 21), fill=(250, 200, 222, 255))
+    d.line((21, 1, 21, 21), fill=LIGHT_GRAY, width=2)
+    d.rectangle((21, 2, 21, 4), fill=(0, 0, 0, 0))
+    d.line((13, 14, 16, 10), fill=PINK)
+    d.line((16, 10, 17, 5), fill=PINK)
+    d.line((17, 5, 20, 3), fill=PINK)
     return im
 
 
@@ -317,7 +326,7 @@ BADGES = [
     ('Primeiros passos', 'terminar o tutorial', footprints),
     ('Artista', 'pintar e pendurar um quadro', palette),
     ('DJ', 'fazer e baixar uma batida', vinyl),
-    ('Costura', 'bordar e vestir a blusa', shirt),
+    ('Costura', 'bordar e vestir a blusa', spool_and_needle),
     ('Luz', 'usar a mesa de luz', rgb_venn),
     ('Gamer', 'jogar videogame na TV', gamepad),
     ('Ideias', 'ideias, módulos e mural', postit),

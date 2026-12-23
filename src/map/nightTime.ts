@@ -15,13 +15,12 @@ import type { StationRect } from './station';
 const DARK = 0x0b1030;
 const DARKNESS = 0.74;
 const FADE_MS = 700;
-/** The lantern: its full light's radius, and the steps of its soft edge (radius, share of the dark), in world pixels. */
-const LIGHT = [
-	{ radius: 38, dark: 0 },
-	{ radius: 50, dark: 0.25 },
-	{ radius: 60, dark: 0.5 },
-	{ radius: 70, dark: 0.75 },
-];
+/**
+ * The lantern, in world pixels: full light up to `inner`, then the dark comes back smoothly until it is whole at
+ * `outer`, in `SHADES` even steps of one pixel's width each, so the edge reads as a gradient.
+ */
+const LIGHT = { inner: 30, outer: 72 };
+const SHADES = 48;
 /** How far the light's centre sits above the avatar's feet. */
 const LIGHT_LIFT = 16;
 /** How far the dark reaches past the lantern's square on every side, to cover any screen. */
@@ -83,8 +82,11 @@ function reducedMotion(): boolean {
  * sides. Being one object, its pieces meet without seams at any zoom.
  */
 function drawDark(g: Phaser.GameObjects.Graphics): void {
-	const outer = LIGHT[LIGHT.length - 1].radius;
-	const darkAt = (x: number, y: number) => LIGHT.find((ring) => Math.hypot(x + 0.5, y + 0.5) <= ring.radius)?.dark ?? 1;
+	const { inner, outer } = LIGHT;
+	const darkAt = (x: number, y: number) => {
+		const t = Phaser.Math.Clamp((Math.hypot(x + 0.5, y + 0.5) - inner) / (outer - inner), 0, 1);
+		return Math.round(t * t * (3 - 2 * t) * SHADES) / SHADES;
+	};
 
 	for (let y = -outer; y < outer; y += 1) {
 		let start = -outer;

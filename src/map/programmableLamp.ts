@@ -22,13 +22,14 @@ export const LAMP_ON_TILE = 338;
 export const LAMP_BASE = 62;
 /** In pixels from the top tile's top, where the yellow marker's tip points: just above the shade. */
 export const LAMP_MARKER_TOP = 2;
-/** The light's centre, in pixels from the lamp's top-left corner (the shade's mouth), and its rings (radius, opacity). */
+/**
+ * The light's centre, in pixels from the lamp's top-left corner (the shade's mouth), its reach, its opacity at the
+ * centre, and the even steps it fades out in towards its edge, so the fade reads as a gradient.
+ */
 const LIGHT_CENTER = { x: 16, y: 22 };
-const LIGHT_RINGS = [
-	{ radius: 44, alpha: 0.12 },
-	{ radius: 32, alpha: 0.18 },
-	{ radius: 20, alpha: 0.26 },
-];
+const LIGHT_RADIUS = 46;
+const LIGHT_PEAK = 0.56;
+const LIGHT_SHADES = 40;
 /** How strong the light is by day and at night. */
 const DAY_LIGHT = 0.35;
 const NIGHT_LIGHT = 1;
@@ -59,30 +60,41 @@ export function findProgrammableLamps(data: unknown): StationRect[] {
 	);
 }
 
-/** Draws the light's rings round (cx, cy) in `color`, row by row, each row cut at the room's walls. */
+/** Draws the light round (cx, cy) in `color`, fading out to its edge, row by row, each row cut at the room's walls. */
 function drawLight(g: Phaser.GameObjects.Graphics, cx: number, cy: number, room: StationRect | null, color: number): void {
 	const left = room ? room.x : -Infinity;
 	const right = room ? room.x + room.width : Infinity;
 	const top = room ? room.y : -Infinity;
 	const bottom = room ? room.y + room.height : Infinity;
+	const alphaAt = (dx: number, dy: number) => {
+		const t = Math.max(0, 1 - Math.hypot(dx + 0.5, dy + 0.5) / LIGHT_RADIUS);
+		return Math.round(t * t * (3 - 2 * t) * LIGHT_SHADES) / LIGHT_SHADES;
+	};
 	g.clear();
 
-	for (const ring of LIGHT_RINGS) {
-		g.fillStyle(color, ring.alpha);
+	for (let dy = -LIGHT_RADIUS; dy < LIGHT_RADIUS; dy += 1) {
+		const y = cy + dy;
 
-		for (let dy = -ring.radius; dy < ring.radius; dy += 1) {
-			const y = cy + dy;
+		if (y < top || y >= bottom) {
+			continue;
+		}
 
-			if (y < top || y >= bottom) {
-				continue;
-			}
+		const from = Math.max(left - cx, -LIGHT_RADIUS);
+		const to = Math.min(right - cx, LIGHT_RADIUS);
+		let start = from;
+		let alpha = alphaAt(start, dy);
 
-			const half = Math.floor(Math.sqrt(ring.radius * ring.radius - (dy + 0.5) * (dy + 0.5)));
-			const x0 = Math.max(left, cx - half);
-			const x1 = Math.min(right, cx + half);
+		for (let dx = from + 1; dx <= to; dx += 1) {
+			const next = dx < to ? alphaAt(dx, dy) : -1;
 
-			if (x1 > x0) {
-				g.fillRect(x0, y, x1 - x0, 1);
+			if (next !== alpha) {
+				if (alpha > 0) {
+					g.fillStyle(color, alpha * LIGHT_PEAK);
+					g.fillRect(cx + start, y, dx - start, 1);
+				}
+
+				start = dx;
+				alpha = next;
 			}
 		}
 	}

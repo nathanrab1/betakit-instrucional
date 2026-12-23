@@ -6,10 +6,12 @@
 
 /**
  * The fabric, in stitches across and down: the size of the print on the front of the T-shirt the avatar wears from
- * the mannequin (`src/embroidery/wornShirt.ts`), so every stitch shows there one map pixel to one stitch. A record kept
- * from the older, larger fabric no longer fits and falls back to the heart.
+ * the mannequin (`src/embroidery/wornShirt.ts`) at most, so every stitch shows there one map pixel to one stitch. A
+ * record kept from the 9-column fabric loses its two side columns; any other shape falls back to the heart.
  */
-export const COLUMNS = 9;
+export const COLUMNS = 7;
+/** The previous fabric width, whose records are trimmed to fit rather than dropped. */
+const LEGACY_COLUMNS = 9;
 export const ROWS = 6;
 
 /** The threads, in palette order. Names are user-facing (pt-BR). */
@@ -60,7 +62,15 @@ export function readEmbroidery(): number[] | null {
 		}
 
 		const stored = JSON.parse(raw) as Partial<StoredEmbroidery>;
-		const { cells } = stored;
+		let { cells } = stored;
+
+		if (Array.isArray(cells) && cells.length === LEGACY_COLUMNS * ROWS) {
+			const trim = (LEGACY_COLUMNS - COLUMNS) / 2;
+			cells = cells.filter((_, index) => {
+				const column = index % LEGACY_COLUMNS;
+				return column >= trim && column < LEGACY_COLUMNS - trim;
+			});
+		}
 
 		if (
 			stored.version !== 1 ||
