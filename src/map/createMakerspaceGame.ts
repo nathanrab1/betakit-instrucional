@@ -3007,7 +3007,7 @@ class MakerspaceScene extends Phaser.Scene {
 			sort.glow.setDepth(depth + 0.002);
 		}
 
-		this.telescope?.update(garden);
+		this.telescope?.update(garden, this.night?.isNight ?? true);
 		this.daySwitch?.update(garden);
 		this.night?.update(delta);
 

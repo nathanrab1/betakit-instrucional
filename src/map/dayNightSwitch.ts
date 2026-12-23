@@ -8,7 +8,7 @@ import { StationHighlight } from './stationHighlight';
  * The day/night switch beside the entrance (`design/jardim/propostas/11-interruptor.png`, design 1): a white plate on
  * the wall's line with a purple rocker, painted into the tileset by `design/jardim/interruptor.py`, its rocker up in
  * tile 334 (day) and down in tile 335 (night). It is a station used from any side, from the garden or from inside the
- * house: "apagar a luz" turns night on (`NightTime`) and "acender a luz" turns it off, and the tile follows.
+ * house: "mudar para noite" turns night on (`NightTime`) and "mudar para dia" turns it off, and the tile follows.
  */
 export const DAY_NIGHT_SWITCH_ITEM = 'day_night_switch';
 const DAY_TILE = 334;

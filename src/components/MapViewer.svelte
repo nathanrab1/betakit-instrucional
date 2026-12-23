@@ -1740,7 +1740,7 @@
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
 				</svg>
-				{night ? 'acender a luz' : 'apagar a luz'}
+				{night ? 'mudar para dia' : 'mudar para noite'}
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>

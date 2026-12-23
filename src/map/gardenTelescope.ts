@@ -7,7 +7,8 @@ import { Station, findItemArea, type StationRect, type StationState } from './st
  * into the tileset by `design/jardim/telescopio.py`.
  *
  * It is a station used from any side: "olhar no telescópio" keeps the avatar still and opens the constellation game
- * (`/telescopio/`) in a dialog; closing the dialog lets the avatar walk again (`close`).
+ * (`/telescopio/`) in a dialog; closing the dialog lets the avatar walk again (`close`). It only works at night (the
+ * day/night switch): by day it is scenery, with no light and no button.
  */
 export const GARDEN_TELESCOPE_ITEM = 'garden_telescope';
 /** In pixels from the telescope's top tile, the line through the tripod's feet: an avatar whose feet are above it is behind. */
@@ -49,8 +50,9 @@ export class GardenTelescope {
 		this.avatar.resume();
 	}
 
-	update(rivals: readonly Station[] = []): void {
-		this.station.update(rivals);
+	/** `night` false: the telescope does not count as near, so it neither lights up nor offers its button. */
+	update(rivals: readonly Station[] = [], night = true): void {
+		this.station.update(rivals, night);
 	}
 
 	destroy(): void {
