@@ -5,11 +5,11 @@
  "name": "furniture",
  "image": "furniture.png",
  "imagewidth": 512,
- "imageheight": 640,
+ "imageheight": 672,
  "tilewidth": 32,
  "tileheight": 32,
  "columns": 16,
- "tilecount": 320,
+ "tilecount": 336,
  "margin": 0,
  "spacing": 0,
  "tiles": [
@@ -8299,6 +8299,110 @@
      "name": "collides",
      "type": "bool",
      "value": true
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 320,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_fountain"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 321,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_fountain"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 322,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_fountain"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 323,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "garden_fountain"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "1,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
     },
     {
      "name": "layer_hint",

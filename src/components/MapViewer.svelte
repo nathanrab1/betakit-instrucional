@@ -75,6 +75,9 @@
 	/** The garden birds: near them, and throwing them seeds. */
 	let birdsNear = $state(false);
 	let birdsFeeding = $state(false);
+	/** The garden fountain: near it, and tossing a coin. */
+	let fountainNear = $state(false);
+	let fountainTossing = $state(false);
 	/** The house cat: near it, and petting it. */
 	let catNear = $state(false);
 	let catPetting = $state(false);
@@ -513,6 +516,10 @@
 					birdsNear = state.near;
 					birdsFeeding = state.busy;
 				},
+				onFountainChange: (state) => {
+					fountainNear = state.near;
+					fountainTossing = state.busy;
+				},
 				onCatChange: (state) => {
 					catNear = state.near;
 					catPetting = state.busy;
@@ -830,6 +837,10 @@
 
 	function feedBirds(): void {
 		session?.feedBirds();
+	}
+
+	function tossCoin(): void {
+		session?.tossCoin();
 	}
 
 	function petCat(): void {
@@ -1174,6 +1185,9 @@
 	{#if birdsFeeding}
 		<p class="visually-hidden" role="status">dando comida aos passarinhos</p>
 	{/if}
+	{#if fountainTossing}
+		<p class="visually-hidden" role="status">jogando uma moedinha na fonte</p>
+	{/if}
 	{#if catPetting}
 		<p class="visually-hidden" role="status">fazendo carinho no gato</p>
 	{/if}
@@ -1382,6 +1396,17 @@
 					<path d="M16 10a3 3 0 0 0-6 0c-4 0-6 3-6 6v1h8a6 6 0 0 0 4-7zM16 9l3 1-3 1M4 15l-2-1M9 17v3M13 17v3M7 13c1.5 1.5 3.5 1.5 5 0" />
 				</svg>
 				dar comida
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
+	{:else if ready && fountainNear && !fountainTossing && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={tossCoin}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="8" />
+					<path d="M12 8v8M14.5 9.5h-3.5a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9.5" />
+				</svg>
+				jogar moedinha
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>

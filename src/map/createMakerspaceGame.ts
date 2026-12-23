@@ -4,6 +4,7 @@ import { AvatarPresence, type AvatarPose } from './avatarPresence';
 import { readCollisions } from './avatarMotion';
 import { TreeStation, findGardenTree, type TreeState } from './treeStation';
 import { GardenBirds } from './gardenBirds';
+import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
 import { CAT_HIGHLIGHT_RECT, HouseCat, type SortedItem } from './houseCat';
 import { CoffeeStation, findCoffeeMachine } from './coffeeStation';
@@ -104,6 +105,7 @@ type MapHooks = {
 	onTutorialChange?: (state: StationState) => void;
 	onTreeChange?: (state: TreeState) => void;
 	onBirdsChange?: (state: StationState) => void;
+	onFountainChange?: (state: StationState) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -379,6 +381,8 @@ export type MakerspaceSession = {
 	useTree: () => void;
 	/** Throws seeds to the garden birds, when the avatar stands by them. */
 	feedBirds: () => void;
+	/** Tosses a coin into the garden fountain, when the avatar stands by it. */
+	tossCoin: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1501,6 +1505,9 @@ class MakerspaceScene extends Phaser.Scene {
 	private tree: TreeStation | undefined;
 	private birds: GardenBirds | undefined;
 	private birdsGlow: StationHighlight | undefined;
+	private fountain: GardenFountain | undefined;
+	/** The fountain drawn as one image, in front of the avatar or behind it by where the avatar stands. */
+	private fountainSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private cat: HouseCat | undefined;
 	private catGlow: StationHighlight | undefined;
 	private dog: GardenDog | undefined;
@@ -2360,6 +2367,39 @@ class MakerspaceScene extends Phaser.Scene {
 				this.birdsGlow = birdsGlow;
 			}
 
+			const fountainArea = findGardenFountain(mapData);
+
+			if (fountainArea) {
+				// The fountain stands right of the tree. Like the totem, its tiles leave the Furniture layer for one image sorted
+				// against the avatar, so the avatar can walk behind the basin; the jet is drawn just above that image.
+				const fountainGlow = new StationHighlight(this, map, fountainArea, highlightDepth, 'garden-fountain');
+				this.highlights.push(fountainGlow);
+				// The marker floats just above the jet, not above the tiles' empty top rows.
+				fountainGlow.placeMarker(fountainArea.x + fountainArea.width / 2, fountainArea.y + FOUNTAIN_MARKER_TOP);
+				const fountainImage = this.itemImage(map, fountainArea, 'garden-fountain');
+
+				if (fountainImage) {
+					for (let y = 0; y < fountainArea.height; y += map.tileHeight) {
+						for (let x = 0; x < fountainArea.width; x += map.tileWidth) {
+							map.removeTileAtWorldXY(fountainArea.x + x + 1, fountainArea.y + y + 1, true, false, undefined, 'Furniture');
+						}
+					}
+
+					this.fountainSort = {
+						image: fountainImage,
+						glow: fountainGlow,
+						baseY: fountainArea.y + FOUNTAIN_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				this.fountain = new GardenFountain(this, fountainArea, this.avatar, (state) => {
+					fountainGlow.setActive(state.near && !state.busy);
+					this.hooks.onFountainChange?.(state);
+				});
+			}
+
 			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
 
 			if (gardenZones.length > 0) {
@@ -2505,6 +2545,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.tutorial?.destroy();
 				this.tree?.destroy();
 				this.birds?.destroy();
+				this.fountain?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2620,9 +2661,19 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
+
+		if (this.fountainSort && this.avatar) {
+			const sort = this.fountainSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+			this.fountain?.setDepth(depth);
+		}
+
+		this.fountain?.update(delta, garden);
 
 		if (this.birds && this.birdsGlow) {
 			const spot = this.birds.markerSpot();
@@ -2919,7 +2970,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.totemSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.totemSort, this.fountainSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3095,6 +3146,10 @@ class MakerspaceScene extends Phaser.Scene {
 		this.birds?.station.start();
 	}
 
+	tossCoin(): void {
+		this.fountain?.station.start();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3124,6 +3179,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.tutorial,
 			this.tree?.station,
 			this.birds?.station,
+			this.fountain?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3595,6 +3651,7 @@ export function createMakerspaceGame(
 		closeTutorial: () => scene.closeTutorial(),
 		useTree: () => scene.useTree(),
 		feedBirds: () => scene.feedBirds(),
+		tossCoin: () => scene.tossCoin(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),
