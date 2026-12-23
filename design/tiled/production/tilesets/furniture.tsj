@@ -8670,6 +8670,56 @@
      "value": "Furniture"
     }
    ]
+  },
+  {
+   "id": 334,
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "day_night_switch"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 335,
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "day_night_switch"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
   }
  ]
 }

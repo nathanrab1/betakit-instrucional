@@ -9,6 +9,8 @@ import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } fr
 import { GardenKite, KITE_BASE, KITE_MARKER_TOP, findGardenKite } from './gardenKite';
 import { GardenTelescope, TELESCOPE_BASE, TELESCOPE_MARKER_TOP, findGardenTelescope } from './gardenTelescope';
 import { FRIDGE_BASE, FRIDGE_ITEM, FRIDGE_MARKER_TOP, FridgeStation } from './fridgeStation';
+import { DayNightSwitch, findDayNightSwitch } from './dayNightSwitch';
+import { NightTime } from './nightTime';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -125,6 +127,8 @@ type MapHooks = {
 	onFridgeChange?: (state: StationState) => void;
 	/** The swing went right over the top of its A. */
 	onSwingLoop?: () => void;
+	/** The day/night switch beside the entrance: near it, and whether it is night. */
+	onSwitchChange?: (state: StationState, night: boolean) => void;
 	/** The avatar walked into an indoor room; `all` is every indoor room's title. */
 	onRoomVisit?: (room: string, all: readonly string[]) => void;
 	onCatChange?: (state: StationState) => void;
@@ -420,6 +424,8 @@ export type MakerspaceSession = {
 	useTelescope: () => void;
 	/** Ends a constellation game session and lets the avatar walk again. */
 	closeTelescope: () => void;
+	/** Turns night on or off, when the avatar stands by the switch beside the entrance. */
+	useSwitch: () => void;
 	/** Opens the fridge's door, when the avatar stands by it. */
 	useFridge: () => void;
 	/** Closes the fridge's door and lets the avatar walk again. */
@@ -1559,6 +1565,8 @@ class MakerspaceScene extends Phaser.Scene {
 	/** The Copa's fridge, whose top rises past the wall: drawn as one image, in front of the avatar or behind it. */
 	private fridgeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private fridge: FridgeStation | undefined;
+	private night: NightTime | undefined;
+	private daySwitch: DayNightSwitch | undefined;
 	/** The telescope drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private telescopeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The swing set drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2508,6 +2516,26 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const switchArea = findDayNightSwitch(mapData);
+
+			if (switchArea) {
+				// Night darkens everything on the map, below the items' markers; stars show over the garden only, and fireflies drift
+				// around the tree and the flower bed.
+				const avatar = this.avatar;
+				this.night = new NightTime(
+					this,
+					900,
+					() => avatar.pose(),
+					{ width: worldWidth, height: worldHeight },
+					(x, y) => indoorAt(catalog, x, y) !== null,
+					[treeArea, flowersArea].filter((area) => area !== null),
+				);
+				this.daySwitch = new DayNightSwitch(this, map, switchArea, this.avatar, highlightDepth, this.night, (state, night) => {
+					this.hooks.onSwitchChange?.(state, night);
+				});
+				this.highlights.push(...this.daySwitch.highlights);
+			}
+
 			const bubblesArea = findGardenBubbles(mapData);
 
 			if (bubblesArea) {
@@ -2812,6 +2840,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.kite?.destroy();
 				this.telescope?.destroy();
 				this.fridge?.destroy();
+				this.daySwitch?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2930,7 +2959,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.garment?.setDepth(this.garmentDepth);
 		}
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
-		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station, this.telescope?.station].filter((station) => station !== undefined);
+		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station, this.telescope?.station, this.daySwitch?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
 		this.birds?.update(garden);
 
@@ -2979,6 +3008,8 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.telescope?.update(garden);
+		this.daySwitch?.update(garden);
+		this.night?.update(delta);
 
 		if (this.treeSort && this.avatar) {
 			const sort = this.treeSort;
@@ -3513,6 +3544,10 @@ class MakerspaceScene extends Phaser.Scene {
 		this.telescope?.close();
 	}
 
+	useSwitch(): void {
+		this.daySwitch?.station.start();
+	}
+
 	useFridge(): void {
 		this.fridge?.station.start();
 	}
@@ -3558,6 +3593,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.kite?.station,
 			this.telescope?.station,
 			this.fridge?.station,
+			this.daySwitch?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -4044,6 +4080,7 @@ export function createMakerspaceGame(
 		closeKite: () => scene.closeKite(),
 		useTelescope: () => scene.useTelescope(),
 		closeTelescope: () => scene.closeTelescope(),
+		useSwitch: () => scene.useSwitch(),
 		useFridge: () => scene.useFridge(),
 		closeFridge: () => scene.closeFridge(),
 		petCat: () => scene.petCat(),
