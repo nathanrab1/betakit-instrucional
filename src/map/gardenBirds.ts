@@ -11,7 +11,8 @@ import { Station, type StationRect, type StationState } from './station';
  * and "dar comida" throws a handful of seeds onto the grass. Each bird shows a speech balloon with a heart, hops
  * over to the seeds, and the flock gathers round them pecking until they are eaten, then goes back to wandering.
  * The birds have no collision and are drawn under the avatar. Under reduced motion they do not hop: fed, they
- * appear round the seeds at once.
+ * appear round the seeds at once. At night they fly up to sleep in the garden tree (`NightTime`'s zzz on the canopy):
+ * they fade from the grass with the dark and cannot be fed until the day comes back.
  */
 export const BIRD_COUNT = 5;
 /** How long the throw lasts; the avatar waits, the birds then gather on their own. */
@@ -176,6 +177,8 @@ export class GardenBirds {
 	private readonly birds: Bird[] = [];
 	private food: Food | null = null;
 	private lit = false;
+	/** How visible the birds are: 1 by day, 0 at night, asleep in the tree. */
+	private awake = 1;
 	private throwing: Phaser.Time.TimerEvent | null = null;
 	private removed = false;
 	private readonly still = reducedMotion();
@@ -232,9 +235,24 @@ export class GardenBirds {
 		return { x, top };
 	}
 
-	update(rivals: readonly Station[]): void {
+	/** `awake` false at night: the birds sleep in the tree, so the flock does not count as near. */
+	update(rivals: readonly Station[], awake = true): void {
 		if (!this.removed) {
-			this.station.update(rivals);
+			this.station.update(rivals, awake);
+		}
+	}
+
+	/** How visible the birds are, 1 by day to 0 at night, following the dark as it falls or lifts. */
+	setAwake(level: number): void {
+		if (this.removed || level === this.awake) {
+			return;
+		}
+
+		this.awake = level;
+
+		for (const bird of this.birds) {
+			bird.sprite.setAlpha(level);
+			bird.balloon?.setAlpha(level);
 		}
 	}
 

@@ -104,6 +104,13 @@
 	let telescopeLoaded = $state(false);
 	let telescopeDialog: HTMLDialogElement | undefined = $state();
 	let telescopeFrame: HTMLIFrameElement | undefined = $state();
+	/** The rooms' programmable lamps: near one, its block editor open, and which lamp (its room); the editor stays loaded once opened. */
+	let lampNear = $state(false);
+	let lampId = $state('eletronica');
+	let lampOpen = $state(false);
+	let lampLoaded = $state(false);
+	let lampDialog: HTMLDialogElement | undefined = $state();
+	let lampFrame: HTMLIFrameElement | undefined = $state();
 	/** The Copa's fridge: near it, and its door open up close; it stays loaded once opened. */
 	let fridgeNear = $state(false);
 	let fridgeOpen = $state(false);
@@ -380,7 +387,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || telescopeOpen || fridgeOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || telescopeOpen || lampOpen || fridgeOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -642,6 +649,20 @@
 
 					if (state.busy) {
 						telescopeLoaded = true;
+					}
+				},
+				onLampChange: (state, lamp) => {
+					// Several lamps report; only the one the avatar is by, or the one leaving, changes what shows.
+					if (!state.near && !state.busy && lamp !== lampId) {
+						return;
+					}
+
+					lampId = lamp;
+					lampNear = state.near;
+					lampOpen = state.busy;
+
+					if (state.busy) {
+						lampLoaded = true;
 					}
 				},
 				onCatChange: (state) => {
@@ -1157,6 +1178,31 @@
 			dialog.showModal();
 			void tick().then(() => telescopeFrame?.focus());
 		} else if (!telescopeOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
+	function useLamp(): void {
+		session?.useLamp();
+	}
+
+	/** The lamp's block editor dialog's close event: the avatar can walk again and the lamp runs its program. */
+	function closeLamp(): void {
+		session?.closeLamp();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = lampDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (lampOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => lampFrame?.focus());
+		} else if (!lampOpen && dialog.open) {
 			dialog.close();
 		}
 	});
@@ -1821,6 +1867,16 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && lampNear && !lampOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useLamp}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M8 3h8l3 8H5zM12 11v9M8 21h8" />
+				</svg>
+				programar o abajur
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && dogNear && !dogFetching && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={throwBall}>
@@ -2062,6 +2118,19 @@
 		</header>
 		{#if telescopeLoaded}
 			<iframe class="computer-screen" bind:this={telescopeFrame} src={publicUrl('telescopio/')} title="céu do telescópio para criar constelações"></iframe>
+		{/if}
+	</dialog>
+	<dialog class="computer" bind:this={lampDialog} aria-labelledby="lamp-title" onclose={closeLamp}>
+		<header class="computer-bar">
+			<h2 id="lamp-title">abajur</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => lampDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if lampLoaded}
+			<iframe class="computer-screen" bind:this={lampFrame} src={`${publicUrl('abajur/')}?abajur=${lampId}`} title="blocos para programar o abajur"></iframe>
 		{/if}
 	</dialog>
 	<dialog class="computer" bind:this={ideasDialog} aria-labelledby="ideas-title" onclose={closeIdeas}>

@@ -5,11 +5,11 @@
  "name": "furniture",
  "image": "furniture.png",
  "imagewidth": 512,
- "imageheight": 672,
+ "imageheight": 704,
  "tilewidth": 32,
  "tileheight": 32,
  "columns": 16,
- "tilecount": 336,
+ "tilecount": 352,
  "margin": 0,
  "spacing": 0,
  "tiles": [
@@ -8708,6 +8708,110 @@
      "name": "part",
      "type": "string",
      "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 336,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "programmable_lamp"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 337,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "programmable_lamp"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,1"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 338,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "programmable_lamp"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,0"
+    },
+    {
+     "name": "collides",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "layer_hint",
+     "type": "string",
+     "value": "Furniture"
+    }
+   ]
+  },
+  {
+   "id": 339,
+   "type": "furniture",
+   "properties": [
+    {
+     "name": "item",
+     "type": "string",
+     "value": "programmable_lamp"
+    },
+    {
+     "name": "part",
+     "type": "string",
+     "value": "0,1"
     },
     {
      "name": "collides",

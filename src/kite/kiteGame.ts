@@ -8,7 +8,8 @@
  * then brought back when it calms.
  *
  * The score is the time the kite stays up, in seconds. Every `LEVEL_TIME` seconds the level rises: the wind gets
- * stronger and changes faster. The first level is calm. Drawn in logical pixels on a `PixelCanvas`.
+ * stronger, its weakest gusts too, and it turns sooner and faster. The first level is calm, but the wind reaches full
+ * strength by level 5 and keeps turning faster after that. Drawn in logical pixels on a `PixelCanvas`.
  */
 
 import type { Palette, PixelCanvas } from '../games/canvas';
@@ -41,7 +42,7 @@ const STRAIN_FROM = 0.35;
 const STRAIN_RATE = 1.15;
 const RELAX = 0.28;
 /** Seconds per level; the wind's strongest gust and how fast it turns, by level. */
-const LEVEL_TIME = 15;
+const LEVEL_TIME = 10;
 /** How long the kite takes to fall or fly off after a loss, before the game says so (seconds). */
 const ENDING = 1.6;
 /** The bow tail: how many bows, and the gap between them. */
@@ -61,7 +62,12 @@ export type Loss = 'fell' | 'snapped';
 
 /** The strongest gust of a level, from 0 to 1. */
 export function windFor(level: number): number {
-	return Math.min(1, 0.45 + (level - 1) * 0.1);
+	return Math.min(1, 0.45 + (level - 1) * 0.14);
+}
+
+/** The weakest gust of a level, from 0 to 1: from level 3 on, no gust is a rest. */
+function calmFor(level: number): number {
+	return Math.min(0.6, 0.2 + (level - 1) * 0.08);
 }
 
 /** Where the avatar is drawn from: its composed sheet and the idle frame facing up, seen from behind. */
@@ -262,14 +268,15 @@ export class KiteGame {
 
 		if (this.untilTurn <= 0) {
 			const strongest = windFor(this.level);
-			const strength = 0.2 + Math.random() * (strongest - 0.2);
+			const weakest = calmFor(this.level);
+			const strength = weakest + Math.random() * (strongest - weakest);
 			// Mostly the wind turns to the other side, so the kite has to be brought back.
 			const side = Math.random() < 0.7 ? -Math.sign(this.windTarget || 1) : Math.sign(this.windTarget || 1);
 			this.windTarget = side * strength;
-			this.untilTurn = Math.max(1.6, 4.5 - this.level * 0.35) + Math.random() * 2;
+			this.untilTurn = Math.max(1, 4.5 - this.level * 0.55) + Math.random() * Math.max(0.8, 2 - this.level * 0.15);
 		}
 
-		const rate = 0.35 + this.level * 0.08;
+		const rate = 0.35 + this.level * 0.14;
 		this.wind += Math.max(-rate * seconds, Math.min(rate * seconds, this.windTarget - this.wind));
 	}
 

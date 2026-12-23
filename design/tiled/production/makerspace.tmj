@@ -12,7 +12,7 @@
  "compressionlevel": -1,
  "backgroundcolor": "#eeeade",
  "nextlayerid": 11,
- "nextobjectid": 314,
+ "nextobjectid": 319,
  "layers": [
   {
    "id": 1,
@@ -3763,7 +3763,7 @@
     85,
     0,
     0,
-    0,
+    393,
     0,
     0,
     0,
@@ -3799,7 +3799,7 @@
     101,
     0,
     0,
-    0,
+    394,
     0,
     0,
     0,
@@ -3862,7 +3862,7 @@
     0,
     0,
     0,
-    0,
+    393,
     0,
     0,
     0,
@@ -3898,7 +3898,7 @@
     0,
     0,
     0,
-    0,
+    394,
     88,
     0,
     0,
@@ -4140,7 +4140,7 @@
     79,
     80,
     0,
-    0,
+    393,
     0,
     0,
     0,
@@ -4164,7 +4164,7 @@
     262,
     263,
     0,
-    0,
+    393,
     0,
     0,
     0,
@@ -4176,7 +4176,7 @@
     95,
     96,
     0,
-    0,
+    394,
     0,
     0,
     354,
@@ -4200,7 +4200,7 @@
     296,
     297,
     0,
-    0,
+    394,
     0,
     0,
     0,
@@ -4221,7 +4221,7 @@
     0,
     0,
     0,
-    0,
+    393,
     256,
     257,
     258,
@@ -4257,7 +4257,7 @@
     0,
     0,
     0,
-    0,
+    394,
     259,
     260,
     261,
@@ -7563,6 +7563,121 @@
      "y": 676,
      "width": 12,
      "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 314,
+     "name": "obstacle_042",
+     "type": "obstacle",
+     "x": 264,
+     "y": 504,
+     "width": 16,
+     "height": 7,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 315,
+     "name": "obstacle_043",
+     "type": "obstacle",
+     "x": 584,
+     "y": 248,
+     "width": 16,
+     "height": 7,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 316,
+     "name": "obstacle_044",
+     "type": "obstacle",
+     "x": 872,
+     "y": 152,
+     "width": 16,
+     "height": 7,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 317,
+     "name": "obstacle_045",
+     "type": "obstacle",
+     "x": 552,
+     "y": 568,
+     "width": 16,
+     "height": 7,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "obstacle"
+      }
+     ]
+    },
+    {
+     "id": 318,
+     "name": "obstacle_046",
+     "type": "obstacle",
+     "x": 1032,
+     "y": 504,
+     "width": 16,
+     "height": 7,
      "rotation": 0,
      "visible": true,
      "properties": [

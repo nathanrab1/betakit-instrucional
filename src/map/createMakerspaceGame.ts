@@ -11,6 +11,7 @@ import { GardenTelescope, TELESCOPE_BASE, TELESCOPE_MARKER_TOP, findGardenTelesc
 import { FRIDGE_BASE, FRIDGE_ITEM, FRIDGE_MARKER_TOP, FridgeStation } from './fridgeStation';
 import { DayNightSwitch, findDayNightSwitch } from './dayNightSwitch';
 import { NightTime } from './nightTime';
+import { LAMP_BASE, LAMP_MARKER_TOP, LAMP_OFF_TILE, LAMP_ON_TILE, ProgrammableLamp, findProgrammableLamps } from './programmableLamp';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -125,6 +126,8 @@ type MapHooks = {
 	onTelescopeChange?: (state: StationState) => void;
 	/** The Copa's fridge: near it, and its door open up close (`busy`). */
 	onFridgeChange?: (state: StationState) => void;
+	/** A room's programmable lamp, named after the room: near it, and its block editor open (`busy`). */
+	onLampChange?: (state: StationState, lamp: string) => void;
 	/** The swing went right over the top of its A. */
 	onSwingLoop?: () => void;
 	/** The day/night switch beside the entrance: near it, and whether it is night. */
@@ -430,6 +433,10 @@ export type MakerspaceSession = {
 	useFridge: () => void;
 	/** Closes the fridge's door and lets the avatar walk again. */
 	closeFridge: () => void;
+	/** Opens the lamp's block editor, when the avatar stands by the lamp. */
+	useLamp: () => void;
+	/** Closes the lamp's block editor: the avatar can walk again and the lamp runs its program. */
+	closeLamp: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1565,6 +1572,11 @@ class MakerspaceScene extends Phaser.Scene {
 	/** The Copa's fridge, whose top rises past the wall: drawn as one image, in front of the avatar or behind it. */
 	private fridgeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private fridge: FridgeStation | undefined;
+	/** The rooms' programmable lamps, each with its two looks sorted against the avatar by its foot. */
+	private readonly lamps: ProgrammableLamp[] = [];
+	private readonly lampSorts: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number }[] = [];
+	/** Whether it was night last frame, so the lamp runs its program when day or night comes. */
+	private wasNight = false;
 	private night: NightTime | undefined;
 	private daySwitch: DayNightSwitch | undefined;
 	/** The telescope drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2529,6 +2541,7 @@ class MakerspaceScene extends Phaser.Scene {
 					{ width: worldWidth, height: worldHeight },
 					(x, y) => indoorAt(catalog, x, y) !== null,
 					[treeArea, flowersArea].filter((area) => area !== null),
+					{ fountain: fountainArea, tree: treeArea },
 				);
 				this.daySwitch = new DayNightSwitch(this, map, switchArea, this.avatar, highlightDepth, this.night, (state, night) => {
 					this.hooks.onSwitchChange?.(state, night);
@@ -2618,6 +2631,50 @@ class MakerspaceScene extends Phaser.Scene {
 					fridgeGlow.setActive(state.near && !state.busy);
 					this.hooks.onFridgeChange?.(state);
 				});
+			}
+
+			const furnitureGid = map.getTileset('furniture')?.firstgid;
+
+			if (furnitureGid !== undefined) {
+				// A floor lamp stands in each finished room. Each of a lamp's looks (on, then off) is lifted from its tiles into an image with its
+				// lightened copy; the tiles then leave the Furniture layer and the lamp shows one look. A lamp is named after its room, whose
+				// walls also cut its light.
+				for (const lampArea of findProgrammableLamps(mapData)) {
+					const column = Math.floor(lampArea.x / map.tileWidth);
+					const row = Math.floor(lampArea.y / map.tileHeight);
+					const room = indoorAt(catalog, lampArea.x + lampArea.width / 2, lampArea.y + lampArea.height - 4);
+					const id = room?.room ?? `${column}-${row}`;
+					const lookFor = (top: number, key: string) => {
+						map.putTileAt(furnitureGid + top, column, row, true, 'Furniture');
+						map.putTileAt(furnitureGid + top + 1, column, row + 1, true, 'Furniture');
+						const glow = new StationHighlight(this, map, lampArea, highlightDepth, `${key}-${id}`);
+						glow.placeMarker(lampArea.x + lampArea.width / 2, lampArea.y + LAMP_MARKER_TOP);
+						this.highlights.push(glow);
+						const image = this.itemImage(map, lampArea, key);
+						return image ? { image, glow } : null;
+					};
+					const on = lookFor(LAMP_ON_TILE, 'lamp-on');
+					const off = lookFor(LAMP_OFF_TILE, 'lamp-off');
+					map.removeTileAt(column, row, true, false, 'Furniture');
+					map.removeTileAt(column, row + 1, true, false, 'Furniture');
+
+					if (on && off) {
+						this.lampSorts.push({ image: off.image, glow: off.glow, baseY: lampArea.y + LAMP_BASE, front: avatarDepth + 0.2, back: highlightDepth - 0.01 });
+						this.lamps.push(
+							new ProgrammableLamp(
+								this,
+								id,
+								lampArea,
+								this.avatar,
+								{ off, on },
+								902,
+								room?.bounds ?? null,
+								() => ({ isNight: this.night?.isNight ?? false, darkness: this.night?.darkness ?? 0 }),
+								(state) => this.hooks.onLampChange?.(state, id),
+							),
+						);
+					}
+				}
 			}
 
 			const telescopeArea = findGardenTelescope(mapData);
@@ -2840,6 +2897,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.kite?.destroy();
 				this.telescope?.destroy();
 				this.fridge?.destroy();
+				this.lamps.forEach((lamp) => lamp.destroy());
 				this.daySwitch?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
@@ -2870,9 +2928,23 @@ class MakerspaceScene extends Phaser.Scene {
 		this.mannequinStation?.update(criatividade, this.mannequinGarment !== null);
 		this.lightTable?.update(criatividade);
 		// The cabinet stands close to the bench, so their reaches overlap: only the closer one answers.
-		const neighbours = [this.bench, this.cabinet].filter((station) => station !== undefined);
+		// The Eletrônica's lamp stands right of the bench: the bench, the cabinet and the lamps give way to the closest.
+		const lampStations = this.lamps.map((lamp) => lamp.station);
+		const neighbours = [this.bench, this.cabinet, ...lampStations].filter((station) => station !== undefined);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
+		// Elsewhere a lamp gives way to any other furniture, or pet, within reach, so one place never answers twice.
+		const others = [this.cat?.station, this.dog?.station, ...this.furnitureStations()].filter(
+			(station): station is Station => station !== undefined && !neighbours.includes(station),
+		);
+		const lampsFree = !others.some((station) => station.reaches());
+		this.lamps.forEach((lamp) => lamp.update(neighbours, lampsFree));
+		const night = this.night?.isNight ?? false;
+
+		if (night !== this.wasNight) {
+			this.wasNight = night;
+			this.lamps.forEach((lamp) => lamp.run(night ? 'night' : 'day'));
+		}
 		// A corner painting gives way to any furniture, or pet, within reach, so one place never answers twice.
 		const furniture = [this.cat?.station, this.dog?.station, ...this.furnitureStations()].filter((station) => station !== undefined);
 		const free = !furniture.some((station) => station.reaches());
@@ -2961,7 +3033,8 @@ class MakerspaceScene extends Phaser.Scene {
 		// The flock wanders close to the tree: where both reach the avatar, only the closer one answers.
 		const garden = [this.tree?.station, this.birds?.station, this.fountain?.station, this.flowers?.station, this.bubbles?.station, this.swing?.station, this.kite?.station, this.telescope?.station, this.daySwitch?.station].filter((station) => station !== undefined);
 		this.tree?.update(garden);
-		this.birds?.update(garden);
+		this.birds?.update(garden, !(this.night?.isNight ?? false));
+		this.birds?.setAwake(1 - (this.night?.darkness ?? 0));
 
 		if (this.fountainSort && this.avatar) {
 			const sort = this.fountainSort;
@@ -2998,6 +3071,11 @@ class MakerspaceScene extends Phaser.Scene {
 			sort.image.setDepth(depth);
 			sort.glow.setDepth(depth + 0.002);
 			this.fridge?.setDepth(depth);
+		}
+
+		if (this.avatar) {
+			const feet = this.avatar.pose().y;
+			this.lampSorts.forEach((sort, index) => this.lamps[index]?.setDepth(feet < sort.baseY ? sort.front : sort.back));
 		}
 
 		if (this.telescopeSort && this.avatar) {
@@ -3325,7 +3403,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.telescopeSort, this.fridgeSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.telescopeSort, this.fridgeSort, ...this.lampSorts, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3557,6 +3635,16 @@ class MakerspaceScene extends Phaser.Scene {
 		this.fridge?.close();
 	}
 
+	/** Opens the block editor of the lamp the avatar stands by (only a near lamp starts). */
+	useLamp(): void {
+		this.lamps.forEach((lamp) => lamp.station.start());
+	}
+
+	/** Closes the lamp's block editor: the avatar can walk again and the lamp runs its program. */
+	closeLamp(): void {
+		this.lamps.forEach((lamp) => lamp.close());
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3593,6 +3681,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.kite?.station,
 			this.telescope?.station,
 			this.fridge?.station,
+			...this.lamps.map((lamp) => lamp.station),
 			this.daySwitch?.station,
 		].filter((station) => station !== undefined);
 	}
@@ -4083,6 +4172,8 @@ export function createMakerspaceGame(
 		useSwitch: () => scene.useSwitch(),
 		useFridge: () => scene.useFridge(),
 		closeFridge: () => scene.closeFridge(),
+		useLamp: () => scene.useLamp(),
+		closeLamp: () => scene.closeLamp(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),

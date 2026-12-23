@@ -2,6 +2,9 @@
 
 ## Unreleased — Compact makerspace map, thin walls, the laser at work, the TV corner and the easel
 
+- Each finished room has a floor lamp with a white shade (Eletrônica, Impressão 3D, Laser, the Sala beside the sofa and Criatividade). Near one, “programar o abajur” (or E) opens a block editor: snap “quando ficar dia” or “quando ficar noite” over “acender” or “apagar”, and mix the light's colour on each “acender” with red, green and blue sliders, like an RGB LED. Each lamp keeps its own program in this browser and follows it whenever the day/night switch is used, lighting its room in its colour without crossing the walls; “testar” plays the program on a small lamp first.
+- The night is livelier (options 1, 3 and 6 of `design/jardim/propostas/12-noite.png`): the fountain's water glows blue, a string of colored party lights droops across the garden tree, and the birds fly up to sleep in the tree, so they leave the grass and small z's rise from the canopy until the day comes back.
+- The kite game still starts calm but gets hard much faster: the level rises every 10 s instead of 15, the wind reaches full strength by level 5, later gusts never die down, and the wind keeps turning sooner and faster.
 - A light switch hangs on the wall right of the entrance (design 1 of `design/jardim/propostas/11-interruptor.png`). “mudar para noite” turns the makerspace to night: the whole map darkens, the avatar carries a lantern's round light, stars twinkle over the garden and fireflies drift around the tree and the flowers; “mudar para dia” brings the day back. The telescope only works at night: by day it neither lights up nor offers “olhar no telescópio”.
 - Standing pressed right against a painting (or another piece of furniture used from the front) now offers its action too, not only from a step away.
 - The whole garden tree lights up when the avatar is near its trunk, the trunk and the shadow included, not only the canopy.
