@@ -8,6 +8,7 @@ import { GardenSwing, SWING_BASE, SWING_MARKER_TOP, findGardenSwing } from './ga
 import { BUBBLES_BASE, BUBBLES_MARKER_TOP, GardenBubbles, findGardenBubbles } from './gardenBubbles';
 import { GardenKite, KITE_BASE, KITE_MARKER_TOP, findGardenKite } from './gardenKite';
 import { GardenTelescope, TELESCOPE_BASE, TELESCOPE_MARKER_TOP, findGardenTelescope } from './gardenTelescope';
+import { FRIDGE_BASE, FRIDGE_ITEM, FRIDGE_MARKER_TOP, FridgeStation } from './fridgeStation';
 import { GardenFlowers, findGardenFlowers } from './gardenFlowers';
 import { FOUNTAIN_BASE, FOUNTAIN_MARKER_TOP, GardenFountain, findGardenFountain } from './gardenFountain';
 import { DOG_HIGHLIGHT_RECT, GardenDog } from './gardenDog';
@@ -120,6 +121,12 @@ type MapHooks = {
 	onKiteChange?: (state: StationState) => void;
 	/** The telescope beside the laser room: near it, and its constellation game open (`busy`). */
 	onTelescopeChange?: (state: StationState) => void;
+	/** The Copa's fridge: near it, and its door open up close (`busy`). */
+	onFridgeChange?: (state: StationState) => void;
+	/** The swing went right over the top of its A. */
+	onSwingLoop?: () => void;
+	/** The avatar walked into an indoor room; `all` is every indoor room's title. */
+	onRoomVisit?: (room: string, all: readonly string[]) => void;
 	onCatChange?: (state: StationState) => void;
 	onDogChange?: (state: StationState) => void;
 	/** The mannequin: near it (only while it has a knit top to give), and whether the avatar wears that top. */
@@ -413,6 +420,10 @@ export type MakerspaceSession = {
 	useTelescope: () => void;
 	/** Ends a constellation game session and lets the avatar walk again. */
 	closeTelescope: () => void;
+	/** Opens the fridge's door, when the avatar stands by it. */
+	useFridge: () => void;
+	/** Closes the fridge's door and lets the avatar walk again. */
+	closeFridge: () => void;
 	/** Pets the house cat, when the avatar stands by it. */
 	petCat: () => void;
 	/** Throws the ball for the garden dog, when the avatar stands by it. */
@@ -1545,6 +1556,9 @@ class MakerspaceScene extends Phaser.Scene {
 	/** The kite's reel drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private kiteSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	private telescope: GardenTelescope | undefined;
+	/** The Copa's fridge, whose top rises past the wall: drawn as one image, in front of the avatar or behind it. */
+	private fridgeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
+	private fridge: FridgeStation | undefined;
 	/** The telescope drawn as one image, in front of the avatar or behind it by where the avatar stands. */
 	private telescopeSort: { image: Phaser.GameObjects.Image; glow: StationHighlight; baseY: number; front: number; back: number } | undefined;
 	/** The swing set drawn as one image, in front of the avatar or behind it by where the avatar stands. */
@@ -2541,6 +2555,36 @@ class MakerspaceScene extends Phaser.Scene {
 				});
 			}
 
+			const fridgeArea = findItemArea(mapData, FRIDGE_ITEM);
+
+			if (fridgeArea) {
+				// The fridge stands at the end of the Copa's counter, its base on the counter's line and its top past the wall line into the
+				// laser room's view: its tiles become one image sorted against the avatar, so an avatar in the laser room passes behind it.
+				const fridgeGlow = new StationHighlight(this, map, fridgeArea, highlightDepth, 'fridge');
+				this.highlights.push(fridgeGlow);
+				fridgeGlow.placeMarker(fridgeArea.x + fridgeArea.width / 2, fridgeArea.y + FRIDGE_MARKER_TOP);
+				const fridgeImage = this.itemImage(map, fridgeArea, 'fridge');
+
+				if (fridgeImage) {
+					for (let y = fridgeArea.y; y < fridgeArea.y + fridgeArea.height; y += map.tileHeight) {
+						map.removeTileAtWorldXY(fridgeArea.x + 1, y + 1, true, false, undefined, 'Furniture');
+					}
+
+					this.fridgeSort = {
+						image: fridgeImage,
+						glow: fridgeGlow,
+						baseY: fridgeArea.y + FRIDGE_BASE,
+						front: avatarDepth + 0.2,
+						back: highlightDepth - 0.01,
+					};
+				}
+
+				this.fridge = new FridgeStation(this, this.avatar, fridgeArea, (state) => {
+					fridgeGlow.setActive(state.near && !state.busy);
+					this.hooks.onFridgeChange?.(state);
+				});
+			}
+
 			const telescopeArea = findGardenTelescope(mapData);
 
 			if (telescopeArea) {
@@ -2605,6 +2649,7 @@ class MakerspaceScene extends Phaser.Scene {
 					swingGlow.setActive(state.near && !state.busy);
 					this.hooks.onSwingChange?.(state);
 				});
+				this.swing.onLoop = () => this.hooks.onSwingLoop?.();
 			}
 
 			const gardenZones = catalog.outdoor.flatMap(({ zone }) => (zone.kind === 'rect' ? [zone] : []));
@@ -2759,6 +2804,7 @@ class MakerspaceScene extends Phaser.Scene {
 				this.swing?.destroy();
 				this.kite?.destroy();
 				this.telescope?.destroy();
+				this.fridge?.destroy();
 				this.cat?.destroy();
 				this.dog?.destroy();
 				this.avatar?.destroy();
@@ -2773,7 +2819,10 @@ class MakerspaceScene extends Phaser.Scene {
 
 	update(time: number, delta: number): void {
 		this.avatar?.update(delta);
-		this.coffee?.update();
+		// The fridge stands right of the coffee machine: where both reach the avatar, only the closer one answers.
+		const copa = [this.coffee?.station, this.fridge?.station].filter((station) => station !== undefined);
+		this.coffee?.update(copa);
+		this.fridge?.update(copa);
 		this.computer?.update();
 		this.printer?.update();
 		this.tv?.update();
@@ -2906,6 +2955,14 @@ class MakerspaceScene extends Phaser.Scene {
 		}
 
 		this.kite?.update(delta, garden);
+
+		if (this.fridgeSort && this.avatar) {
+			const sort = this.fridgeSort;
+			const depth = this.avatar.pose().y < sort.baseY ? sort.front : sort.back;
+			sort.image.setDepth(depth);
+			sort.glow.setDepth(depth + 0.002);
+			this.fridge?.setDepth(depth);
+		}
 
 		if (this.telescopeSort && this.avatar) {
 			const sort = this.telescopeSort;
@@ -3228,7 +3285,7 @@ class MakerspaceScene extends Phaser.Scene {
 			items.push({ left, right, top: image.y, baseY, depth: image.depth });
 		};
 
-		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.telescopeSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
+		for (const sort of [this.treeSort, this.totemSort, this.fountainSort, this.bubblesSort, this.kiteSort, this.telescopeSort, this.fridgeSort, this.swingSort, this.ideasSort, this.sewingSort, this.boardSort, this.pegboardSort, this.mannequinSort, this.lightSort]) {
 			if (sort) {
 				add(sort.image, sort.baseY);
 			}
@@ -3447,6 +3504,15 @@ class MakerspaceScene extends Phaser.Scene {
 		this.telescope?.close();
 	}
 
+	useFridge(): void {
+		this.fridge?.station.start();
+	}
+
+	/** Closes the fridge's door: the avatar can walk again. */
+	closeFridge(): void {
+		this.fridge?.close();
+	}
+
 	petCat(): void {
 		this.cat?.station.start();
 	}
@@ -3482,6 +3548,7 @@ class MakerspaceScene extends Phaser.Scene {
 			this.swing?.station,
 			this.kite?.station,
 			this.telescope?.station,
+			this.fridge?.station,
 		].filter((station) => station !== undefined);
 	}
 
@@ -3703,6 +3770,12 @@ class MakerspaceScene extends Phaser.Scene {
 			(view) => {
 				if (view.mode === 'room') {
 					this.game.canvas.style.cursor = '';
+				}
+
+				const rooms = catalog.indoor.map((room) => room.title);
+
+				if (rooms.includes(view.place)) {
+					this.hooks.onRoomVisit?.(view.place, rooms);
 				}
 
 				this.hooks.onSpatialChange(view);
@@ -3962,6 +4035,8 @@ export function createMakerspaceGame(
 		closeKite: () => scene.closeKite(),
 		useTelescope: () => scene.useTelescope(),
 		closeTelescope: () => scene.closeTelescope(),
+		useFridge: () => scene.useFridge(),
+		closeFridge: () => scene.closeFridge(),
 		petCat: () => scene.petCat(),
 		throwBall: () => scene.throwBall(),
 		paintEasel: (image) => scene.paintEasel(image),

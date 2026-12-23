@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 	import { PixelCanvas, loop } from '../games/canvas';
 	import { HEIGHT, WIDTH, drawSky, starAt, type Line } from '../stars/sky';
 	import { MAX_KEPT, MAX_NAME, readConstellations, writeConstellations, type Constellation } from '../stars/constellationStore';
@@ -68,6 +69,7 @@
 		const title = name.trim().slice(0, MAX_NAME) || `Constelação ${kept.length + 1}`;
 		kept = [...kept, { name: title, lines: [...lines] }];
 		writeConstellations(kept);
+		markPart('constellation');
 		picked = kept.length - 1;
 		lines = [];
 		pen = null;

@@ -21,6 +21,8 @@
 	import { CUP_GRID, cupPose, drawCup } from '../map/coffeeCup';
 	import { APPLE_GRID, bitesAt, drawApple } from '../map/bigApple';
 	import { EATING_MS } from '../map/treeStation';
+	import { markPart, onBadgesEarned } from '../badges/badgeStore';
+	import { BADGES, MAGNET_SIZE, type Badge } from '../badges/badges';
 
 	let host: HTMLDivElement | undefined = $state();
 	let status = $state('Carregando o mapa…');
@@ -99,6 +101,16 @@
 	let telescopeLoaded = $state(false);
 	let telescopeDialog: HTMLDialogElement | undefined = $state();
 	let telescopeFrame: HTMLIFrameElement | undefined = $state();
+	/** The Copa's fridge: near it, and its door open up close; it stays loaded once opened. */
+	let fridgeNear = $state(false);
+	let fridgeOpen = $state(false);
+	let fridgeLoaded = $state(false);
+	let fridgeDialog: HTMLDialogElement | undefined = $state();
+	let fridgeFrame: HTMLIFrameElement | undefined = $state();
+	/** Badges just earned, shown one at a time in a small notice in the corner. */
+	let badgeQueue: Badge[] = $state([]);
+	const badgeShown = $derived(badgeQueue[0] ?? null);
+	let badgeToast: HTMLDivElement | undefined = $state();
 	/** The garden swing: near it, and the avatar riding it. */
 	let swingNear = $state(false);
 	let swingRiding = $state(false);
@@ -365,7 +377,7 @@
 		let coverLocked = false;
 
 		const onEscape = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || telescopeOpen || ideasOpen || tutorialOpen || mapOpen) {
+			if (event.key !== 'Escape' || portrait || !ready || computerOpen || tvOpen || easelOpen || benchOpen || cabinetOpen || beatsOpen || embroideryOpen || lightOpen || paintingOpen || printerOpen || boardOpen || marbleOpen || balanceOpen || bubblesOpen || kiteOpen || telescopeOpen || fridgeOpen || ideasOpen || tutorialOpen || mapOpen) {
 				return;
 			}
 
@@ -416,10 +428,12 @@
 
 				if (painting?.type === HANG_MESSAGE) {
 					session?.hangPainting(painting.slot, painting.image);
+					markPart('hang');
 					// Close the editor so the participant sees the painting go up on the wall.
 					easelDialog?.close();
 				} else if (painting) {
 					session?.paintEasel(painting.image);
+					markPart('paint');
 				}
 
 				return;
@@ -500,6 +514,10 @@
 					walkHint = false;
 				},
 				onCoffeeChange: (state) => {
+					if (state.busy) {
+						markPart('coffee');
+					}
+
 					coffeeNear = state.near;
 					coffeeDrinking = state.busy;
 				},
@@ -512,6 +530,10 @@
 					}
 				},
 				onBenchChange: (state) => {
+					if (state.busy) {
+						markPart('bench');
+					}
+
 					benchNear = state.near;
 					benchOpen = state.busy;
 
@@ -531,20 +553,36 @@
 					benchTest = null;
 				},
 				onTreeChange: (state) => {
+					if (state.busy && !state.eating) {
+						markPart('tree');
+					}
+
 					treeNear = state.near;
 					treeBusy = state.busy;
 					treeApples = state.apples;
 					treeEating = state.eating;
 				},
 				onBirdsChange: (state) => {
+					if (state.busy) {
+						markPart('birds');
+					}
+
 					birdsNear = state.near;
 					birdsFeeding = state.busy;
 				},
 				onFountainChange: (state) => {
+					if (state.busy) {
+						markPart('coin');
+					}
+
 					fountainNear = state.near;
 					fountainTossing = state.busy;
 				},
 				onFlowersChange: (state) => {
+					if (state.busy) {
+						markPart('flowers');
+					}
+
 					flowersNear = state.near;
 					flowersSmelling = state.busy;
 				},
@@ -568,6 +606,29 @@
 						kiteLoaded = true;
 					}
 				},
+				onFridgeChange: (state) => {
+					fridgeNear = state.near;
+					fridgeOpen = state.busy;
+
+					if (state.busy) {
+						fridgeLoaded = true;
+					}
+				},
+				onSwingLoop: () => {
+					markPart('loop');
+				},
+				onRoomVisit: (room, all) => {
+					visitedRooms.add(room);
+					try {
+						localStorage.setItem(ROOMS_KEY, JSON.stringify([...visitedRooms]));
+					} catch {
+						// Storage refused: the rooms count only while the page is open.
+					}
+
+					if (all.every((title) => visitedRooms.has(title))) {
+						markPart('rooms');
+					}
+				},
 				onTelescopeChange: (state) => {
 					telescopeNear = state.near;
 					telescopeOpen = state.busy;
@@ -577,14 +638,26 @@
 					}
 				},
 				onCatChange: (state) => {
+					if (state.busy) {
+						markPart('cat');
+					}
+
 					catNear = state.near;
 					catPetting = state.busy;
 				},
 				onMannequinChange: (state, worn) => {
+					if (worn) {
+						markPart('wear');
+					}
+
 					mannequinNear = state.near;
 					shirtWorn = worn;
 				},
 				onDogChange: (state) => {
+					if (state.busy) {
+						markPart('dog');
+					}
+
 					dogNear = state.near;
 					dogFetching = state.busy;
 				},
@@ -593,6 +666,10 @@
 					tutorialOpen = state.busy;
 				},
 				onMarbleChange: (state) => {
+					if (state.busy) {
+						markPart('marble');
+					}
+
 					marbleNear = state.near;
 					marbleOpen = state.busy;
 
@@ -601,6 +678,10 @@
 					}
 				},
 				onIdeasChange: (state) => {
+					if (state.busy) {
+						markPart('ideas');
+					}
+
 					ideasNear = state.near;
 					ideasOpen = state.busy;
 
@@ -617,6 +698,10 @@
 					}
 				},
 				onNoticeBoardChange: (state) => {
+					if (state.busy) {
+						markPart('notes');
+					}
+
 					boardNear = state.near;
 					boardOpen = state.busy;
 
@@ -630,6 +715,10 @@
 					paintingArt = art;
 				},
 				onLightChange: (state) => {
+					if (state.busy) {
+						markPart('light');
+					}
+
 					lightNear = state.near;
 					lightOpen = state.busy;
 
@@ -638,6 +727,10 @@
 					}
 				},
 				onEmbroideryChange: (state) => {
+					if (state.busy) {
+						markPart('embroidery');
+					}
+
 					embroideryNear = state.near;
 					embroideryOpen = state.busy;
 
@@ -646,6 +739,10 @@
 					}
 				},
 				onPrinterChange: (state) => {
+					if (state.busy) {
+						markPart('print3d');
+					}
+
 					printerNear = state.near;
 					printerOpen = state.busy;
 
@@ -662,6 +759,10 @@
 					}
 				},
 				onCabinetChange: (state) => {
+					if (state.busy) {
+						markPart('modules');
+					}
+
 					cabinetNear = state.near;
 					cabinetOpen = state.busy;
 
@@ -670,6 +771,10 @@
 					}
 				},
 				onTvChange: (state) => {
+					if (state.busy) {
+						markPart('tv');
+					}
+
 					tvNear = state.near;
 					tvOpen = state.busy;
 
@@ -678,6 +783,10 @@
 					}
 				},
 				onComputerChange: (state) => {
+					if (state.busy) {
+						markPart('laser');
+					}
+
 					computerNear = state.near;
 					computerOpen = state.busy;
 
@@ -953,6 +1062,69 @@
 			dialog.showModal();
 			void tick().then(() => kiteFrame?.focus());
 		} else if (!kiteOpen && dialog.open) {
+			dialog.close();
+		}
+	});
+
+	/** The indoor rooms the avatar has walked into, kept with the badges, for "Explorador". */
+	const ROOMS_KEY = 'betakit.rooms.v1';
+	const visitedRooms = new Set<string>(
+		(() => {
+			try {
+				const stored: unknown = JSON.parse(localStorage.getItem(ROOMS_KEY) ?? '[]');
+				return Array.isArray(stored) ? stored.filter((room): room is string => typeof room === 'string') : [];
+			} catch {
+				return [];
+			}
+		})(),
+	);
+
+	// A badge earned here or in a game in one of the dialogs: a small notice in the corner, one after another.
+	$effect(() => onBadgesEarned((badges) => {
+		badgeQueue = [...badgeQueue, ...badges];
+	}));
+
+	$effect(() => {
+		const toast = badgeToast;
+
+		if (!badgeShown || !toast) {
+			toast?.hidePopover?.();
+			return;
+		}
+
+		// Shown again for each badge, so it comes above any dialog opened since.
+		if (toast.matches(':popover-open')) {
+			toast.hidePopover();
+		}
+
+		toast.showPopover?.();
+		const timer = window.setTimeout(() => {
+			badgeQueue = badgeQueue.slice(1);
+		}, 4000);
+		return () => window.clearTimeout(timer);
+	});
+
+	function useFridge(): void {
+		session?.useFridge();
+	}
+
+	/** The fridge door's close event: the avatar can walk again. */
+	function closeFridge(): void {
+		session?.closeFridge();
+		host?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		const dialog = fridgeDialog;
+
+		if (!dialog) {
+			return;
+		}
+
+		if (fridgeOpen && !dialog.open) {
+			dialog.showModal();
+			void tick().then(() => fridgeFrame?.focus());
+		} else if (!fridgeOpen && dialog.open) {
 			dialog.close();
 		}
 	});
@@ -1610,6 +1782,18 @@
 				<kbd aria-hidden="true">E</kbd>
 			</button>
 		</div>
+	{:else if ready && fridgeNear && !fridgeOpen && !portrait}
+		<div class="action">
+			<button type="button" aria-keyshortcuts="E" onclick={useFridge}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M7 2h10v20H7z" />
+					<path d="M7 9h10" />
+					<path d="M10 5v2M10 12v3" />
+				</svg>
+				ver a geladeira
+				<kbd aria-hidden="true">E</kbd>
+			</button>
+		</div>
 	{:else if ready && telescopeNear && !telescopeOpen && !portrait}
 		<div class="action">
 			<button type="button" aria-keyshortcuts="E" onclick={useTelescope}>
@@ -1822,6 +2006,34 @@
 			<iframe class="computer-screen" bind:this={kiteFrame} src={publicUrl('pipa/')} title="jogo de soltar pipa no vento"></iframe>
 		{/if}
 	</dialog>
+	<dialog class="computer" bind:this={fridgeDialog} aria-labelledby="fridge-title" onclose={closeFridge}>
+		<header class="computer-bar">
+			<h2 id="fridge-title">geladeira</h2>
+			<button type="button" class="computer-close" aria-label="Fechar" onclick={() => fridgeDialog?.close()}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+		</header>
+		{#if fridgeLoaded}
+			<iframe class="computer-screen" bind:this={fridgeFrame} src={publicUrl('geladeira/')} title="porta da geladeira com as insígnias"></iframe>
+		{/if}
+	</dialog>
+	<!-- A popover, so the notice is shown in the top layer, over the open dialogs too. -->
+	<div class="badge-toast" role="status" popover="manual" bind:this={badgeToast}>
+		{#if badgeShown}
+			{@const index = BADGES.findIndex((badge) => badge.id === badgeShown.id)}
+			<span
+				class="badge-magnet"
+				style="--sheet: url({publicUrl('badges/magnets.png')}); --index: {index}; --count: {BADGES.length}; --cell: {MAGNET_SIZE * 2}px;"
+				aria-hidden="true"
+			></span>
+			<span class="badge-text">
+				<span class="badge-label">nova insígnia!</span>
+				<strong>{badgeShown.name}</strong>
+			</span>
+		{/if}
+	</div>
 	<dialog class="computer" bind:this={telescopeDialog} aria-labelledby="telescope-title" onclose={closeTelescope}>
 		<header class="computer-bar">
 			<h2 id="telescope-title">telescópio</h2>
@@ -2451,6 +2663,62 @@
 		.controls button:hover:not(:disabled),
 		.controls button:active:not(:disabled) {
 			transform: none;
+		}
+	}
+
+	/* A badge just earned: a small notice at the top right, in front of the map and of any open dialog. */
+	.badge-toast {
+		position: fixed;
+		inset: var(--space-4) var(--space-4) auto auto;
+		margin: 0;
+		display: none;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+		color: var(--color-fg-strong);
+		background: var(--color-white);
+		border: var(--stroke-button) solid var(--color-border);
+		box-shadow: var(--shadow-hard-sm);
+		pointer-events: none;
+	}
+
+	.badge-toast:popover-open {
+		display: flex;
+		animation: badge-in 0.3s ease-out;
+	}
+
+	.badge-magnet {
+		width: var(--cell);
+		height: var(--cell);
+		background-image: var(--sheet);
+		background-size: calc(var(--cell) * var(--count)) var(--cell);
+		background-position: calc(var(--cell) * var(--index) * -1) 0;
+		image-rendering: pixelated;
+	}
+
+	.badge-text {
+		display: flex;
+		flex-direction: column;
+		line-height: var(--leading-tight);
+	}
+
+	.badge-label {
+		font-family: var(--font-label);
+		font-size: 11px;
+		letter-spacing: var(--tracking-label);
+		text-transform: uppercase;
+	}
+
+	@keyframes badge-in {
+		from {
+			transform: translateY(-12px);
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.badge-toast {
+			animation: none;
 		}
 	}
 </style>

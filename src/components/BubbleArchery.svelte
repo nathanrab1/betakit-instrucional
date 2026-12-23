@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 	import { PixelCanvas, loop, palette } from '../games/canvas';
 	import { BubbleGame, HEIGHT, WIDTH, arrowsFor, type ArcherSprite, type Phase } from '../bubbles/bubbleGame';
 	import { cleared, emptied, pop, twang, wakeSound } from '../bubbles/bubbleSound';
@@ -139,6 +140,11 @@
 
 			phase = game.phase;
 			round = game.round;
+
+			if (round >= 3 && game.phase === 'playing') {
+				markPart('bubbles-round3');
+			}
+
 			arrows = game.arrows;
 			score = game.score;
 			left = game.left;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 	import { BPM_MAX, BPM_MIN, BPM_START, BPM_STEP, DRUMS, DrumKit, STEPS, type Drum, type DrumId } from '../beats/drums';
 	import { isBeatsStop } from '../beats/stopMessage';
 	import { readBeat, writeBeat } from '../beats/beatStore';
@@ -179,6 +180,7 @@
 			link.download = `batida-${bpm}bpm.wav`;
 			document.body.append(link);
 			link.click();
+			markPart('beat-download');
 			link.remove();
 			window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 		} finally {

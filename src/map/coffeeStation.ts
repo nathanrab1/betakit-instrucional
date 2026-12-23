@@ -33,9 +33,9 @@ export class CoffeeStation {
 		});
 	}
 
-	update(): void {
+	update(rivals: readonly Station[] = []): void {
 		if (!this.removed) {
-			this.station.update();
+			this.station.update(rivals);
 		}
 	}
 

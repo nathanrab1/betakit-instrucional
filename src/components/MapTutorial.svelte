@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 
 	/**
 	 * The tutorial the totem left of the entrance opens: ten pages, each a small drawing, a short text and an example to
@@ -141,6 +142,13 @@
 	let touch = $state(false);
 	const page = $derived(PAGES[index]);
 	const last = $derived(index === PAGES.length - 1);
+
+	// Reaching the last page earns the badge "Primeiros passos".
+	$effect(() => {
+		if (open && last) {
+			markPart('tutorial');
+		}
+	});
 
 	$effect(() => {
 		if (!dialog) {

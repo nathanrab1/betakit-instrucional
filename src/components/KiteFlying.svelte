@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 	import { PixelCanvas, loop, palette } from '../games/canvas';
 	import { HEIGHT, KiteGame, WIDTH, type FlyerSprite, type Loss, type Phase } from '../kite/kiteGame';
 	import { creak, fall, levelUp, snap, wakeSound } from '../kite/kiteSound';
@@ -155,6 +156,11 @@
 			phase = game.phase;
 			loss = game.loss;
 			time = Math.floor(game.time);
+
+			if (time >= 60) {
+				markPart('kite-60');
+			}
+
 			level = game.level;
 			game.draw(view, colors, flyer);
 		});

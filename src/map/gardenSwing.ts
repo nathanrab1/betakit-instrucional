@@ -75,6 +75,8 @@ export class GardenSwing {
 	private readonly keys = { left: false, right: false };
 	private readonly presses = new Map<number, number>();
 	private readonly still = reducedMotion();
+	/** Called each time the swing goes right over the top of the A. */
+	onLoop: (() => void) | null = null;
 	private removed = false;
 
 	constructor(
@@ -152,7 +154,12 @@ export class GardenSwing {
 		const damping = stopping ? DAMPING + BRAKE : DAMPING;
 		const accel = -GRAVITY * Math.sin(this.angle) - damping * this.speed + push;
 		this.speed = Phaser.Math.Clamp(this.speed + accel * seconds, -MAX_SPEED, MAX_SPEED);
-		this.angle = this.wrapped(this.angle + this.speed * seconds);
+		const next = this.angle + this.speed * seconds;
+		this.angle = this.wrapped(next);
+
+		if (Math.abs(next) > Math.PI) {
+			this.onLoop?.();
+		}
 	}
 
 	/** The angle brought back within half a turn of hanging straight down, after a loop. */

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { markPart } from '../badges/badgeStore';
 	import { PixelCanvas, loop, palette } from '../games/canvas';
 	import { BalanceWorld, FLOOR_Y, HEIGHT, WIDTH } from '../balance/balanceWorld';
 	import { pieceContains, type Piece } from '../balance/balancePieces';
@@ -387,6 +388,10 @@
 
 			over = ended;
 			stacked = world.stacked;
+
+			if (stacked >= 8) {
+				markPart('balance-8');
+			}
 			canTurn = world.phase === 'holding' && world.held !== null;
 			draw(view);
 		});
