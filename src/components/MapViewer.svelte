@@ -1120,16 +1120,43 @@
 			return;
 		}
 
-		// Shown again for each badge, so it comes above any dialog opened since.
-		if (toast.matches(':popover-open')) {
-			toast.hidePopover();
+		// A browser without popovers shows the notice as a plain fixed box, at the top of the page's own layers.
+		if (typeof toast.showPopover !== 'function') {
+			toast.classList.add('badge-toast-fallback');
+		} else {
+			// Shown again for each badge, so it comes above any dialog opened since.
+			if (toast.matches(':popover-open')) {
+				toast.hidePopover();
+			}
+
+			toast.showPopover();
 		}
 
-		toast.showPopover?.();
+		// Always in front: a dialog (or full screen) opened while the notice shows would cover it, so the notice is
+		// lifted back above it, without its entrance again.
+		const layers = () => `${document.querySelectorAll('dialog[open]').length}:${document.fullscreenElement ? 1 : 0}`;
+		let seen = layers();
+		const lift = window.setInterval(() => {
+			const now = layers();
+
+			if (now === seen || typeof toast.showPopover !== 'function') {
+				seen = now;
+				return;
+			}
+
+			seen = now;
+			toast.classList.add('badge-toast-still');
+			toast.hidePopover();
+			toast.showPopover();
+		}, 150);
 		const timer = window.setTimeout(() => {
 			badgeQueue = badgeQueue.slice(1);
 		}, 4000);
-		return () => window.clearTimeout(timer);
+		return () => {
+			window.clearInterval(lift);
+			window.clearTimeout(timer);
+			toast.classList.remove('badge-toast-fallback', 'badge-toast-still');
+		};
 	});
 
 	function useFridge(): void {
@@ -2777,6 +2804,15 @@
 	.badge-toast:popover-open {
 		display: flex;
 		animation: badge-in 0.3s ease-out;
+	}
+
+	.badge-toast.badge-toast-still {
+		animation: none;
+	}
+
+	.badge-toast.badge-toast-fallback {
+		display: flex;
+		z-index: 2147483647;
 	}
 
 	.badge-magnet {

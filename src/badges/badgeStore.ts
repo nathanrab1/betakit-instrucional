@@ -58,7 +58,18 @@ export function markPart(part: BadgePart): Badge[] {
 	const earned = BADGES.filter((badge) => after.has(badge.id) && !before.has(badge.id));
 
 	if (earned.length > 0) {
-		window.dispatchEvent(new CustomEvent(BADGE_EVENT, { detail: earned.map((badge) => badge.id) }));
+		const detail = earned.map((badge) => badge.id);
+		window.dispatchEvent(new CustomEvent(BADGE_EVENT, { detail }));
+
+		// A game in one of the map's dialogs tells the map itself: the `storage` event does not always reach the page
+		// around a frame (phone browsers miss it), and the map's notice must show for every badge.
+		try {
+			if (window.parent !== window) {
+				window.parent.dispatchEvent(new (window.parent as Window & typeof globalThis).CustomEvent(BADGE_EVENT, { detail }));
+			}
+		} catch {
+			// A parent from another site: it hears the `storage` event, if anything.
+		}
 	}
 
 	return earned;
@@ -87,10 +98,21 @@ export function onBadgesEarned(listener: (badges: Badge[]) => void): () => void 
 		}
 	};
 
+	// A last check whenever the page comes back into view or gets focus back from a frame, for a missed event.
+	const onVisible = () => {
+		if (document.visibilityState === 'visible') {
+			check();
+		}
+	};
+
 	window.addEventListener(BADGE_EVENT, check);
 	window.addEventListener('storage', onStorage);
+	window.addEventListener('focus', check);
+	document.addEventListener('visibilitychange', onVisible);
 	return () => {
 		window.removeEventListener(BADGE_EVENT, check);
 		window.removeEventListener('storage', onStorage);
+		window.removeEventListener('focus', check);
+		document.removeEventListener('visibilitychange', onVisible);
 	};
 }

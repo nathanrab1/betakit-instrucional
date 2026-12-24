@@ -30,19 +30,19 @@ const FALL_ANGLE = 1.2;
  * up by itself, by how far it is down to a side (radians a second).
  */
 const WIND_PUSH = 0.7;
-const STEER = 0.6;
-const RISE = 0.12;
+const STEER = 0.72;
+const RISE = 0.18;
 /** How fast the kite's lean follows the controls (lean units a second). */
 const LEAN_RATE = 2.5;
 /**
  * The line meter: a gust stronger than `STRAIN_FROM` stretches the line, more so while the kite leans against it; the
  * meter fills by the strain and drains at `RELAX` a second.
  */
-const STRAIN_FROM = 0.35;
-const STRAIN_RATE = 1.15;
-const RELAX = 0.28;
+const STRAIN_FROM = 0.42;
+const STRAIN_RATE = 0.95;
+const RELAX = 0.34;
 /** Seconds per level; the wind's strongest gust and how fast it turns, by level. */
-const LEVEL_TIME = 10;
+const LEVEL_TIME = 12;
 /** How long the kite takes to fall or fly off after a loss, before the game says so (seconds). */
 const ENDING = 1.6;
 /** The bow tail: how many bows, and the gap between them. */
@@ -62,12 +62,12 @@ export type Loss = 'fell' | 'snapped';
 
 /** The strongest gust of a level, from 0 to 1. */
 export function windFor(level: number): number {
-	return Math.min(1, 0.45 + (level - 1) * 0.14);
+	return Math.min(1, 0.4 + (level - 1) * 0.11);
 }
 
 /** The weakest gust of a level, from 0 to 1: from level 3 on, no gust is a rest. */
 function calmFor(level: number): number {
-	return Math.min(0.6, 0.2 + (level - 1) * 0.08);
+	return Math.min(0.55, 0.18 + (level - 1) * 0.07);
 }
 
 /** Where the avatar is drawn from: its composed sheet and the idle frame facing up, seen from behind. */
@@ -276,7 +276,7 @@ export class KiteGame {
 			this.untilTurn = Math.max(1, 4.5 - this.level * 0.55) + Math.random() * Math.max(0.8, 2 - this.level * 0.15);
 		}
 
-		const rate = 0.35 + this.level * 0.14;
+		const rate = 0.32 + this.level * 0.11;
 		this.wind += Math.max(-rate * seconds, Math.min(rate * seconds, this.windTarget - this.wind));
 	}
 

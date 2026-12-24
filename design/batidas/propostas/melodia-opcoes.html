@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Melodia: opções de interface</title>
+<style>
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 20px; background: #EEE9DF; font: 14px/1.3 system-ui, sans-serif; color: #111; width: 1240px; }
+	.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+	.opt { border: 3px solid #111; box-shadow: 5px 5px 0 #111; background: #B4B4C7; overflow: hidden; }
+	.top { display: flex; align-items: center; gap: 10px; background: #6D18FF; color: #fff; padding: 8px 12px; border-bottom: 3px solid #111; }
+	.num { width: 34px; height: 34px; background: #FAD01D; color: #111; border: 3px solid #111; font-weight: 800; font-size: 20px; display: grid; place-items: center; }
+	.top b { font-size: 17px; }
+	.btn { margin-left: auto; background: #FAD01D; color: #111; border: 2px solid #111; box-shadow: 2px 2px 0 #111; padding: 3px 8px; font-weight: 700; font-size: 12px; }
+	.btn + .btn { margin-left: 0; }
+	.body { height: 300px; padding: 14px; position: relative; }
+	.cap { background: #fff; border-top: 3px solid #111; padding: 8px 12px; font-size: 13px; min-height: 54px; }
+	.cell { width: 26px; height: 26px; border: 2px solid #111; background: #fff; }
+	.cell.off { background: #E5DFD3; }
+	.row { display: flex; gap: 3px; align-items: center; margin-bottom: 3px; }
+	.label { width: 30px; font-weight: 700; font-size: 12px; text-align: right; padding-right: 4px; }
+	.c0{background:#E2363A}.c1{background:#F47B20}.c2{background:#FAD01D}.c3{background:#2A9D4B}.c4{background:#0254FF}.c5{background:#6D18FF}.c6{background:#D63AAF}.c7{background:#8B1E22}
+	.head { position: absolute; top: 10px; bottom: 10px; width: 4px; background: #6D18FF; }
+</style>
+</head>
+<body>
+<div class="grid">
+
+	<!-- 1: grade de notas, como a batida -->
+	<div class="opt">
+		<div class="top"><div class="num">1</div><b>Grade de notas</b><span class="btn">▶ tocar</span><span class="btn">limpar</span></div>
+		<div class="body" id="o1"></div>
+		<div class="cap">Igual à batida, mas cada linha é uma <b>nota</b> (de cima para baixo, do agudo ao grave), com uma cor cada. Só notas que combinam entre si, então nunca soa “errado”.</div>
+	</div>
+
+	<!-- 2: desenhar a melodia -->
+	<div class="opt">
+		<div class="top"><div class="num">2</div><b>Desenhar a melodia</b><span class="btn">▶ tocar</span><span class="btn">limpar</span></div>
+		<div class="body" id="o2"></div>
+		<div class="cap">Uma nota por tempo: arrasta o dedo e <b>desenha uma linha</b> que sobe e desce. Mais alto, mais agudo. Toque no quadrado de novo para deixar aquele tempo em silêncio.</div>
+	</div>
+
+	<!-- 3: xilofone que grava -->
+	<div class="opt">
+		<div class="top"><div class="num">3</div><b>Xilofone que grava</b><span class="btn">● gravar</span><span class="btn">▶ tocar</span></div>
+		<div class="body" id="o3"></div>
+		<div class="cap">Um <b>xilofone colorido</b> embaixo para tocar livre. Com “gravar” ligado, cada barra tocada entra na fita de 16 casas lá em cima, na ordem.</div>
+	</div>
+
+	<!-- 4: blocos empilhados -->
+	<div class="opt">
+		<div class="top"><div class="num">4</div><b>Colunas de blocos</b><span class="btn">▶ tocar</span><span class="btn">limpar</span></div>
+		<div class="body" id="o4"></div>
+		<div class="cap">Cada tempo é uma <b>coluna</b>: toca para empilhar blocos. Coluna alta, nota aguda; sem blocos, silêncio. Lembra um xilofone de pé, bem visual para crianças.</div>
+	</div>
+</div>
+
+<script>
+const NOTES = ['lá', 'sol', 'mi', 'ré', 'dó', 'lá', 'sol', 'mi'];
+const MEL = [4, 3, 2, -1, 2, 1, 0, -1, 1, 2, 3, 4, 3, -1, 5, 4];
+const el = (cls, parent, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; parent.append(d); return d; };
+
+// 1
+{
+	const o = document.getElementById('o1');
+	for (let r = 0; r < 8; r++) {
+		const row = el('row', o);
+		el('label', row, NOTES[r]);
+		for (let s = 0; s < 16; s++) {
+			const on = MEL[s] === (7 - r) - 0 && false;
+			const hit = (7 - r) === MEL[s] + 1 ? false : false;
+			const c = el('cell' + (Math.floor(s / 4) % 2 ? ' off' : ''), row);
+			if (MEL[s] >= 0 && 7 - r === MEL[s] + 1) c.className = 'cell c' + r;
+		}
+	}
+	const h = el('head', o); h.style.left = (14 + 34 + 29 * 5) + 'px';
+}
+
+// 2
+{
+	const o = document.getElementById('o2');
+	o.innerHTML = '';
+	const svgNS = 'http://www.w3.org/2000/svg';
+	const W = 560, H = 270, cw = W / 16, rh = H / 8;
+	const svg = document.createElementNS(svgNS, 'svg');
+	svg.setAttribute('width', W); svg.setAttribute('height', H);
+	for (let r = 0; r < 8; r++) for (let s = 0; s < 16; s++) {
+		const rect = document.createElementNS(svgNS, 'rect');
+		rect.setAttribute('x', s * cw + 1); rect.setAttribute('y', r * rh + 1); rect.setAttribute('width', cw - 2); rect.setAttribute('height', rh - 2);
+		rect.setAttribute('fill', Math.floor(s / 4) % 2 ? '#C9C9D8' : '#D8D8E4'); svg.append(rect);
+	}
+	const pts = [];
+	const colors = ['#8B1E22','#D63AAF','#6D18FF','#0254FF','#2A9D4B','#FAD01D','#F47B20','#E2363A'];
+	MEL.forEach((n, s) => {
+		if (n < 0) { pts.push(null); return; }
+		const y = (7 - (n + 1)) * rh + rh / 2, x = s * cw + cw / 2;
+		pts.push([x, y]);
+	});
+	let d = '';
+	pts.forEach((p, i) => { if (!p) return; d += (i && pts[i - 1] ? 'L' : 'M') + p[0] + ' ' + p[1]; });
+	const path = document.createElementNS(svgNS, 'path');
+	path.setAttribute('d', d); path.setAttribute('stroke', '#111'); path.setAttribute('stroke-width', 4); path.setAttribute('fill', 'none'); path.setAttribute('stroke-linejoin', 'round');
+	svg.append(path);
+	pts.forEach((p, i) => {
+		if (!p) return;
+		const c = document.createElementNS(svgNS, 'rect');
+		c.setAttribute('x', p[0] - 11); c.setAttribute('y', p[1] - 11); c.setAttribute('width', 22); c.setAttribute('height', 22);
+		c.setAttribute('fill', colors[MEL[i] + 1]); c.setAttribute('stroke', '#111'); c.setAttribute('stroke-width', 2.5);
+		svg.append(c);
+	});
+	// finger
+	const f = document.createElementNS(svgNS, 'text');
+	f.setAttribute('x', pts[15][0] + 4); f.setAttribute('y', pts[15][1] + 34); f.setAttribute('font-size', 28); f.textContent = '👆';
+	svg.append(f);
+	o.append(svg);
+}
+
+// 3
+{
+	const o = document.getElementById('o3');
+	const tape = el('row', o); tape.style.margin = '4px 0 26px 8px';
+	MEL.forEach((n, s) => {
+		const c = el('cell', tape);
+		if (s < 11 && n >= 0) c.className = 'cell c' + (7 - (n + 1));
+		if (s === 11) c.style.outline = '3px dashed #6D18FF';
+	});
+	const xy = el('', o); xy.style.cssText = 'display:flex;gap:8px;align-items:flex-end;justify-content:center;height:200px;';
+	for (let i = 7; i >= 0; i--) {
+		const bar = el('c' + i, xy);
+		const hgt = 110 + (7 - i) * 11;
+		bar.style.cssText += `width:50px;height:${hgt}px;border:3px solid #111;box-shadow:3px 3px 0 #111;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-weight:800;color:#fff;`;
+		bar.innerHTML = NOTES[i];
+		if (i === 4) bar.style.transform = 'translateY(4px)';
+	}
+}
+
+// 4
+{
+	const o = document.getElementById('o4');
+	const wrap = el('', o); wrap.style.cssText = 'display:flex;gap:4px;align-items:flex-end;height:272px;border-bottom:4px solid #111;padding:0 4px;';
+	MEL.forEach((n, s) => {
+		const col = el('', wrap); col.style.cssText = 'display:flex;flex-direction:column-reverse;gap:2px;width:30px;';
+		const levels = n + 2;
+		for (let k = 0; k < 8; k++) {
+			const b = el('cell', col);
+			b.style.width = '30px'; b.style.height = '28px';
+			if (n >= 0 && k < levels) b.className = 'cell c' + (7 - k);
+			else { b.style.background = 'transparent'; b.style.border = '2px dashed #8C8CA3'; }
+		}
+	});
+}
+</script>
+</body>
+</html>

@@ -18,14 +18,14 @@ export const STEPS = 16;
  * blue and purple). `groove` lists the steps on when the beat maker first opens in a browser: the owner's beat.
  */
 export const DRUMS: Drum[] = [
-	{ id: 'bumbo', name: 'Bumbo', color: '#E2363A', groove: [0, 4, 5, 8, 14] },
-	{ id: 'caixa', name: 'Caixa', color: '#FAD01D', groove: [2, 6, 10, 15] },
+	{ id: 'bumbo', name: 'Bumbo', color: '#E2363A', groove: [0, 4, 5, 8, 12] },
+	{ id: 'caixa', name: 'Caixa', color: '#FAD01D', groove: [2, 6, 10, 13, 14] },
 	{ id: 'chimbal', name: 'Chimbal', color: '#0254FF', groove: [0, 2, 4, 6, 8, 10, 12, 14] },
-	{ id: 'crash', name: 'Crash', color: '#6D18FF', groove: [9, 14, 15] },
-	{ id: 'tom', name: 'Tom', color: '#2A9D4B', groove: [1, 3, 7, 11] },
+	{ id: 'crash', name: 'Crash', color: '#6D18FF', groove: [15] },
+	{ id: 'tom', name: 'Tom', color: '#2A9D4B', groove: [] },
 ];
 
-export const BPM_MIN = 60;
+export const BPM_MIN = 40;
 export const BPM_MAX = 200;
 export const BPM_STEP = 5;
 export const BPM_START = 60;
@@ -39,7 +39,10 @@ const SOFTEN_HZ = 3800;
 const DOWNLOAD_RATE = 22050;
 const DOWNLOAD_FADE = 0.05;
 
-type Render = (context: OfflineAudioContext, noise: AudioBuffer) => void;
+export type Render = (context: OfflineAudioContext, noise: AudioBuffer) => void;
+
+/** One sound of a kit: how long it lasts and how it is made. */
+export type Piece = { seconds: number; render: Render };
 
 function noiseBuffer(context: BaseAudioContext, seconds: number): AudioBuffer {
 	const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * seconds), context.sampleRate);
@@ -53,7 +56,7 @@ function noiseBuffer(context: BaseAudioContext, seconds: number): AudioBuffer {
 }
 
 /** A pitched body: a wave that falls from one frequency to another while it fades out. */
-function body(context: OfflineAudioContext, type: OscillatorType, from: number, to: number, fall: number, level: number, decay: number): void {
+export function body(context: OfflineAudioContext, type: OscillatorType, from: number, to: number, fall: number, level: number, decay: number): void {
 	const oscillator = context.createOscillator();
 	const gain = context.createGain();
 	oscillator.type = type;
@@ -66,15 +69,24 @@ function body(context: OfflineAudioContext, type: OscillatorType, from: number, 
 	oscillator.stop(decay);
 }
 
-/** A burst of filtered noise that fades out. */
-function hiss(context: OfflineAudioContext, noise: AudioBuffer, filter: BiquadFilterType, frequency: number, level: number, decay: number, attack = 0): void {
+/** A burst of filtered noise that fades out; `q` narrows a bandpass. */
+function hiss(
+	context: OfflineAudioContext,
+	noise: AudioBuffer,
+	filter: BiquadFilterType,
+	frequency: number,
+	level: number,
+	decay: number,
+	attack = 0,
+	q = 0.6,
+): void {
 	const source = context.createBufferSource();
 	const shape = context.createBiquadFilter();
 	const gain = context.createGain();
 	source.buffer = noise;
 	shape.type = filter;
 	shape.frequency.value = frequency;
-	shape.Q.value = 0.6;
+	shape.Q.value = q;
 
 	if (attack > 0) {
 		gain.gain.setValueAtTime(0.0001, 0);
@@ -89,7 +101,7 @@ function hiss(context: OfflineAudioContext, noise: AudioBuffer, filter: BiquadFi
 	source.stop(decay);
 }
 
-const RENDERS: Record<DrumId, { seconds: number; render: Render }> = {
+const RENDERS: Record<DrumId, Piece> = {
 	// The bumbo and tom sounds were swapped at the owner's request: the bumbo is the longer, warmer, higher bend.
 	bumbo: {
 		seconds: 0.5,
@@ -112,10 +124,13 @@ const RENDERS: Record<DrumId, { seconds: number; render: Render }> = {
 			hiss(context, noise, 'highpass', 3000, 0.9, 0.05);
 		},
 	},
+	// The crash, chosen by the owner from six options ("8-bit"): a rough, shorter, drier hiss with a narrow
+	// bright band on top, like an old video game's cymbal.
 	crash: {
-		seconds: 1.6,
+		seconds: 1,
 		render: (context, noise) => {
-			hiss(context, noise, 'highpass', 2500, 0.9, 1.5, 0.004);
+			hiss(context, noise, 'highpass', 1800, 1, 0.9, 0.002);
+			hiss(context, noise, 'bandpass', 3500, 0.5, 0.5, 0.002, 1.5);
 		},
 	},
 	// The tom: a short, deep falling sine with a soft beater click.
@@ -193,8 +208,7 @@ function brr(buffer: AudioBuffer): AudioBuffer {
 	return buffer;
 }
 
-async function renderDrum(id: DrumId): Promise<AudioBuffer> {
-	const { seconds, render } = RENDERS[id];
+async function renderPiece({ seconds, render }: Piece): Promise<AudioBuffer> {
 	const context = new OfflineAudioContext(1, Math.ceil(RENDER_RATE * seconds), RENDER_RATE);
 	render(context, noiseBuffer(context, seconds));
 	return brr(await context.startRendering());
@@ -218,27 +232,37 @@ function chain(context: BaseAudioContext): { input: BiquadFilterNode; master: Ga
 	return { input, master };
 }
 
-/** Plays the pieces, softened, on a shared audio context. */
-export class DrumKit {
+/** Another kit and its grid, played along in a download: the beat under a melody, or the melody over a beat. */
+export type Along = { kit: SampleKit; grid: readonly (readonly boolean[])[] };
+
+/**
+ * Plays a kit's pieces, softened, on a shared audio context: the drums (`DrumKit`) or the melody's notes. Each piece is
+ * made the console's way (`renderPiece`), and pieces are named by their row, top to bottom.
+ */
+export class SampleKit {
 	readonly context: AudioContext;
 	private readonly input: BiquadFilterNode;
-	private readonly samples = new Map<DrumId, AudioBuffer>();
+	private readonly samples: AudioBuffer[] = [];
 	readonly ready: Promise<void>;
+	/** Whether this kit made its audio context, and so closes it; a kit given another's context leaves it open. */
+	private readonly ownsContext: boolean;
 
-	constructor() {
-		this.context = new AudioContext();
+	/** `context`: another kit's, to play on the same clock as it. */
+	constructor(pieces: readonly Piece[], context?: AudioContext) {
+		this.ownsContext = !context;
+		this.context = context ?? new AudioContext();
 		this.input = chain(this.context).input;
 
 		this.ready = Promise.all(
-			DRUMS.map(async (drum) => {
-				this.samples.set(drum.id, await renderDrum(drum.id));
+			pieces.map(async (piece, row) => {
+				this.samples[row] = await renderPiece(piece);
 			}),
 		).then(() => undefined);
 	}
 
-	/** Plays a piece at an audio-clock time, or right away. */
-	play(id: DrumId, time = this.context.currentTime): void {
-		const buffer = this.samples.get(id);
+	/** Plays the piece of a row at an audio-clock time, or right away. */
+	play(row: number, time = this.context.currentTime): void {
+		const buffer = this.samples[row];
 
 		if (!buffer) {
 			return;
@@ -252,33 +276,48 @@ export class DrumKit {
 
 	/**
 	 * Renders `seconds` of the beat looping from its first step, through the same chain as playback, for a download:
-	 * `grid` is a row of steps per piece, in `DRUMS` order; hits still ringing at the end are cut by a short fade.
+	 * `grid` is a row of steps per piece, in the kit's order, and `along`, if given, plays with it at the same BPM; hits
+	 * still ringing at the end are cut by a short fade.
 	 */
-	async render(grid: readonly (readonly boolean[])[], bpm: number, seconds: number): Promise<AudioBuffer> {
-		await this.ready;
+	async render(grid: readonly (readonly boolean[])[], bpm: number, seconds: number, along?: Along): Promise<AudioBuffer> {
+		await Promise.all([this.ready, along?.kit.ready]);
 		const context = new OfflineAudioContext(1, Math.ceil(DOWNLOAD_RATE * seconds), DOWNLOAD_RATE);
 		const { input, master } = chain(context);
 		master.gain.setValueAtTime(master.gain.value, seconds - DOWNLOAD_FADE);
 		master.gain.linearRampToValueAtTime(0, seconds);
 		const duration = 60 / bpm / 4;
+		const layers: { samples: AudioBuffer[]; grid: readonly (readonly boolean[])[] }[] = [{ samples: this.samples, grid }];
+
+		if (along) {
+			layers.push({ samples: along.kit.samples, grid: along.grid });
+		}
 
 		for (let step = 0, time = 0; time < seconds; step += 1, time += duration) {
-			DRUMS.forEach((drum, row) => {
-				const buffer = this.samples.get(drum.id);
-
-				if (buffer && grid[row]?.[step % STEPS]) {
-					const source = context.createBufferSource();
-					source.buffer = buffer;
-					source.connect(input);
-					source.start(time);
-				}
-			});
+			for (const layer of layers) {
+				layer.samples.forEach((buffer, row) => {
+					if (buffer && layer.grid[row]?.[step % STEPS]) {
+						const source = context.createBufferSource();
+						source.buffer = buffer;
+						source.connect(input);
+						source.start(time);
+					}
+				});
+			}
 		}
 
 		return context.startRendering();
 	}
 
 	close(): void {
-		void this.context.close();
+		if (this.ownsContext) {
+			void this.context.close();
+		}
+	}
+}
+
+/** The drum kit, its pieces in `DRUMS` order. */
+export class DrumKit extends SampleKit {
+	constructor(context?: AudioContext) {
+		super(DRUMS.map((drum) => RENDERS[drum.id]), context);
 	}
 }

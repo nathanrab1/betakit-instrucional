@@ -335,7 +335,7 @@ BADGES = [
     ('Circuito', 'bancada de eletrônica', led),
     ('Looping', 'loop no balanço', loop),
     ('Arqueiro', 'rodada 3 das bolhas', target),
-    ('Pipa', '60 s com a pipa no ar', kite),
+    ('Pipa', '30 s com a pipa no ar', kite),
     ('Programador', 'programar as luminárias', code_bulb),
     ('Astrônomo', 'guardar uma constelação', star),
 ]

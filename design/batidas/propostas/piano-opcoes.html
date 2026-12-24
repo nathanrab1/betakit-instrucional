@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Opções de som para a melodia (piano elétrico)</title>
+<style>
+	body { margin: 0; padding: 32px; background: #B4B4C7; font: 16px/1.4 system-ui, sans-serif; color: #111; }
+	h1 { margin: 0 0 4px; font-size: 26px; }
+	p.intro { margin: 0 0 24px; max-width: 680px; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; max-width: 1000px; }
+	.card { background: #fff; border: 3px solid #111; box-shadow: 4px 4px 0 #111; padding: 16px; }
+	.card h2 { margin: 0 0 6px; font-size: 18px; }
+	.card h2 span { display: inline-block; min-width: 28px; height: 28px; line-height: 28px; text-align: center; background: #6D18FF; color: #fff; margin-right: 8px; }
+	.card p { margin: 0 0 12px; font-size: 14px; }
+	button { font: inherit; font-weight: 600; padding: 6px 12px; margin: 0 6px 6px 0; background: #FAD01D; border: 3px solid #111; box-shadow: 2px 2px 0 #111; cursor: pointer; }
+	button.on { background: #6D18FF; color: #fff; }
+	button:active { transform: translate(2px, 2px); box-shadow: none; }
+	label { font-size: 14px; display: flex; gap: 8px; align-items: center; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<h1>Melodia: opções de piano elétrico</h1>
+<p class="intro">“escala” toca do dó ao dó; “melodia” toca a melodia que o gerador abre (Brilha, brilha, estrelinha, a 60 BPM). Todas passam pela mesma granulação de 16 bits dos outros sons. Marque a caixa abaixo para comparar sem a granulação (mais limpo e brilhante).</p>
+<label><input type="checkbox" id="clean"> sem a granulação de 16 bits (som limpo)</label>
+<div class="grid" id="grid"></div>
+
+<script>
+const FREQS = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25]; // dó ... dó
+// The melody, low to high note index (0 = dó grave) per step, -1 = rest: Brilha, brilha, estrelinha.
+const TWINKLE = [0, 0, 4, 4, 5, 5, 4, -1, 3, 3, 2, 2, 1, 1, 0, -1];
+
+let RATE = 8000;
+const BLOCK = 16, SOFTEN_HZ = 3800;
+
+function env(ctx, g, level, attack, decay) {
+	g.gain.setValueAtTime(0.0001, 0);
+	g.gain.exponentialRampToValueAtTime(level, attack);
+	g.gain.exponentialRampToValueAtTime(0.0001, decay);
+}
+/** One FM pair: a sine carrier whose pitch is wobbled by a modulator at `ratio` × f; the wobble (brightness) falls from `index` to `indexEnd`. */
+function fm(ctx, out, f, ratio, index, indexEnd, indexTime, level, attack, decay) {
+	const car = ctx.createOscillator(), mod = ctx.createOscillator(), depth = ctx.createGain(), g = ctx.createGain();
+	// The modulator stays under the sample rate's limit (at 8 kHz a high tine would fold back into a buzz).
+	const mf = Math.min(f * ratio, ctx.sampleRate * 0.45);
+	car.frequency.value = f; mod.frequency.value = mf;
+	depth.gain.setValueAtTime(index * mf, 0);
+	depth.gain.exponentialRampToValueAtTime(Math.max(0.001, indexEnd * mf), indexTime);
+	mod.connect(depth).connect(car.frequency);
+	env(ctx, g, level, attack, decay);
+	car.connect(g).connect(out);
+	car.start(0); mod.start(0); car.stop(decay); mod.stop(decay);
+}
+function tremolo(ctx, rate, amount) {
+	const g = ctx.createGain(), lfo = ctx.createOscillator(), d = ctx.createGain();
+	g.gain.value = 1 - amount; lfo.frequency.value = rate; d.gain.value = amount;
+	lfo.connect(d).connect(g.gain); lfo.start(0);
+	g.connect(ctx.destination);
+	return g;
+}
+function drive(ctx, amount) {
+	const ws = ctx.createWaveShaper(), n = 1024, curve = new Float32Array(n);
+	for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * amount) / Math.tanh(amount); }
+	ws.curve = curve; ws.connect(ctx.destination);
+	return ws;
+}
+
+const OPTIONS = [
+	{ name: 'Atual', about: 'O som de hoje: um triângulo com um quadrado curto, bem de videogame.', seconds: 0.65,
+		render: (c, f) => {
+			const o1 = c.createOscillator(), g1 = c.createGain(); o1.type = 'triangle'; o1.frequency.value = f; g1.gain.setValueAtTime(1, 0); g1.gain.exponentialRampToValueAtTime(0.0001, 0.6); o1.connect(g1).connect(c.destination); o1.start(0); o1.stop(0.6);
+			const o2 = c.createOscillator(), g2 = c.createGain(); o2.type = 'square'; o2.frequency.value = f; g2.gain.setValueAtTime(0.35, 0); g2.gain.exponentialRampToValueAtTime(0.0001, 0.36); o2.connect(g2).connect(c.destination); o2.start(0); o2.stop(0.36);
+		} },
+	{ name: 'Rhodes clássico', about: 'O timbre redondo do Rhodes: ataque com um “brilho” que logo vira um som quente e cheio.', seconds: 1.5,
+		render: (c, f) => {
+			fm(c, c.destination, f, 1, 1.6, 0.25, 0.4, 1, 0.004, 1.45);
+			fm(c, c.destination, f, 14, 0.8, 0.01, 0.05, 0.18, 0.001, 0.12); // a pontinha metálica (tine)
+		} },
+	{ name: 'Rhodes suave', about: 'Mais escuro e aveludado, como tocado de leve. Pouco brilho, só calor.', seconds: 1.6,
+		render: (c, f) => {
+			fm(c, c.destination, f, 1, 0.7, 0.1, 0.5, 1, 0.008, 1.55);
+			fm(c, c.destination, f * 2, 1, 0.2, 0.02, 0.3, 0.12, 0.008, 0.8);
+		} },
+	{ name: 'Rhodes com tremolo', about: 'O Rhodes clássico com o volume “balançando” devagar, como no amplificador do piano.', seconds: 1.6,
+		render: (c, f) => {
+			const t = tremolo(c, 5, 0.35);
+			fm(c, t, f, 1, 1.4, 0.2, 0.4, 1, 0.004, 1.55);
+			fm(c, t, f, 14, 0.7, 0.01, 0.05, 0.15, 0.001, 0.12);
+		} },
+	{ name: 'Wurlitzer', about: 'Primo do Rhodes: mais “rasgado” e nasal, com um leve ronco quando a nota começa.', seconds: 1.2,
+		render: (c, f) => {
+			const d = drive(c, 2.2);
+			fm(c, d, f, 1, 2.4, 0.4, 0.25, 0.9, 0.003, 1.15);
+			fm(c, d, f, 3, 0.6, 0.05, 0.15, 0.15, 0.002, 0.3);
+		} },
+	{ name: 'Piano elétrico de sino', about: 'O piano elétrico dos teclados dos anos 80: corpo macio e um sininho claro por cima.', seconds: 1.8,
+		render: (c, f) => {
+			fm(c, c.destination, f, 1, 1.0, 0.15, 0.5, 0.9, 0.004, 1.5);
+			fm(c, c.destination, f, 7, 1.2, 0.3, 0.9, 0.22, 0.002, 1.75);
+		} },
+];
+
+const PREDICTORS = [() => 0, (p) => (p * 15) / 16, (p, b) => (p * 61) / 32 - (b * 15) / 16, (p, b) => (p * 115) / 64 - (b * 13) / 16];
+function brr(buffer) {
+	const data = buffer.getChannelData(0);
+	let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v));
+	const scale = peak > 0 ? (0.9 * 32767) / peak : 1;
+	let prev = 0, before = 0;
+	for (let start = 0; start < data.length; start += BLOCK) {
+		const end = Math.min(start + BLOCK, data.length);
+		let best = null;
+		for (const predict of PREDICTORS) for (let shift = 0; shift <= 12; shift++) {
+			const step = 2 ** shift, samples = []; let p1 = prev, p2 = before, err = 0;
+			for (let i = start; i < end; i++) {
+				const t = data[i] * scale, guess = predict(p1, p2);
+				const nib = Math.max(-8, Math.min(7, Math.round((t - guess) / step)));
+				const s = Math.max(-32768, Math.min(32767, guess + nib * step));
+				err += (t - s) ** 2; samples.push(s); p2 = p1; p1 = s;
+			}
+			if (!best || err < best.err) best = { err, samples };
+		}
+		best.samples.forEach((s, o) => { data[start + o] = s / 32768; });
+		prev = best.samples.at(-1) ?? prev; before = best.samples.at(-2) ?? before;
+	}
+	return buffer;
+}
+function normalise(buffer) {
+	const d = buffer.getChannelData(0); let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v));
+	if (pk > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.9 / pk;
+	return buffer;
+}
+async function renderNote(option, f, clean) {
+	const rate = clean ? 32000 : 8000;
+	const ctx = new OfflineAudioContext(1, Math.ceil(rate * option.seconds), rate);
+	option.render(ctx, f);
+	const b = await ctx.startRendering();
+	return clean ? normalise(b) : brr(b);
+}
+
+let ctx, input, cache = new Map();
+async function notesFor(index, clean) {
+	const key = index + (clean ? 'c' : 'g');
+	if (!cache.has(key)) cache.set(key, Promise.all(FREQS.map((f) => renderNote(OPTIONS[index], f, clean))));
+	return cache.get(key);
+}
+function setup() {
+	if (ctx) return;
+	ctx = new AudioContext();
+	const master = ctx.createGain(); master.gain.value = 0.6;
+	const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8;
+	master.connect(lim).connect(ctx.destination);
+	input = ctx.createBiquadFilter(); input.type = 'lowpass'; input.frequency.value = SOFTEN_HZ; input.Q.value = 0.5;
+	input.connect(master);
+}
+let playingSources = [], playingButton = null;
+function stopAll() {
+	playingSources.forEach((s) => { try { s.stop(); } catch {} }); playingSources = [];
+	if (playingButton) { playingButton.classList.remove('on'); playingButton = null; }
+}
+async function playSeq(index, seq, button) {
+	setup(); await ctx.resume();
+	const clean = document.getElementById('clean').checked;
+	const notes = await notesFor(index, clean);
+	const wasSame = playingButton === button; stopAll(); if (wasSame) return;
+	const step = 60 / 60 / 4, t0 = ctx.currentTime + 0.05;
+	seq.forEach((n, i) => {
+		if (n < 0) return;
+		const s = ctx.createBufferSource(); s.buffer = notes[n];
+		s.connect(clean ? ctx.destination : input); s.start(t0 + i * step); playingSources.push(s);
+	});
+	button.classList.add('on'); playingButton = button;
+	const end = t0 + seq.length * step + 1.5;
+	const b = button; setTimeout(() => { if (playingButton === b) stopAll(); }, (end - ctx.currentTime) * 1000);
+}
+
+const grid = document.getElementById('grid');
+OPTIONS.forEach((option, index) => {
+	const card = document.createElement('div');
+	card.className = 'card';
+	card.innerHTML = `<h2><span>${index + 1}</span>${option.name}</h2><p>${option.about}</p>`;
+	const scale = document.createElement('button'); scale.textContent = 'escala';
+	scale.onclick = () => playSeq(index, [0, 1, 2, 3, 4, 5, 6, 7, -1, 7, 6, 5, 4, 3, 2, 1, 0], scale);
+	const melody = document.createElement('button'); melody.textContent = 'melodia';
+	melody.onclick = () => playSeq(index, TWINKLE, melody);
+	card.append(scale, melody);
+	grid.append(card);
+});
+</script>
+</body>
+</html>

@@ -64,7 +64,7 @@ export const BADGES: readonly Badge[] = [
 	{ id: 'circuit', name: 'Circuito', how: 'usar a bancada de eletrônica', parts: ['bench'], color: '#E2363A' },
 	{ id: 'loop', name: 'Looping', how: 'dar um loop no balanço', parts: ['loop'], color: '#6D18FF' },
 	{ id: 'archer', name: 'Arqueiro', how: 'chegar à rodada 3 das bolhas', parts: ['bubbles-round3'], color: '#E2363A' },
-	{ id: 'kite', name: 'Pipa', how: 'deixar a pipa 60 segundos no ar', parts: ['kite-60'], color: '#FAD01D' },
+	{ id: 'kite', name: 'Pipa', how: 'deixar a pipa 30 segundos no ar', parts: ['kite-60'], color: '#FAD01D' },
 	{ id: 'programmer', name: 'Programador', how: 'programar todas as luminárias', parts: ['lamps'], color: '#6D18FF' },
 	{ id: 'astronomer', name: 'Astrônomo', how: 'guardar uma constelação no céu', parts: ['constellation'], color: '#FAD01D' },
 ];

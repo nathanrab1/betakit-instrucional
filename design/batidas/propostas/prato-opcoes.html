@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Opções de som para o prato (crash)</title>
+<style>
+	body { margin: 0; padding: 32px; background: #B4B4C7; font: 16px/1.4 system-ui, sans-serif; color: #111; }
+	h1 { margin: 0 0 4px; font-size: 26px; }
+	p.intro { margin: 0 0 24px; max-width: 640px; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; max-width: 1000px; }
+	.card { background: #fff; border: 3px solid #111; box-shadow: 4px 4px 0 #111; padding: 16px; }
+	.card h2 { margin: 0 0 6px; font-size: 18px; }
+	.card h2 span { display: inline-block; min-width: 28px; height: 28px; line-height: 28px; text-align: center; background: #6D18FF; color: #fff; margin-right: 8px; }
+	.card p { margin: 0 0 12px; font-size: 14px; }
+	button { font: inherit; font-weight: 600; padding: 6px 12px; margin-right: 6px; background: #FAD01D; border: 3px solid #111; box-shadow: 2px 2px 0 #111; cursor: pointer; }
+	button.on { background: #6D18FF; color: #fff; }
+	button:active { transform: translate(2px, 2px); box-shadow: none; }
+</style>
+</head>
+<body>
+<h1>Prato de ataque: opções</h1>
+<p class="intro">Cada opção é feita do mesmo jeito que os sons do gerador de batidas: 8 kHz, a granulação BRR e o mesmo abafamento. Use “ouvir” para o som sozinho e “na batida” para ouvi-lo na batida que o gerador abre (60 BPM, prato nos passos 10, 15 e 16).</p>
+<div class="grid" id="grid"></div>
+
+<script>
+const RATE = 8000, BLOCK = 16, SOFTEN_HZ = 3800;
+
+function noiseBuffer(ctx, seconds) {
+	const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
+	const d = b.getChannelData(0);
+	for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+	return b;
+}
+function body(ctx, type, from, to, fall, level, decay) {
+	const o = ctx.createOscillator(), g = ctx.createGain();
+	o.type = type; o.frequency.setValueAtTime(from, 0); o.frequency.exponentialRampToValueAtTime(to, fall);
+	g.gain.setValueAtTime(level, 0); g.gain.exponentialRampToValueAtTime(0.0001, decay);
+	o.connect(g).connect(ctx.destination); o.start(0); o.stop(decay);
+}
+function hiss(ctx, noise, filter, freq, level, decay, attack = 0, q = 0.6) {
+	const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+	s.buffer = noise; f.type = filter; f.frequency.value = freq; f.Q.value = q;
+	if (attack > 0) { g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(level, attack); }
+	else g.gain.setValueAtTime(level, 0);
+	g.gain.exponentialRampToValueAtTime(0.0001, decay);
+	s.connect(f).connect(g).connect(ctx.destination); s.start(0); s.stop(decay);
+}
+/** Metal: six square waves at clashing pitches (as in classic drum machines), band-passed, fading out. */
+function metal(ctx, base, level, decay, bandHz, attack = 0.002) {
+	const ratios = [1, 1.483, 1.932, 2.546, 2.630, 3.897];
+	const f = ctx.createBiquadFilter(), g = ctx.createGain();
+	f.type = 'bandpass'; f.frequency.value = bandHz; f.Q.value = 0.8;
+	g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(level, attack);
+	g.gain.exponentialRampToValueAtTime(0.0001, decay);
+	f.connect(g).connect(ctx.destination);
+	for (const r of ratios) {
+		const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = base * r;
+		const og = ctx.createGain(); og.gain.value = 0.18;
+		o.connect(og).connect(f); o.start(0); o.stop(decay);
+	}
+}
+
+const OPTIONS = [
+	{ name: 'Atual', about: 'O som de hoje: um chiado agudo, longo, que só vai sumindo.', seconds: 1.6,
+		render: (c, n) => hiss(c, n, 'highpass', 2500, 0.9, 1.5, 0.004) },
+	{ name: 'Crash metálico', about: 'Chiado com um “brilho” de metal por cima, como as baterias eletrônicas clássicas.', seconds: 1.6,
+		render: (c, n) => { hiss(c, n, 'highpass', 2200, 0.7, 1.4, 0.003); metal(c, 410, 0.6, 1.1, 3000); } },
+	{ name: 'Crash cheio', about: 'Uma batida forte no começo e uma cauda mais grave e encorpada, menos fina.', seconds: 1.9,
+		render: (c, n) => { hiss(c, n, 'highpass', 1200, 1, 0.08); hiss(c, n, 'bandpass', 2600, 0.8, 1.8, 0.004, 0.4); hiss(c, n, 'highpass', 3200, 0.4, 1.2, 0.004); } },
+	{ name: 'Splash curto', about: 'Prato pequeno e rápido: estala e some em meio segundo, sem embolar a batida.', seconds: 0.7,
+		render: (c, n) => { hiss(c, n, 'highpass', 2800, 1, 0.6, 0.002); metal(c, 520, 0.35, 0.35, 3400); } },
+	{ name: 'Prato escuro', about: 'Mais grave e suave, como um prato grande: chega e se espalha devagar.', seconds: 2.3,
+		render: (c, n) => { hiss(c, n, 'bandpass', 1700, 0.9, 2.2, 0.02, 0.5); hiss(c, n, 'highpass', 2600, 0.35, 1.4, 0.01); } },
+	{ name: 'Prato 8-bit', about: 'Bem de videogame antigo: chiado “áspero” em degraus, mais curto e seco.', seconds: 1.0,
+		render: (c, n) => { hiss(c, n, 'highpass', 1800, 1, 0.9, 0.002); hiss(c, n, 'bandpass', 3500, 0.5, 0.5, 0.002, 1.5); } },
+];
+
+const PREDICTORS = [
+	() => 0,
+	(p) => (p * 15) / 16,
+	(p, b) => (p * 61) / 32 - (b * 15) / 16,
+	(p, b) => (p * 115) / 64 - (b * 13) / 16,
+];
+function brr(buffer) {
+	const data = buffer.getChannelData(0);
+	let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v));
+	const scale = peak > 0 ? (0.9 * 32767) / peak : 1;
+	let prev = 0, before = 0;
+	for (let start = 0; start < data.length; start += BLOCK) {
+		const end = Math.min(start + BLOCK, data.length);
+		let best = null;
+		for (const predict of PREDICTORS) for (let shift = 0; shift <= 12; shift++) {
+			const step = 2 ** shift, samples = []; let p1 = prev, p2 = before, err = 0;
+			for (let i = start; i < end; i++) {
+				const t = data[i] * scale, guess = predict(p1, p2);
+				const nib = Math.max(-8, Math.min(7, Math.round((t - guess) / step)));
+				const s = Math.max(-32768, Math.min(32767, guess + nib * step));
+				err += (t - s) ** 2; samples.push(s); p2 = p1; p1 = s;
+			}
+			if (!best || err < best.err) best = { err, samples };
+		}
+		best.samples.forEach((s, o) => { data[start + o] = s / 32768; });
+		prev = best.samples.at(-1) ?? prev; before = best.samples.at(-2) ?? before;
+	}
+	return buffer;
+}
+async function renderPiece(seconds, render) {
+	const ctx = new OfflineAudioContext(1, Math.ceil(RATE * seconds), RATE);
+	render(ctx, noiseBuffer(ctx, seconds));
+	return brr(await ctx.startRendering());
+}
+
+// The rest of the kit, exactly as in the beat maker, for "na batida".
+const KIT = {
+	bumbo: { seconds: 0.5, groove: [0, 4, 5, 8, 14], render: (c, n) => { body(c, 'sine', 155, 98, 0.25, 1, 0.45); hiss(c, n, 'lowpass', 1200, 0.4, 0.02); } },
+	caixa: { seconds: 0.35, groove: [2, 6, 10, 15], render: (c, n) => { body(c, 'triangle', 200, 175, 0.05, 0.7, 0.12); hiss(c, n, 'bandpass', 2200, 1, 0.24); } },
+	chimbal: { seconds: 0.1, groove: [0, 2, 4, 6, 8, 10, 12, 14], render: (c, n) => hiss(c, n, 'highpass', 3000, 0.9, 0.05) },
+	tom: { seconds: 0.45, groove: [1, 3, 7, 11], render: (c, n) => { body(c, 'sine', 120, 48, 0.08, 1, 0.4); hiss(c, n, 'lowpass', 1800, 0.5, 0.012); } },
+};
+const CRASH_GROOVE = [9, 14, 15];
+
+let ctx, input, ready;
+function setup() {
+	if (ctx) return ready;
+	ctx = new AudioContext();
+	const master = ctx.createGain(); master.gain.value = 0.6;
+	const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8;
+	master.connect(lim).connect(ctx.destination);
+	input = ctx.createBiquadFilter(); input.type = 'lowpass'; input.frequency.value = SOFTEN_HZ; input.Q.value = 0.5;
+	input.connect(master);
+	ready = Promise.all([
+		...Object.values(KIT).map(async (d) => { d.buffer = await renderPiece(d.seconds, d.render); }),
+		...OPTIONS.map(async (o) => { o.buffer = await renderPiece(o.seconds, o.render); }),
+	]);
+	return ready;
+}
+function play(buffer, time = ctx.currentTime) {
+	const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(input); s.start(time);
+	return s;
+}
+
+let loop = null;
+function stopLoop() {
+	if (!loop) return;
+	clearInterval(loop.timer); loop.sources.forEach((s) => { try { s.stop(); } catch {} });
+	loop.button.classList.remove('on'); loop.button.textContent = 'na batida';
+	loop = null;
+}
+function startLoop(option, button) {
+	const step = 60 / 60 / 4, bar = step * 16, sources = [];
+	let next = ctx.currentTime + 0.1;
+	const schedule = () => {
+		while (next < ctx.currentTime + 1.5) {
+			for (const d of Object.values(KIT)) for (const s of d.groove) sources.push(play(d.buffer, next + s * step));
+			for (const s of CRASH_GROOVE) sources.push(play(option.buffer, next + s * step));
+			next += bar;
+		}
+	};
+	schedule();
+	loop = { timer: setInterval(schedule, 300), sources, button };
+	button.classList.add('on'); button.textContent = 'parar';
+}
+
+const grid = document.getElementById('grid');
+OPTIONS.forEach((option, index) => {
+	const card = document.createElement('div');
+	card.className = 'card';
+	card.innerHTML = `<h2><span>${index + 1}</span>${option.name}</h2><p>${option.about}</p>`;
+	const hear = document.createElement('button'); hear.textContent = 'ouvir';
+	hear.onclick = async () => { await setup(); await ctx.resume(); play(option.buffer); };
+	const beat = document.createElement('button'); beat.textContent = 'na batida';
+	beat.onclick = async () => {
+		await setup(); await ctx.resume();
+		const same = loop && loop.button === beat;
+		stopLoop();
+		if (!same) startLoop(option, beat);
+	};
+	card.append(hear, beat);
+	grid.append(card);
+});
+</script>
+</body>
+</html>

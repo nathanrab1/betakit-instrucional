@@ -157,7 +157,8 @@
 			loss = game.loss;
 			time = Math.floor(game.time);
 
-			if (time >= 60) {
+			// The part keeps its first id, 'kite-60', so badges already earned stay on the fridge; it now takes 30 s.
+			if (time >= 30) {
 				markPart('kite-60');
 			}
 

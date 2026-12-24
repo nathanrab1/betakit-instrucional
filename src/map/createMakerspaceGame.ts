@@ -490,8 +490,8 @@ const COMPACT_VIEW_HEIGHT = 300;
 const GARDEN_VIEW_HEIGHT = 400;
 /** The visit opens on the whole house; the avatar's first step brings the view in to the garden view over this long. */
 const INTRO_ZOOM_MS = 3000;
-/** On a phone-sized screen the avatar sits two 32 px tiles below the centre (world pixels), so more of the map above it shows. */
-const COMPACT_AVATAR_DROP = 64;
+/** On every screen the avatar sits two 32 px tiles below the centre (world pixels), so more of the map above it shows. */
+const AVATAR_DROP = 64;
 /**
  * In the fitted overview of a map taller than its overview rows, how close (world pixels) the avatar's feet may come
  * to the view's bottom edge before the view slides down after it into the garden below.
@@ -1233,9 +1233,9 @@ class MapCamera {
 		return { zoom, centerX: target.x, centerY: target.y - this.avatarDrop() };
 	}
 
-	/** In world pixels, how far above the avatar the view is centred: on a phone-sized screen, `COMPACT_AVATAR_DROP`. */
+	/** In world pixels, how far above the avatar the view is centred: `AVATAR_DROP`, on every screen. */
 	private avatarDrop(): number {
-		return compactScreen() ? COMPACT_AVATAR_DROP : 0;
+		return AVATAR_DROP;
 	}
 
 	/** A room's view: the garden view around the avatar (`composeGardenFrame`), so entering a room never zooms. */

@@ -1,10 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { markPart } from '../badges/badgeStore';
-	import { BPM_MAX, BPM_MIN, BPM_START, BPM_STEP, DRUMS, DrumKit, STEPS, type Drum, type DrumId } from '../beats/drums';
+	import { BPM_MAX, BPM_MIN, BPM_START, BPM_STEP, DRUMS, DrumKit, STEPS, type Drum, type DrumId, type SampleKit, type Along } from '../beats/drums';
+	import { NOTES, NoteKit } from '../beats/melody';
 	import { isBeatsStop } from '../beats/stopMessage';
-	import { readBeat, writeBeat } from '../beats/beatStore';
+	import { BEAT_KEY, MELODY_KEY, readBeat, writeBeat } from '../beats/beatStore';
 	import { encodeWav } from '../beats/wav';
+
+	/**
+	 * One screen for the beat and the melody: a “batida | melodia” switch in the bar picks which grid is shown below
+	 * (a row per drum, or a row per note from dó to dó). Both play on one clock, so switching only changes the grid: the
+	 * music goes on. With “tocar junto” on, both play together; off, only the grid shown plays.
+	 */
+	type View = 'batida' | 'melodia';
+	type Row = { id: string; name: string; color: string; groove: number[] };
+	const ROWS_OF: Record<View, Row[]> = { batida: DRUMS, melodia: NOTES };
+	const KEY_OF: Record<View, string> = { batida: BEAT_KEY, melodia: MELODY_KEY };
+	let view = $state<View>('batida');
+	const melody = $derived(view === 'melodia');
+	const ROWS = $derived(ROWS_OF[view]);
 
 	/** How far ahead, in seconds, hits are handed to the audio clock, and how often, in ms, the scheduler wakes. */
 	const LOOKAHEAD = 0.1;
@@ -41,14 +55,26 @@
 
 	const steps = Array.from({ length: STEPS }, (_, step) => step);
 
-	// The last beat made in this browser, or the ready-made groove the first time.
-	const stored = readBeat();
-	let grid = $state(stored?.grid ?? DRUMS.map((drum) => steps.map((step) => drum.groove.includes(step))));
-	let bpm = $state(stored?.bpm ?? BPM_START);
+	// The last beat and melody made in this browser, or the ready-made ones the first time.
+	const fresh = (of: View): boolean[][] => ROWS_OF[of].map((row) => steps.map((step) => row.groove.includes(step)));
+	const storedBeat = readBeat(BEAT_KEY, DRUMS.length);
+	const storedMelody = readBeat(MELODY_KEY, NOTES.length);
+	let grids: Record<View, boolean[][]> = $state({
+		batida: storedBeat?.grid ?? fresh('batida'),
+		melodia: storedMelody?.grid ?? fresh('melodia'),
+	});
+	const grid = $derived(grids[view]);
+	// The beat and the melody share one BPM.
+	let bpm = $state(storedBeat?.bpm ?? storedMelody?.bpm ?? BPM_START);
+	/** “tocar junto”: the other one plays with the one shown (off whenever the synthesizer opens). */
+	let together = $state(false);
+	/** What sounds: both, or only the grid shown. */
+	const sounding = (): View[] => (together ? ['batida', 'melodia'] : [view]);
 
-	// Every change is kept at once.
+	// Every change is kept at once, the BPM in both records.
 	$effect(() => {
-		writeBeat(bpm, $state.snapshot(grid));
+		writeBeat(BEAT_KEY, bpm, $state.snapshot(grids.batida));
+		writeBeat(MELODY_KEY, bpm, $state.snapshot(grids.melodia));
 	});
 	let playing = $state(false);
 	/** The step under the playhead, or -1 when stopped. */
@@ -62,7 +88,8 @@
 	let helpButton: HTMLButtonElement | undefined = $state();
 	let helpCard: HTMLElement | undefined = $state();
 
-	let kit: DrumKit | null = null;
+	/** The drums, and the notes on the drums' audio context, so both follow one clock. */
+	let kits: Record<View, SampleKit> | null = null;
 	let timer = 0;
 	let frame = 0;
 	let nextStep = 0;
@@ -70,29 +97,43 @@
 	/** Steps handed to the audio clock, with their start and length, for the playhead to follow. */
 	let queue: { step: number; time: number; duration: number }[] = [];
 
-	/** The kit is made on the first click: browsers only let a page make sound after the person does something. */
-	async function readyKit(): Promise<DrumKit> {
-		kit ??= new DrumKit();
-
-		if (kit.context.state === 'suspended') {
-			await kit.context.resume();
+	function makeKits(): Record<View, SampleKit> {
+		if (!kits) {
+			const drums = new DrumKit();
+			kits = { batida: drums, melodia: new NoteKit(drums.context) };
 		}
 
-		await kit.ready;
-		return kit;
+		return kits;
+	}
+
+	/** The kits are made on the first click: browsers only let a page make sound after the person does something. */
+	async function readyKits(): Promise<Record<View, SampleKit>> {
+		const made = makeKits();
+
+		if (made.batida.context.state === 'suspended') {
+			await made.batida.context.resume();
+		}
+
+		await Promise.all([made.batida.ready, made.melodia.ready]);
+		return made;
 	}
 
 	function schedule(): void {
-		if (!kit) {
+		if (!kits) {
 			return;
 		}
 
-		while (nextTime < kit.context.currentTime + LOOKAHEAD) {
-			DRUMS.forEach((drum, row) => {
-				if (grid[row][nextStep]) {
-					kit?.play(drum.id, nextTime);
-				}
-			});
+		const made = kits;
+
+		while (nextTime < made.batida.context.currentTime + LOOKAHEAD) {
+			for (const of of sounding()) {
+				grids[of].forEach((cells, row) => {
+					if (cells[nextStep]) {
+						made[of].play(row, nextTime);
+					}
+				});
+			}
+
 			const duration = 60 / bpm / 4;
 			queue.push({ step: nextStep, time: nextTime, duration });
 			nextTime += duration;
@@ -101,8 +142,8 @@
 	}
 
 	function draw(): void {
-		if (kit) {
-			const now = kit.context.currentTime;
+		if (kits) {
+			const now = kits.batida.context.currentTime;
 
 			while (queue.length > 1 && queue[1].time <= now) {
 				queue.shift();
@@ -125,14 +166,14 @@
 		}
 
 		playing = true;
-		const drums = await readyKit();
+		const made = await readyKits();
 
 		if (!playing) {
 			return;
 		}
 
 		nextStep = 0;
-		nextTime = drums.context.currentTime + 0.05;
+		nextTime = made.batida.context.currentTime + 0.05;
 		queue = [];
 		schedule();
 		timer = window.setInterval(schedule, TICK_MS);
@@ -162,7 +203,7 @@
 	/** While the download is being made. */
 	let saving = $state(false);
 
-	/** Downloads 20 s of the beat as it is, at the current BPM, as a WAV file. */
+	/** Downloads 20 s as heard (both with “tocar junto”, otherwise the grid shown), at the current BPM, as a WAV file. */
 	async function download(): Promise<void> {
 		if (saving) {
 			return;
@@ -172,15 +213,22 @@
 
 		try {
 			// Rendering offline makes no sound, so it does not wait for the page to be allowed to play.
-			kit ??= new DrumKit();
-			const audio = await kit.render($state.snapshot(grid), bpm, DOWNLOAD_SECONDS);
+			const made = makeKits();
+			const parts = sounding();
+			const along: Along | undefined = parts.length > 1 ? { kit: made.melodia, grid: $state.snapshot(grids.melodia) } : undefined;
+			const audio = await made[parts[0]].render($state.snapshot(grids[parts[0]]), bpm, DOWNLOAD_SECONDS, along);
 			const url = URL.createObjectURL(encodeWav(audio));
 			const link = document.createElement('a');
 			link.href = url;
-			link.download = `batida-${bpm}bpm.wav`;
+			link.download = `${parts.join('-e-')}-${bpm}bpm.wav`;
 			document.body.append(link);
 			link.click();
-			markPart('beat-download');
+
+			// The badge “DJ” is for a beat.
+			if (parts.includes('batida')) {
+				markPart('beat-download');
+			}
+
 			link.remove();
 			window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 		} finally {
@@ -188,20 +236,47 @@
 		}
 	}
 
-	function clear(): void {
-		grid = DRUMS.map(() => steps.map(() => false));
+	/** The warning before “limpar” wipes: open, and its button and card, to close it on a click elsewhere. */
+	let confirmOpen = $state(false);
+	let clearButton: HTMLButtonElement | undefined = $state();
+	let confirmCard: HTMLElement | undefined = $state();
+	let confirmNo: HTMLButtonElement | undefined = $state();
+
+	/** “limpar” first asks: a tap by mistake would lose everything. */
+	function askClear(): void {
+		helpOpen = false;
+		confirmOpen = !confirmOpen;
 	}
 
-	/** Plays a piece once, to hear it: from its icon, or when a cell is turned on while the beat is stopped. */
-	async function preview(id: DrumId): Promise<void> {
-		(await readyKit()).play(id);
+	$effect(() => {
+		// The focus goes to “cancelar”, so Enter or the space bar pressed by mistake does not wipe either.
+		if (confirmOpen) {
+			confirmNo?.focus();
+		}
+	});
+
+	function cancelClear(): void {
+		confirmOpen = false;
+		clearButton?.focus();
+	}
+
+	/** Wipes only the grid shown: the beat or the melody. */
+	function clear(): void {
+		grids[view] = ROWS.map(() => steps.map(() => false));
+		confirmOpen = false;
+		clearButton?.focus();
+	}
+
+	/** Plays a row's piece once, to hear it: from its icon or name, or when a cell is turned on while stopped. */
+	async function preview(row: number): Promise<void> {
+		(await readyKits())[view].play(row);
 	}
 
 	function toggle(row: number, step: number): void {
-		grid[row][step] = !grid[row][step];
+		grids[view][row][step] = !grids[view][row][step];
 
-		if (grid[row][step] && !playing) {
-			void preview(DRUMS[row].id);
+		if (grids[view][row][step] && !playing) {
+			void preview(row);
 		}
 	}
 
@@ -215,10 +290,20 @@
 		if (helpOpen && event.target instanceof Node && !helpCard?.contains(event.target) && !helpButton?.contains(event.target)) {
 			helpOpen = false;
 		}
+
+		if (confirmOpen && event.target instanceof Node && !confirmCard?.contains(event.target) && !clearButton?.contains(event.target)) {
+			confirmOpen = false;
+		}
 	}
 
-	/** The space bar plays and stops, unless a button has focus: there it presses the button. Escape closes the card. */
+	/** The space bar plays and stops, unless a button has focus: there it presses the button. Escape closes a card. */
 	function onKey(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && confirmOpen) {
+			event.preventDefault();
+			cancelClear();
+			return;
+		}
+
 		if (event.key === 'Escape' && helpOpen) {
 			event.preventDefault();
 			closeHelp();
@@ -233,33 +318,43 @@
 		togglePlay();
 	}
 
+	/** Sizes the cells to fill the stage; the melody's eight rows make them smaller than the beat's five. */
+	function fit(): void {
+		if (!stage) {
+			return;
+		}
+
+		const style = getComputedStyle(stage);
+		const width = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+		const height = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+		// One column of icons (or note names) and 16 of cells across; a row per piece or note down.
+		const across = (width - STEPS * GAP) / (STEPS + 1);
+		const down = (height - (ROWS.length - 1) * GAP) / ROWS.length;
+		cell = Math.floor(Math.max(CELL_MIN, Math.min(CELL_MAX, across, down)));
+	}
+
+	// Switching between the beat and the melody changes the number of rows.
+	$effect(() => {
+		void ROWS;
+		fit();
+	});
+
 	onMount(() => {
-		const fit = (): void => {
-			if (!stage) {
-				return;
-			}
-
-			const style = getComputedStyle(stage);
-			const width = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-			const height = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-			// One column of icons and 16 of cells across; five rows down.
-			const across = (width - STEPS * GAP) / (STEPS + 1);
-			const down = (height - (DRUMS.length - 1) * GAP) / DRUMS.length;
-			cell = Math.floor(Math.max(CELL_MIN, Math.min(CELL_MAX, across, down)));
-		};
-
 		const observer = new ResizeObserver(fit);
 
 		if (stage) {
 			observer.observe(stage);
 		}
 
-		fit();
-
 		// Inside the map, closing the dialog stops the beat.
 		const onMessage = (event: MessageEvent): void => {
+			// Closing the dialog also sets the screen back to how it opens: the beat shown, “tocar junto” off, no card.
 			if (event.origin === window.location.origin && event.source === window.parent && isBeatsStop(event.data)) {
 				stop();
+				view = 'batida';
+				together = false;
+				helpOpen = false;
+				confirmOpen = false;
 			}
 		};
 
@@ -277,7 +372,8 @@
 			window.removeEventListener('message', onMessage);
 			document.removeEventListener('visibilitychange', onHidden);
 			stop();
-			kit?.close();
+			kits?.melodia.close();
+			kits?.batida.close();
 		};
 	});
 </script>
@@ -286,16 +382,22 @@
 
 <main class="beats" style:--cell="{cell}px" style:--gap="{GAP}px">
 	<header class="bar">
-		<h1>gerador de batidas</h1>
+		<h1 class="hidden">gerador de batidas</h1>
+		<!-- Which grid is shown below: the beat always on the left, the melody on the right. -->
+		<div class="switch" role="group" aria-label="Mostrar">
+			<button type="button" aria-pressed={!melody} onclick={() => (view = 'batida')}>batida</button>
+			<button type="button" aria-pressed={melody} onclick={() => (view = 'melodia')}>melodia</button>
+		</div>
 		<button
 			type="button"
 			class="help-toggle"
 			bind:this={helpButton}
 			aria-expanded={helpOpen}
 			aria-controls="beats-help"
-			onclick={() => (helpOpen = !helpOpen)}
+			onclick={() => ((helpOpen = !helpOpen), (confirmOpen = false))}
 		>
-			como usar
+			<span class="wide">como usar</span>
+			<span class="narrow" aria-hidden="true">?</span>
 		</button>
 		<div class="bpm" role="group" aria-label="Velocidade">
 			<span class="bpm-label" aria-hidden="true">BPM</span>
@@ -316,36 +418,70 @@
 				tocar
 			{/if}
 		</button>
-		<button type="button" onclick={clear}>limpar</button>
-		<button type="button" disabled={saving} onclick={() => void download()}>
+		<button type="button" aria-pressed={together} onclick={() => (together = !together)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M4 4h16v16H4z" />
+				{#if together}<path d="M8 12l3 3 5-6" />{/if}
+			</svg>
+			tocar junto
+		</button>
+		<button
+			type="button"
+			class="clear tight"
+			title="limpar"
+			bind:this={clearButton}
+			aria-expanded={confirmOpen}
+			aria-controls="beats-confirm"
+			onclick={askClear}
+		>
+			<svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
+			<span class="label">limpar</span>
+		</button>
+		<button type="button" class="tight" title="baixar 20 s" disabled={saving} onclick={() => void download()}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
-			{saving ? 'preparando…' : 'baixar 20 s'}
+			<span class="label">{saving ? 'preparando…' : 'baixar 20 s'}</span>
 		</button>
 	</header>
 
 	<div class="stage" bind:this={stage}>
+		<section class="help confirm" id="beats-confirm" role="alertdialog" bind:this={confirmCard} hidden={!confirmOpen} aria-labelledby="beats-confirm-title" aria-describedby="beats-confirm-text">
+			<h2 id="beats-confirm-title">{melody ? 'Apagar a melodia?' : 'Apagar a batida?'}</h2>
+			<p id="beats-confirm-text">Todos os quadradinhos {melody ? 'da melodia' : 'da batida'} serão apagados, e não dá para desfazer. {melody ? 'A batida' : 'A melodia'} continua como está.</p>
+			<div class="confirm-actions">
+				<button type="button" bind:this={confirmNo} onclick={cancelClear}>cancelar</button>
+				<button type="button" class="danger" onclick={clear}>apagar</button>
+			</div>
+		</section>
 		<section class="help" id="beats-help" bind:this={helpCard} hidden={!helpOpen} aria-labelledby="beats-help-title">
 			<div class="help-head">
-				<h2 id="beats-help-title">Como fazer uma batida</h2>
+				<h2 id="beats-help-title">Como fazer uma música</h2>
 				<button type="button" class="small" aria-label="Fechar" onclick={closeHelp}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 				</button>
 			</div>
 			<ol>
-				<li>Cada linha é uma peça da bateria. Toque no <b>desenho</b> para ouvir o som.</li>
-				<li>Toque nos <b>quadradinhos</b> para ligar e desligar as batidas.</li>
-				<li>Aperte <b>tocar</b>: a barrinha roxa passa e toca o que estiver ligado, sem parar.</li>
-				<li>Use <b>−</b> e <b>+</b> para ir mais devagar ou mais rápido. <b>limpar</b> apaga tudo.</li>
-				<li><b>baixar 20 s</b> salva 20 segundos da sua batida, na velocidade escolhida, num arquivo de som (WAV).</li>
+				<li>Use <b>batida</b> e <b>melodia</b>, lá em cima, para trocar o que aparece aqui embaixo: as peças da bateria ou as notas, do <b>dó</b> grave ao <b>dó</b> agudo.</li>
+				<li>Toque no <b>desenho</b> ou no <b>nome</b> da linha para ouvir o som. Toque nos <b>quadradinhos</b> para ligar e desligar.</li>
+				<li>Aperte <b>tocar</b>: a barrinha roxa passa e toca o que estiver ligado, sem parar. Pode trocar de uma para a outra tocando.</li>
+				<li>Com <b>tocar junto</b> marcado, a batida e a melodia tocam juntas; desmarcado, toca só a que está na tela.</li>
+				<li>Use <b>−</b> e <b>+</b> para ir mais devagar ou mais rápido. <b>limpar</b> apaga só o que está na tela.</li>
+				<li><b>baixar 20 s</b> salva 20 segundos do que você está ouvindo, na velocidade escolhida, num arquivo de som (WAV).</li>
 			</ol>
-			<p>A sua batida fica salva neste navegador.</p>
+			<p>A sua batida e a sua melodia ficam salvas neste navegador.</p>
 		</section>
 		<div class="seq">
-			{#each DRUMS as drum, row (drum.id)}
-				<div class="row" role="group" aria-label={drum.name}>
-					<button type="button" class="piece" aria-label="Ouvir {drum.name.toLowerCase()}" onclick={() => void preview(drum.id)}>
-						{@html icon(drum)}
-					</button>
+			{#each ROWS as entry, row (entry.id)}
+				{@const name = melody && row === 0 ? 'dó agudo' : entry.name}
+				<div class="row" role="group" aria-label={name}>
+					{#if melody}
+						<button type="button" class="piece note" style:--piece={entry.color} aria-label="Ouvir {name}" onclick={() => void preview(row)}>
+							{entry.name}
+						</button>
+					{:else}
+						<button type="button" class="piece" aria-label="Ouvir {entry.name.toLowerCase()}" onclick={() => void preview(row)}>
+							{@html icon(entry as Drum)}
+						</button>
+					{/if}
 					{#each steps as step (step)}
 						<button
 							type="button"
@@ -353,9 +489,9 @@
 							class:off-beat={Math.floor(step / 4) % 2 === 1}
 							class:on={grid[row][step]}
 							class:lit={grid[row][step] && step === current}
-							style:--piece={drum.color}
+							style:--piece={entry.color}
 							aria-pressed={grid[row][step]}
-							aria-label="{drum.name}, tempo {step + 1}"
+							aria-label="{name}, tempo {step + 1}"
 							onclick={() => toggle(row, step)}
 						></button>
 					{/each}
@@ -401,7 +537,46 @@
 		font-weight: var(--weight-bold);
 	}
 
-	/* “como usar” sits right after the title; everything after it goes to the right. */
+	/* Read out but not shown: the page's title. */
+	.hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* The switch: two halves in one box, the beat on the left; the half shown is white and pressed in. */
+	.switch {
+		display: flex;
+		box-shadow: var(--shadow-hard-sm);
+	}
+
+	.switch button {
+		box-shadow: none;
+	}
+
+	.switch button + button {
+		border-left: 0;
+	}
+
+	.switch button[aria-pressed='true'] {
+		background: var(--color-white);
+		color: var(--color-fg-strong);
+		cursor: default;
+	}
+
+	.switch button[aria-pressed='true']:hover,
+	.switch button[aria-pressed='true']:active {
+		transform: none;
+	}
+
+	.switch button:active:not(:disabled) {
+		box-shadow: none;
+	}
+
+	/* “como usar” sits right after the switch; everything after it goes to the right. */
 	.help-toggle {
 		margin-right: auto;
 	}
@@ -428,6 +603,38 @@
 
 	.help[hidden] {
 		display: none;
+	}
+
+	/* The warning before “limpar”: smaller than the help card, its two answers at the right. */
+	.confirm {
+		width: min(420px, calc(100% - 2 * var(--space-4)));
+	}
+
+	.confirm h2 {
+		margin: 0;
+	}
+
+	.confirm p {
+		margin: var(--space-2) 0 0;
+		font-size: var(--text-body-md);
+	}
+
+	.confirm-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-3);
+		margin-top: var(--space-4);
+	}
+
+	/* “cancelar” is plain white; “apagar”, the one that loses the work, is red. */
+	.help.confirm button {
+		background: var(--color-white);
+		color: var(--color-fg-strong);
+	}
+
+	.help.confirm .danger {
+		background: #E2363A;
+		color: var(--color-white);
 	}
 
 	.help-head {
@@ -593,6 +800,18 @@
 		box-shadow: none;
 	}
 
+	/* A note's name, in ink on a white tab with its colour along the left, like a cell turned on. */
+	.piece.note {
+		box-sizing: border-box;
+		background: var(--color-white);
+		border: var(--stroke-1) solid var(--color-border);
+		border-left: max(6px, calc(var(--cell) / 5)) solid var(--piece);
+		color: var(--color-fg-strong);
+		font-family: var(--font-subheading);
+		font-size: max(11px, calc(var(--cell) * 0.36));
+		font-weight: var(--weight-bold);
+	}
+
 	.piece :global(svg) {
 		width: 100%;
 		height: 100%;
@@ -643,6 +862,67 @@
 		background: var(--color-bg-brand);
 		box-shadow: 0 0 0 2px var(--color-white);
 		pointer-events: none;
+	}
+
+	.narrow {
+		display: none;
+	}
+
+
+	/* On a screen narrower than 1200 px the bar keeps to one line: “como usar” becomes “?” (still read out in full) and “BPM” goes. */
+	@media (max-width: 1200px) {
+		.wide {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.narrow {
+			display: inline;
+		}
+
+		.help-toggle {
+			min-width: 44px;
+			padding-inline: var(--space-2);
+		}
+
+		.bpm-label {
+			display: none;
+		}
+	}
+
+	.phone {
+		display: none;
+	}
+
+	/* On a phone-wide screen, “limpar” and “baixar 20 s” show only their icons (their names are still read out). */
+	@media (max-width: 900px) {
+		.tight {
+			width: 44px;
+			padding: 0;
+		}
+
+		.tight .phone {
+			display: block;
+		}
+
+		.tight .label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	@media (max-width: 900px) and (max-height: 500px) {
+		.tight {
+			width: 32px;
+		}
 	}
 
 	@media (max-height: 500px) {
