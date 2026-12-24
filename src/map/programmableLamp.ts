@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { readProgram, stepsFor, STEP_MS, type Hat } from '../lamp/lampProgram';
+import { hasActions, planFor, readProgram, timeline, type Hat, type LampItem } from '../lamp/lampProgram';
 import type { AvatarPresence } from './avatarPresence';
 import { Station, type StationRect, type StationState } from './station';
 import type { StationHighlight } from './stationHighlight';
@@ -154,25 +154,18 @@ export class ProgrammableLamp {
 	/** Whether the lamp has a program that does something: a “quando” with an action under it. */
 	get programmed(): boolean {
 		const program = readProgram(this.id);
-		return stepsFor(program, 'day').length + stepsFor(program, 'night').length > 0;
+		return hasActions(planFor(program, 'day')) || hasActions(planFor(program, 'night'));
 	}
 
-	/** Runs the stacks under `hat`: each action in turn, `STEP_MS` apart. */
+	/** Runs the stacks under `hat` (see `timeline`): their blocks once, then the inside of “repetir sempre” until the next run. */
 	run(hat: Hat): void {
 		this.cancel();
-		stepsFor(readProgram(this.id), hat).forEach((step, index) => {
-			this.steps.push(
-				this.scene.time.delayedCall(index * STEP_MS, () => {
-					this.on = step.on;
-
-					if (step.on) {
-						this.setColor(step.color);
-					}
-
-					this.show();
-				}),
-			);
-		});
+		const { once, loop } = planFor(readProgram(this.id), hat);
+		const round = (): void => {
+			this.cancel();
+			this.play(loop, loop[0], round);
+		};
+		this.play(once, loop[0], loop.length > 0 ? round : null);
 	}
 
 	/** The editor's dialog closed: the avatar can walk again, and the lamp runs its program for the time it is now. */
@@ -216,6 +209,29 @@ export class ProgrammableLamp {
 		this.color = color;
 		this.looks.on.image.setTint(color);
 		drawLight(this.light, this.area.x + LIGHT_CENTER.x, this.area.y + LIGHT_CENTER.y, this.room, color);
+	}
+
+	/** Plays `items` in time, then calls `done` (if any). */
+	private play(items: readonly LampItem[], following: LampItem | undefined, done: (() => void) | null): void {
+		const { steps, duration } = timeline(items, following);
+
+		for (const { at, step } of steps) {
+			this.steps.push(
+				this.scene.time.delayedCall(at, () => {
+					this.on = step.on;
+
+					if (step.on) {
+						this.setColor(step.color);
+					}
+
+					this.show();
+				}),
+			);
+		}
+
+		if (done) {
+			this.steps.push(this.scene.time.delayedCall(duration, done));
+		}
 	}
 
 	private cancel(): void {

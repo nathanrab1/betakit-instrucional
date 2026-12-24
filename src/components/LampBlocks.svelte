@@ -1,6 +1,24 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { DEFAULT_COLOR, isHat, MAX_BLOCKS, MAX_STACKS, readProgram, STEP_MS, stepsFor, writeProgram, type Block, type BlockKind, type Hat, type Stack } from '../lamp/lampProgram';
+	import { onMount, untrack } from 'svelte';
+	import {
+		DEFAULT_COLOR,
+		DEFAULT_TENTHS,
+		isHat,
+		MAX_BLOCKS,
+		MAX_STACKS,
+		MAX_TENTHS,
+		MIN_TENTHS,
+		planFor,
+		readProgram,
+		SINGLE_USE,
+		timeline,
+		writeProgram,
+		type Block,
+		type BlockKind,
+		type Hat,
+		type LampItem,
+		type Stack,
+	} from '../lamp/lampProgram';
 	import { publicUrl } from '../lib/publicUrl';
 
 	/**
@@ -10,8 +28,13 @@
 	 * blocks under it along; dropped back on the left (or outside the program) it is deleted. A tap on a block of the
 	 * left (or Enter on it, from the keyboard) adds it too: a hat as a new stack, an action under the last stack touched. Each change is kept at once
 	 * (`lampProgram.ts`). The page has three columns: the blocks, the program and the test. An “acender” block in the program shows its colour in a round swatch: a tap on the swatch opens
-	 * three sliders, red, green and blue, that mix it, like an RGB LED. "testar" plays the program on a small lamp, tinted
-	 * as on the map: the day, then the night, over and over until "parar".
+	 * three sliders, red, green and blue, that mix it, like an RGB LED. An “esperar” block shows its time in a white pill:
+	 * a tap opens a slider from 0,1 to 1,0 s (option 4 of `design/eletronica/propostas/4-blocos-controle.png`). “repetir
+	 * sempre” (option 2) is drawn as a C round the blocks under it, which are its inside; nothing snaps below it (its arm
+	 * has no knob), and a dragged run holding it snaps only at a stack's end. The hats and “repetir sempre” can be used
+	 * once each: while one is in the program, it shows faded on the left and cannot be taken. "testar" plays the program
+	 * on a small lamp, tinted as on the map: the day, then the night, over and over, or a time of day's “repetir
+	 * sempre” for good, until "parar" or a change to the program.
 	 */
 
 	const LABELS: Record<BlockKind, string> = {
@@ -19,11 +42,18 @@
 		night: 'quando ficar noite',
 		on: 'acender',
 		off: 'apagar',
+		wait: 'esperar',
+		forever: 'repetir sempre',
 	};
-	const PALETTE: BlockKind[] = ['day', 'night', 'on', 'off'];
-	/** A block's size in the program, in CSS pixels; a hat's bump rises above its box. */
-	const BLOCK_W = 196;
-	const BLOCK_H = 40;
+	const PALETTE: BlockKind[] = ['day', 'night', 'on', 'off', 'wait', 'forever'];
+	/**
+	 * The blocks' geometry, in CSS pixels: a block's width and height (a hat's bump rises above its box), how far the
+	 * inside of “repetir sempre” is set in, the mouth an empty one leaves and its bottom arm's height. On a short screen
+	 * (`COMPACT`, the same query as the styles') the blocks are smaller, so the whole program fits.
+	 */
+	const COMPACT = '(max-height: 480px)';
+	const FULL_SIZE = { w: 196, h: 40, indent: 16, mouth: 24, arm: 24 };
+	const SMALL_SIZE = { w: 138, h: 26, indent: 10, mouth: 14, arm: 14 };
 	/** How close (CSS pixels) a dragged block's top-left must come to a slot to snap there. */
 	const SNAP = 28;
 	/** How far a press must move before it counts as a drag and not a tap. */
@@ -47,11 +77,19 @@
 	};
 
 	let stacks: Stack[] = $state([]);
+	let compact = $state(false);
+	const size = $derived(compact ? SMALL_SIZE : FULL_SIZE);
 	let drag: Drag | null = $state(null);
 	let workspace: HTMLDivElement | undefined = $state();
 	/** The program's size, to keep every stack inside it when the screen is narrower than where a stack was put. */
 	let programWidth = $state(0);
 	let programHeight = $state(0);
+	/**
+	 * How far the program is moved by dragging its background, like Scratch's: the stacks keep their own places, shown
+	 * shifted by it. It is not kept, and it reaches only as far as the stacks go.
+	 */
+	let pan = $state({ x: 0, y: 0 });
+	let panning: { pointer: number; startX: number; startY: number; fromX: number; fromY: number } | null = null;
 	/** The stack touched last, which a tapped action joins. */
 	let lastStack: Stack | null = null;
 	/** The test: which time of day it shows, and the small lamp's state. */
@@ -61,6 +99,8 @@
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	/** The “acender” block whose colour is being mixed, and where its sliders show in the program. */
 	let mixing: { block: Block; x: number; y: number } | null = $state(null);
+	/** The “esperar” block whose time is being set, and where its slider shows. */
+	let timing: { block: Block; x: number; y: number } | null = $state(null);
 	let preview: HTMLCanvasElement | undefined = $state();
 	let tiles: HTMLImageElement | null = $state(null);
 	/** Which lamp: its room's name, from the address; its program is kept under it. */
@@ -68,6 +108,9 @@
 
 	onMount(() => {
 		stacks = readProgram(lamp);
+		const query = window.matchMedia(COMPACT);
+		compact = query.matches;
+		query.addEventListener('change', (event) => (compact = event.matches));
 		const image = new Image();
 		image.onload = () => (tiles = image);
 		image.src = publicUrl('maps/tilesets/furniture.png');
@@ -75,12 +118,59 @@
 	});
 
 	function save(): void {
+		// A change to the program ends the test.
+		if (testing !== null) {
+			stop();
+		}
+
 		stacks = stacks.filter((stack) => stack.blocks.length > 0);
 		writeProgram(lamp, $state.snapshot(stacks) as Stack[]);
 	}
 
 	function newBlock(kind: BlockKind): Block {
-		return kind === 'on' ? { kind, color: DEFAULT_COLOR } : { kind };
+		return kind === 'on' ? { kind, color: DEFAULT_COLOR } : kind === 'wait' ? { kind, tenths: DEFAULT_TENTHS } : { kind };
+	}
+
+	/** Whether a block that a program may hold once is in it already, so the left one cannot be taken. */
+	function used(kind: BlockKind): boolean {
+		return SINGLE_USE.includes(kind) && stacks.some((stack) => stack.blocks.some((block) => block.kind === kind));
+	}
+
+	/** How far block `index` of `blocks` is set in: inside a “repetir sempre” above it, or not. */
+	function indent(blocks: readonly Block[], index: number): number {
+		return blocks.slice(0, index).some((block) => block.kind === 'forever') ? size.indent : 0;
+	}
+
+	/** The height of the mouth of the “repetir sempre” at `index`: the blocks under it, or a small gap when empty. */
+	function mouth(blocks: readonly Block[], index: number): number {
+		const inside = blocks.length - index - 1;
+		return inside > 0 ? inside * size.h : size.mouth;
+	}
+
+	/** A stack's full height, its C's arm included. */
+	function stackHeight(blocks: readonly Block[]): number {
+		const loopAt = blocks.findIndex((block) => block.kind === 'forever');
+		return loopAt === -1 ? blocks.length * size.h : (loopAt + 1) * size.h + mouth(blocks, loopAt) + size.arm;
+	}
+
+	/** The time of an “esperar” block, as shown: “0,5”. */
+	function seconds(block: Block): string {
+		return ((block.tenths ?? DEFAULT_TENTHS) / 10).toFixed(1).replace('.', ',');
+	}
+
+	function openTimer(event: MouseEvent, block: Block, x: number, y: number): void {
+		event.stopPropagation();
+		mixing = null;
+		timing = timing?.block === block ? null : { block, x, y };
+	}
+
+	function setTenths(value: number): void {
+		if (!timing) {
+			return;
+		}
+
+		timing.block.tenths = Math.max(MIN_TENTHS, Math.min(MAX_TENTHS, Math.round(value)));
+		save();
 	}
 
 	const hex = (value: number) => value.toString(16).padStart(2, '0');
@@ -103,27 +193,76 @@
 
 	function openMixer(event: MouseEvent, block: Block, x: number, y: number): void {
 		event.stopPropagation();
+		timing = null;
 		mixing = mixing?.block === block ? null : { block, x, y };
 	}
 
+	/** The farthest the background can move: until the right and bottom of the stacks show, never past the start. */
+	function panLimits(): { x: number; y: number } {
+		let right = 0;
+		let bottom = 0;
+
+		for (const stack of stacks) {
+			const wide = size.w + (stack.blocks.some((block) => block.kind === 'forever') ? size.indent : 0);
+			right = Math.max(right, stack.x + wide);
+			bottom = Math.max(bottom, stack.y + stackHeight(stack.blocks));
+		}
+
+		return { x: Math.min(0, programWidth - right - 16), y: Math.min(0, programHeight - bottom - 16) };
+	}
+
+	/**
+	 * When the editor opens, and whenever the program changes size, the background's move is undone and every stack is
+	 * brought inside the program, so none hides beyond a narrower screen (a hidden “quando” could not be taken again).
+	 */
 	$effect(() => {
 		const width = programWidth;
 		const height = programHeight;
 
 		if (width === 0 || height === 0) {
+			// The page is hidden: in the map, its dialog closed (the page stays loaded). The test stops with it.
+			untrack(() => testing !== null && stop());
 			return;
 		}
 
-		for (const stack of stacks) {
-			const x = Math.max(0, Math.min(stack.x, width - BLOCK_W - 8));
-			const y = Math.max(12, Math.min(stack.y, height - BLOCK_H * stack.blocks.length - 8));
+		untrack(() => {
+			pan = { x: 0, y: 0 };
 
-			if (x !== stack.x || y !== stack.y) {
-				stack.x = x;
-				stack.y = y;
+			for (const stack of stacks) {
+				const wide = size.w + (stack.blocks.some((block) => block.kind === 'forever') ? size.indent : 0);
+				const x = Math.max(0, Math.min(stack.x, width - wide - 8));
+				const y = Math.max(12, Math.min(stack.y, height - stackHeight(stack.blocks) - 8));
+
+				if (x !== stack.x || y !== stack.y) {
+					stack.x = x;
+					stack.y = y;
+				}
 			}
+		});
+	});
+
+	/** The move stays within reach when the stacks or the program's size change. */
+	$effect(() => {
+		const limit = panLimits();
+		const x = Math.max(limit.x, Math.min(0, pan.x));
+		const y = Math.max(limit.y, Math.min(0, pan.y));
+
+		if (x !== pan.x || y !== pan.y) {
+			pan = { x, y };
 		}
 	});
+
+	/** A press on the program's background (not on a block or a window) starts moving it. */
+	function pressBackground(event: PointerEvent): void {
+		if (event.button !== 0 || (event.target as HTMLElement).closest('.block, .mixer, .mixer-backdrop')) {
+			return;
+		}
+
+		event.preventDefault();
+		mixing = null;
+		timing = null;
+		panning = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, fromX: pan.x, fromY: pan.y };
+	}
 
 	/** The small lamp of the test, drawn from the map's tiles; when on, its shade tinted like the map's (multiplied by the colour). */
 	$effect(() => {
@@ -156,8 +295,10 @@
 		}
 	});
 
+	/** The program's box on the screen, moved by the background's drag, so a point in it gives the stacks' coordinates. */
 	function workspaceBox(): DOMRect | null {
-		return workspace?.getBoundingClientRect() ?? null;
+		const box = workspace?.getBoundingClientRect();
+		return box ? new DOMRect(box.left + pan.x, box.top + pan.y, box.width, box.height) : null;
 	}
 
 	/** A free spot for a new stack: down the program's left side, then in a second column. */
@@ -166,9 +307,9 @@
 		const height = box?.height ?? 400;
 
 		for (let column = 0; column < 4; column += 1) {
-			for (let y = 24; y + BLOCK_H * 2 < height; y += BLOCK_H) {
-				const x = 20 + column * (BLOCK_W + 30);
-				const taken = stacks.some((stack) => Math.abs(stack.x - x) < BLOCK_W && y + BLOCK_H * 2 > stack.y - 12 && y < stack.y + stack.blocks.length * BLOCK_H + 24);
+			for (let y = 24 - pan.y; y + pan.y + size.h * 2 < height; y += size.h) {
+				const x = 20 - pan.x + column * (size.w + 30);
+				const taken = stacks.some((stack) => Math.abs(stack.x - x) < size.w && y + size.h * 2 > stack.y - 12 && y < stack.y + stackHeight(stack.blocks) + 24);
 
 				if (!taken) {
 					return { x, y };
@@ -176,10 +317,14 @@
 			}
 		}
 
-		return { x: 20, y: 24 };
+		return { x: 20 - pan.x, y: 24 - pan.y };
 	}
 
 	function addFromPalette(kind: BlockKind): void {
+		if (used(kind)) {
+			return;
+		}
+
 		if (!isHat(kind) && lastStack && stacks.includes(lastStack) && lastStack.blocks.length < MAX_BLOCKS) {
 			lastStack.blocks.push(newBlock(kind));
 		} else if (stacks.length < MAX_STACKS) {
@@ -192,6 +337,10 @@
 	}
 
 	function pressPalette(event: PointerEvent, kind: BlockKind): void {
+		if (used(kind)) {
+			return;
+		}
+
 		const target = event.currentTarget as HTMLElement;
 		const rect = target.getBoundingClientRect();
 		startDrag(event, [newBlock(kind)], event.clientX - rect.left, event.clientY - rect.top, 'palette');
@@ -212,6 +361,7 @@
 		drag = null;
 		event.preventDefault();
 		mixing = null;
+		timing = null;
 		const target = event.currentTarget as HTMLElement;
 
 		try {
@@ -224,6 +374,15 @@
 	}
 
 	function move(event: PointerEvent): void {
+		if (panning && event.pointerId === panning.pointer) {
+			const limit = panLimits();
+			pan = {
+				x: Math.max(limit.x, Math.min(0, panning.fromX + event.clientX - panning.startX)),
+				y: Math.max(limit.y, Math.min(0, panning.fromY + event.clientY - panning.startY)),
+			};
+			return;
+		}
+
 		if (!drag || event.pointerId !== drag.pointer) {
 			return;
 		}
@@ -245,12 +404,21 @@
 
 	/** The browser took the pointer away (a scroll, a call): the drag is dropped and nothing changes. */
 	function cancel(event: PointerEvent): void {
+		if (panning?.pointer === event.pointerId) {
+			panning = null;
+		}
+
 		if (drag && event.pointerId === drag.pointer) {
 			drag = null;
 		}
 	}
 
 	function release(event: PointerEvent): void {
+		if (panning?.pointer === event.pointerId) {
+			panning = null;
+			return;
+		}
+
 		if (!drag || event.pointerId !== drag.pointer) {
 			return;
 		}
@@ -278,7 +446,8 @@
 		const box = workspaceBox();
 		const left = ended.x - ended.offsetX - (box?.left ?? 0);
 		const top = ended.y - ended.offsetY - (box?.top ?? 0);
-		const inside = box !== null && ended.x >= box.left && ended.x <= box.right && ended.y >= box.top && ended.y <= box.bottom;
+		const real = workspace?.getBoundingClientRect();
+		const inside = real !== undefined && ended.x >= real.left && ended.x <= real.right && ended.y >= real.top && ended.y <= real.bottom;
 
 		if (!inside) {
 			// Dropped on the blocks' column or outside the program: deleted.
@@ -286,17 +455,15 @@
 			return;
 		}
 
-		const target = isHat(ended.blocks[0].kind) ? null : snapTarget(left, top, ended.blocks.length);
+		const target = isHat(ended.blocks[0].kind) ? null : snapTarget(left, top, ended.blocks);
 
 		if (target) {
 			target.stack.blocks.splice(target.after + 1, 0, ...ended.blocks);
 			lastStack = target.stack;
 		} else if (stacks.length < MAX_STACKS) {
-			const width = box?.width ?? 600;
-			const height = box?.height ?? 400;
 			const stack = {
-				x: Math.round(Math.max(0, Math.min(width - BLOCK_W, left))),
-				y: Math.round(Math.max(12, Math.min(height - BLOCK_H * ended.blocks.length, top))),
+				x: Math.round(Math.max(0, left)),
+				y: Math.round(Math.max(12, top)),
 				blocks: ended.blocks,
 			};
 			stacks.push(stack);
@@ -306,20 +473,28 @@
 		save();
 	}
 
-	/** The slot nearest to (left, top), under one of the program's blocks, if it is close enough and the stack has room. */
-	function snapTarget(left: number, top: number, count: number, skip: { stack: Stack; index: number } | null = null): { stack: Stack; after: number } | null {
+	/**
+	 * The slot nearest to (left, top), under one of the program's blocks, if it is close enough and the stack has room. A
+	 * run holding “repetir sempre” snaps only under a stack's last block, since nothing goes after it.
+	 */
+	function snapTarget(left: number, top: number, dragged: readonly Block[], skip: { stack: Stack; index: number } | null = null): { stack: Stack; after: number } | null {
 		let best: { stack: Stack; after: number; distance: number } | null = null;
+		const ending = dragged.some((block) => block.kind === 'forever');
 
 		for (const stack of stacks) {
 			// Blocks being dragged (`skip`) are no slots, and do not count in their stack's size.
 			const length = skip?.stack === stack ? skip.index : stack.blocks.length;
 
-			if (length + count > MAX_BLOCKS) {
+			if (length + dragged.length > MAX_BLOCKS) {
 				continue;
 			}
 
 			stack.blocks.slice(0, length).forEach((_, index) => {
-				const distance = Math.hypot(left - stack.x, top - (stack.y + (index + 1) * BLOCK_H));
+				if (ending && index !== length - 1) {
+					return;
+				}
+
+				const distance = Math.hypot(left - (stack.x + indent(stack.blocks, index + 1)), top - (stack.y + (index + 1) * size.h));
 
 				if (distance < SNAP && (!best || distance < best.distance)) {
 					best = { stack, after: index, distance };
@@ -343,12 +518,13 @@
 		}
 
 		const skip = drag.from === 'palette' ? null : drag.from;
-		const target = snapTarget(drag.x - drag.offsetX - box.left, drag.y - drag.offsetY - box.top, drag.blocks.length, skip);
-		return target ? { x: target.stack.x, y: target.stack.y + (target.after + 1) * BLOCK_H } : null;
+		const target = snapTarget(drag.x - drag.offsetX - box.left, drag.y - drag.offsetY - box.top, drag.blocks, skip);
+		return target ? { x: target.stack.x + indent(target.stack.blocks, target.after + 1), y: target.stack.y + (target.after + 1) * size.h } : null;
 	});
 
 	function clearAll(): void {
 		mixing = null;
+		timing = null;
 		stacks = [];
 		lastStack = null;
 		save();
@@ -362,11 +538,11 @@
 		timers = [];
 	}
 
-	/** Plays one time of day's program on the small lamp, then calls `next`. */
-	function play(hat: Hat, next: () => void): void {
-		testing = hat;
-		const steps = stepsFor(stacks, hat);
-		steps.forEach((step, index) => {
+	/** Plays `items` on the small lamp from `start` (milliseconds from now); returns when they end. */
+	function schedule(items: readonly LampItem[], following: LampItem | undefined, start: number): number {
+		const { steps, duration } = timeline(items, following);
+
+		for (const { at, step } of steps) {
 			timers.push(
 				setTimeout(() => {
 					lampOn = step.on;
@@ -374,10 +550,33 @@
 					if (step.on) {
 						lampColor = step.color;
 					}
-				}, 300 + index * STEP_MS),
+				}, start + at),
 			);
-		});
-		timers.push(setTimeout(next, 300 + steps.length * STEP_MS + TEST_HOLD));
+		}
+
+		return start + duration;
+	}
+
+	/**
+	 * Plays one time of day's program on the small lamp, then calls `next`; a “repetir sempre” goes on instead, until
+	 * "parar" or a change to the program.
+	 */
+	function play(hat: Hat, next: () => void): void {
+		stopTest();
+		testing = hat;
+		const { once, loop } = planFor(stacks, hat);
+		const end = schedule(once, loop[0], 300);
+
+		if (loop.length === 0) {
+			timers.push(setTimeout(next, end + TEST_HOLD));
+			return;
+		}
+
+		const round = (): void => {
+			stopTest();
+			timers.push(setTimeout(round, schedule(loop, loop[0], 0)));
+		};
+		timers.push(setTimeout(round, end));
 	}
 
 	/** "parar": the test ends at once and the small lamp goes off. */
@@ -406,6 +605,12 @@
 		{:else if kind === 'on'}
 			<circle cx="8" cy="6" r="5" fill="#0d0e12" />
 			<rect x="5.8" y="10.5" width="4.4" height="4" rx="1" fill="#0d0e12" />
+		{:else if kind === 'wait'}
+			<circle cx="8" cy="8" r="7" fill="#ffffff" />
+			<path d="M8 8V4.2M8 8l2.6 1.4" stroke="#16968c" stroke-width="1.8" stroke-linecap="round" />
+		{:else if kind === 'forever'}
+			<path d="M13.2 5.4A6 6 0 1 0 14 9" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
+			<path d="M10.2 4.6h4.6V0.2z" fill="#ffffff" />
 		{:else}
 			<circle cx="8" cy="6" r="4.2" fill="none" stroke="#ffffff" stroke-width="1.6" />
 			<rect x="5.8" y="10.5" width="4.4" height="4" rx="1" fill="#ffffff" />
@@ -413,7 +618,7 @@
 	</svg>
 {/snippet}
 
-<svelte:window onpointermove={move} onpointerup={release} onpointercancel={cancel} onblur={() => (drag = null)} />
+<svelte:window onpointermove={move} onpointerup={release} onpointercancel={cancel} onblur={() => ((drag = null), (panning = null))} />
 
 <div class="lamp-editor" class:dragging={drag?.moved}>
 	<main>
@@ -425,17 +630,29 @@
 			<section class="palette" aria-label="blocos">
 				<h2>blocos</h2>
 				{#each PALETTE as kind (kind)}
-					<button type="button" class="block {kind}" class:hat={isHat(kind)} onpointerdown={(event) => pressPalette(event, kind)} onclick={(event) => event.detail === 0 && addFromPalette(kind)}>
+					<button
+						type="button"
+						class="block {kind}"
+						class:hat={isHat(kind)}
+						class:used={used(kind)}
+						disabled={used(kind)}
+						title={used(kind) ? 'já está no programa' : undefined}
+						onpointerdown={(event) => pressPalette(event, kind)}
+						onclick={(event) => event.detail === 0 && addFromPalette(kind)}
+					>
 						{@render icon(kind)}
 						{LABELS[kind]}
+						{#if kind === 'wait'}<span class="pill">0,5</span><span class="unit">s</span>{/if}
+						{#if kind === 'forever'}<span class="spine"></span><span class="arm"></span>{/if}
 					</button>
 				{/each}
 			</section>
-			<section class="program" aria-label="programa do abajur" bind:this={workspace} bind:clientWidth={programWidth} bind:clientHeight={programHeight}>
+			<section class="program" aria-label="programa do abajur" bind:this={workspace} bind:clientWidth={programWidth} bind:clientHeight={programHeight} onpointerdown={pressBackground}>
 				<h2>programa do abajur</h2>
 				{#if stacks.length === 0 && !drag}
 					<p class="empty">Arraste os blocos para cá. Comece por um “quando”.</p>
 				{/if}
+				<div class="canvas" style="left: {pan.x}px; top: {pan.y}px;">
 				{#each stacks as stack, stackIndex (stack)}
 					{#each stack.blocks as block, index (index)}
 						<div
@@ -443,7 +660,7 @@
 							class:hat={isHat(block.kind)}
 							class:loose={!isHat(stack.blocks[0].kind)}
 							class:lifted={lifted(stack, index)}
-							style="left: {stack.x}px; top: {stack.y + index * BLOCK_H}px; z-index: {stackIndex * 20 + 20 - index};"
+							style="left: {stack.x + indent(stack.blocks, index)}px; top: {stack.y + index * size.h}px; z-index: {stackIndex * 20 + 20 - index};"
 							role="button"
 							tabindex="-1"
 							onpointerdown={(event) => pressBlock(event, stack, index)}
@@ -457,14 +674,43 @@
 									style="background: {block.color};"
 									aria-label="mudar a cor"
 									onpointerdown={(event) => event.stopPropagation()}
-									onclick={(event) => openMixer(event, block, stack.x, stack.y + (index + 1) * BLOCK_H + 8)}
+									onclick={(event) => openMixer(event, block, stack.x + indent(stack.blocks, index), stack.y + (index + 1) * size.h + 8)}
 								></button>
+							{:else if block.kind === 'wait'}
+								<button
+									type="button"
+									class="pill"
+									aria-label="mudar o tempo, {seconds(block)} segundo"
+									onpointerdown={(event) => event.stopPropagation()}
+									onclick={(event) => openTimer(event, block, stack.x + indent(stack.blocks, index), stack.y + (index + 1) * size.h + 8)}>{seconds(block)}</button
+								><span class="unit">s</span>
+							{:else if block.kind === 'forever'}
+								{@const gap = mouth(stack.blocks, index)}
+								<span class="spine" style="height: {gap + size.h / 2}px;"></span><span class="arm" style="top: {size.h + gap}px;"></span>
 							{/if}
 						</div>
 					{/each}
 				{/each}
 				{#if snapShadow}
 					<span class="slot" style="left: {snapShadow.x}px; top: {snapShadow.y}px;"></span>
+				{/if}
+				{#if timing}
+					<button type="button" class="mixer-backdrop" aria-label="fechar o tempo" onclick={() => (timing = null)}></button>
+					<div class="mixer timer" style="left: {timing.x}px; top: {timing.y}px;" role="group" aria-label="tempo de espera">
+						<span class="time-label">tempo: {seconds(timing.block)} s</span>
+						<input
+							type="range"
+							min={MIN_TENTHS}
+							max={MAX_TENTHS}
+							step="1"
+							value={timing.block.tenths ?? DEFAULT_TENTHS}
+							aria-label="segundos"
+							aria-valuetext="{seconds(timing.block)} segundo"
+							oninput={(event) => setTenths(Number(event.currentTarget.value))}
+						/>
+						<span class="ends" aria-hidden="true"><span>0,1</span><span>1,0</span></span>
+						<button type="button" class="done" onclick={() => (timing = null)}>ok</button>
+					</div>
 				{/if}
 				{#if mixing}
 					{@const rgb = channels(mixing.block.color)}
@@ -480,6 +726,7 @@
 						<button type="button" class="done" onclick={() => (mixing = null)}>ok</button>
 					</div>
 				{/if}
+				</div>
 			</section>
 			<section class="tester" aria-label="teste do abajur">
 				<h2>teste</h2>
@@ -500,15 +747,20 @@
 				<button type="button" class="test" class:stop={testing !== null} onclick={testing === null ? test : stop}>{testing === null ? 'testar' : 'parar'}</button>
 			</section>
 		</div>
-		<p class="caption">Arraste um bloco de volta para a esquerda para apagar.</p>
+		<p class="caption">Arraste um bloco de volta para a esquerda para apagar. Arraste o fundo para mover o programa.</p>
 	</main>
 	{#if drag?.moved}
 		<div class="floating" style="left: {drag.x - drag.offsetX}px; top: {drag.y - drag.offsetY}px;">
 			{#each drag.blocks as block, index (index)}
-				<span class="block {block.kind}" class:hat={isHat(block.kind)} style="top: {index * BLOCK_H}px; z-index: {20 - index};">
+				<span class="block {block.kind}" class:hat={isHat(block.kind)} style="left: {indent(drag.blocks, index)}px; top: {index * size.h}px; z-index: {20 - index};">
 					{@render icon(block.kind)}
 					{LABELS[block.kind]}
 					{#if block.kind === 'on'}<span class="swatch" style="background: {block.color};"></span>{/if}
+					{#if block.kind === 'wait'}<span class="pill">{seconds(block)}</span><span class="unit">s</span>{/if}
+					{#if block.kind === 'forever'}
+						{@const gap = mouth(drag.blocks, index)}
+						<span class="spine" style="height: {gap + size.h / 2}px;"></span><span class="arm" style="top: {size.h + gap}px;"></span>
+					{/if}
 				</span>
 			{/each}
 		</div>
@@ -722,6 +974,14 @@
 		background: var(--color-white);
 		overflow: hidden;
 		touch-action: none;
+		cursor: grab;
+	}
+
+	/* The stacks' layer, moved by dragging the program's background. */
+	.canvas {
+		position: absolute;
+		width: 0;
+		height: 0;
 	}
 
 	.empty {
@@ -775,6 +1035,18 @@
 		z-index: 1;
 	}
 
+	/* A block that snaps under another has a hollow on top, where the knob of the block above sits and covers it. */
+	.block:not(.hat)::before {
+		content: '';
+		position: absolute;
+		left: 18px;
+		top: 0;
+		width: 16px;
+		height: 6px;
+		background: rgba(13, 14, 18, 0.22);
+		border-radius: 0 0 8px 8px / 0 0 6px 6px;
+	}
+
 	.block.hat {
 		margin-top: 14px;
 		border-top-left-radius: 0;
@@ -818,6 +1090,88 @@
 
 	.block.off {
 		background: #5c6070;
+	}
+
+	.block.wait {
+		background: #16968c;
+	}
+
+	.block.forever {
+		background: #f28a2e;
+	}
+
+	/* A block a program holds once, already in it: faded on the left, and it cannot be taken. */
+	.palette .block.used {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+
+	/* The time of an “esperar” block, in a white pill; in the program a tap on it opens its slider. */
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		min-width: 44px;
+		height: 24px;
+		margin-left: auto;
+		padding: 0 8px;
+		background: var(--color-white);
+		color: var(--color-fg-strong);
+		border: none;
+		border-radius: 12px;
+		font: inherit;
+		font-size: 14px;
+	}
+
+	button.pill {
+		cursor: pointer;
+	}
+
+	.unit {
+		margin-right: 6px;
+	}
+
+	/*
+	 * “repetir sempre”, a C round the blocks under it: a spine down its left side and an arm under them, both of its
+	 * colour. Its knob sits inside, on the first block set in; the arm has none, since nothing snaps below it.
+	 */
+	.block.forever::after {
+		left: 34px;
+	}
+
+	.spine,
+	.arm {
+		position: absolute;
+		left: 0;
+		background: inherit;
+		pointer-events: none;
+	}
+
+	.spine {
+		top: 30px;
+		width: 16px;
+	}
+
+	.arm {
+		width: 100%;
+		height: 24px;
+		border-radius: 0 10px 10px 10px;
+		box-shadow: 2px 4px 0 rgba(13, 14, 18, 0.16);
+	}
+
+	/* On the left, “repetir sempre” is a short C, so the column fits a phone on its side. */
+	.palette .block.forever {
+		margin-bottom: 24px;
+	}
+
+	.palette .spine {
+		height: 20px;
+	}
+
+	.palette .arm {
+		top: 44px;
+		height: 18px;
 	}
 
 	.placed {
@@ -869,6 +1223,26 @@
 
 	.channel input {
 		width: 100%;
+	}
+
+	.timer {
+		grid-template-columns: 1fr;
+	}
+
+	.time-label {
+		font-family: var(--font-subheading);
+		font-weight: var(--weight-bold);
+	}
+
+	.timer input {
+		width: 100%;
+		accent-color: #16968c;
+	}
+
+	.ends {
+		display: flex;
+		justify-content: space-between;
+		font-size: 11px;
 	}
 
 	.channel.R input {
@@ -959,6 +1333,104 @@
 			width: 130px;
 		}
 
+		/* Smaller blocks (`SMALL_SIZE`), so the whole program fits. */
+		.palette {
+			width: 150px;
+			padding: var(--space-2);
+			gap: 5px;
+		}
+
+		.block {
+			width: 138px;
+			height: 26px;
+			gap: 5px;
+			padding: 0 7px;
+			border-radius: 7px;
+			box-shadow: 1px 3px 0 rgba(13, 14, 18, 0.16);
+			font-size: 11px;
+		}
+
+		.block::after {
+			left: 12px;
+			bottom: -4px;
+			width: 10px;
+			height: 8px;
+		}
+
+		.block:not(.hat)::before {
+			left: 12px;
+			width: 10px;
+			height: 4px;
+		}
+
+		.block.forever::after {
+			left: 22px;
+		}
+
+		.palette .block.hat {
+			margin-top: 8px;
+		}
+
+		.block.hat::before {
+			top: -8px;
+			width: 60px;
+			height: 16px;
+			border-radius: 30px 30px 0 0 / 16px 16px 0 0;
+		}
+
+		.icon {
+			width: 12px;
+			height: 12px;
+		}
+
+		.pill {
+			min-width: 28px;
+			height: 16px;
+			padding: 0 5px;
+			font-size: 10px;
+		}
+
+		.unit {
+			margin-right: 1px;
+		}
+
+		.swatch {
+			right: 5px;
+			top: 5px;
+			width: 16px;
+			height: 16px;
+			border-width: 2px;
+		}
+
+		.spine {
+			top: 18px;
+			width: 10px;
+		}
+
+		.arm {
+			height: 14px;
+			border-radius: 0 7px 7px 7px;
+		}
+
+		.palette .block.forever {
+			margin-bottom: 14px;
+		}
+
+		.palette .spine {
+			height: 12px;
+		}
+
+		.palette .arm {
+			top: 29px;
+			height: 11px;
+		}
+
+		.slot {
+			width: 138px;
+			height: 26px;
+			border-radius: 7px;
+		}
+
 		.tester .test {
 			order: 1;
 		}
@@ -1006,7 +1478,8 @@
 			height: 32px;
 		}
 
-		.channel input {
+		.channel input,
+		.timer input {
 			height: 28px;
 		}
 

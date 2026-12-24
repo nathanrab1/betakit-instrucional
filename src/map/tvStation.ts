@@ -89,12 +89,13 @@ export class TvStation {
 		return this.seated;
 	}
 
-	update(): void {
+	/** `rivals`: stations close by (the Sala's lamp); where both reach the avatar, only the closer one answers. */
+	update(rivals: readonly Station[] = []): void {
 		if (this.removed) {
 			return;
 		}
 
-		this.station.update();
+		this.station.update(rivals);
 
 		if (!this.approaching || this.avatar.hasDestination()) {
 			return;

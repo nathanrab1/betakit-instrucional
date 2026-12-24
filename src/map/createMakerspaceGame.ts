@@ -2921,7 +2921,6 @@ class MakerspaceScene extends Phaser.Scene {
 		this.fridge?.update(copa);
 		this.computer?.update();
 		this.printer?.update();
-		this.tv?.update();
 		// The easel, the sewing bench and the mannequin stand close: where two reach the avatar, only the closer one answers.
 		const criatividade = [this.easel?.station, ...(this.easel?.hungViewers() ?? []), this.sewing, this.mannequinStation, this.lightTable, this.ideas].filter(
 			(station) => station !== undefined,
@@ -2930,9 +2929,11 @@ class MakerspaceScene extends Phaser.Scene {
 		this.mannequinStation?.update(criatividade, this.mannequinGarment !== null);
 		this.lightTable?.update(criatividade);
 		// The cabinet stands close to the bench, so their reaches overlap: only the closer one answers.
-		// The Eletrônica's lamp stands right of the bench: the bench, the cabinet and the lamps give way to the closest.
+		// The Eletrônica's lamp stands right of the bench and the Sala's left of the TV: the bench, the cabinet, the TV and the
+		// lamps give way to the closest.
 		const lampStations = this.lamps.map((lamp) => lamp.station);
-		const neighbours = [this.bench, this.cabinet, ...lampStations].filter((station) => station !== undefined);
+		const neighbours = [this.bench, this.cabinet, this.tv?.station, ...lampStations].filter((station) => station !== undefined);
+		this.tv?.update(neighbours);
 		this.bench?.update(neighbours);
 		this.cabinet?.update(neighbours);
 		// Elsewhere a lamp gives way to any other furniture, or pet, within reach, so one place never answers twice.
